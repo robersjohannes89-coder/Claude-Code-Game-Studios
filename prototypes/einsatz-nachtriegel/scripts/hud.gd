@@ -58,11 +58,13 @@ func _layout() -> void:
 		"torch": {"c": Vector2(e.x - 158, e.y - 408), "r": 32.0, "i": "torch", "on": p.torch_on},
 		"pause": {"c": Vector2(e.x - 30, s.position.y + 32), "r": 28.0, "i": "pause"}}
 	var x := s.get_center().x; var y := e.y - 132.0
-	if not g.use.is_empty(): btn["use"] = {"c": Vector2(x, y), "r": 50.0, "i": "hand", "l": g.use.t, "p": g.use_t}
+	if not g.use.is_empty(): btn["use"] = {"c": Vector2(x, y), "r": 50.0, "i": "shout" if g.use.k == "rep" else "hand", "l": g.use.t, "p": g.use_t}
 	elif d and p.peek == null:
 		btn["d_open"] = {"c": Vector2(x - 118, y), "r": 46.0, "i": "door", "l": "SCHLIESSEN" if d.is_open() else "ÖFFNEN"}
 		if not d.is_open(): btn["d_peek"] = {"c": Vector2(x, y), "r": 46.0, "i": "eye", "l": "SPÄHEN"}; btn["d_ram"] = {"c": Vector2(x + 118, y), "r": 46.0, "i": "ram", "l": "RAMMEN"}
 	elif p.peek: btn["d_peek"] = {"c": Vector2(x, y), "r": 46.0, "i": "eye", "l": "ZURÜCK", "on": true}
+
+	if g.goals_met and g._end_t < 0.0: btn["end"] = {"c": Vector2(x + 236, y), "r": 46.0, "i": "door", "l": "BEENDEN"}
 
 # ---------- input ----------
 func _input(ev: InputEvent) -> void:
@@ -92,6 +94,7 @@ func _input(ev: InputEvent) -> void:
 				KEY_G: g.player.act("bang")
 				KEY_Q: g.player.act("swap")
 				KEY_T: g.player.act("torch")
+				KEY_X: g.end_mission()
 				KEY_B: g.door_action("ram")
 				KEY_ESCAPE: pause_pressed.emit()
 
@@ -105,6 +108,7 @@ func _down(i: int, p: Vector2) -> void:
 				"d_open": g.door_action("open")
 				"d_ram": g.door_action("ram")
 				"d_peek": g.set_peek(true)
+				"end": g.end_mission()
 				"pause": pause_pressed.emit()
 				_: g.player.act(k)
 			return
@@ -141,12 +145,25 @@ func txt(pos: Vector2, t: String, sz: int, col := INK, al := HORIZONTAL_ALIGNMEN
 	elif al == HORIZONTAL_ALIGNMENT_RIGHT: o.x -= w
 	draw.draw_string_outline(f, o, t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 6, Color(0, 0, 0, 0.55 * col.a)); draw.draw_string(f, o, t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, col)
 
+## the picture through a magnifying scope: black tube, thin cross with range marks
+func _scope(c: Vector2, zoom: float) -> void:
+	var r := c.y * 0.90; var bl := Color(0, 0, 0, 1); draw.draw_arc(c, r + 1500.0, 0, TAU, 96, bl, 3000.0); draw.draw_arc(c, r - 9.0, 0, TAU, 96, Color(0, 0, 0, 0.45), 20.0, true); draw.draw_arc(c, r - 26.0, 0, TAU, 96, Color(0, 0, 0, 0.18), 22.0, true)
+	var k := Color(0, 0, 0, 0.85)
+	for a in 4: var d := Vector2.from_angle(a * PI / 2); draw.draw_line(c + d * r * 0.42, c + d * r, k, 7.0); draw.draw_line(c + d * 16, c + d * r * 0.42, k, 2.0, true)
+	for i in range(1, 5): draw.draw_line(c + Vector2(-9, i * 8.0 * zoom), c + Vector2(9, i * 8.0 * zoom), k, 2.0, true)
+	draw.draw_circle(c, 5.0, Color(1, 0.15, 0.08, 0.25)); draw.draw_circle(c, 2.4, Color(1, 0.25, 0.15))
+
 func _paint() -> void:
 	var s := _safe(); var p := g.player; var c := draw.get_viewport_rect().size * 0.5
 	if p.hp <= 0: return
 	# aim
 	if p.peek == null:
-		if p.ads_k > 0.85 and p.cur == "rifle": draw.draw_circle(c, 5.0, Color(1, 0.15, 0.08, 0.25)); draw.draw_circle(c, 2.4, Color(1, 0.25, 0.15))
+		var w: Dictionary = p.W[p.cur]
+		if w.zoom > 1.0 and p.ads_k > 0.9: _scope(c, w.zoom)
+		elif p.ads_k > 0.85:
+			if w.optic_id == "holo": draw.draw_arc(c, 27.0, 0, TAU, 48, Color(1, 0.22, 0.12, 0.85), 2.4, true); for a in 4: var d := Vector2.from_angle(a * PI / 2); draw.draw_line(c + d * 27, c + d * 34, Color(1, 0.22, 0.12, 0.85), 2.4, true)
+			if w.optic_id != "iron": draw.draw_circle(c, 5.0, Color(1, 0.15, 0.08, 0.25)); draw.draw_circle(c, 2.4, Color(1, 0.25, 0.15))
+		elif w.laser_on and p.reload_t <= 0.0 and not p.sprinting: draw.draw_circle(c, 7.0, Color(1, 0.1, 0.05, 0.22)); draw.draw_circle(c, 2.8, Color(1, 0.2, 0.12))
 		elif p.ads_k < 0.4: draw.draw_circle(c, 2.6, Color(0, 0, 0, 0.35)); draw.draw_circle(c, 1.7, Color(1, 1, 1, 0.7))
 		if hit > 0.0: for a in 4: var d := Vector2.from_angle(PI / 4 + a * PI / 2); draw.draw_line(c + d * 9, c + d * 17, Color(1, 1, 1, hit), 2.0, true)
 	# goals
@@ -156,6 +173,8 @@ func _paint() -> void:
 		var o := Vector2(s.position.x, y)
 		draw.draw_rect(Rect2(o + Vector2(0, -13), Vector2(13, 13)), Color(col, 0.9), q[2], -1.0 if q[2] else 2.0)
 		txt(o + Vector2(24, 0), q[0], 23, col); txt(o + Vector2(190, 0), q[1], 23, Color(col, 0.75), HORIZONTAL_ALIGNMENT_LEFT, FM); y += 30.0
+	var open := g.unreported().size()
+	if open > 0: txt(Vector2(s.position.x + 24, y), "Noch zu melden: %d" % open, 23, AMB)
 	# clocks
 	if g.alarm_on:
 		var x := c.x; txt(Vector2(x, s.position.y + 26), "ALARM", 26, WARN if fmod(g.time, 1.0) < 0.6 else Color(WARN, 0.5), HORIZONTAL_ALIGNMENT_CENTER)
@@ -166,7 +185,7 @@ func _paint() -> void:
 		txt(Vector2(x, s.position.y + 56), "     ".join(t), 25, INK, HORIZONTAL_ALIGNMENT_CENTER)
 	if not g._open("bomb").is_empty(): txt(Vector2(c.x, s.position.y + (86 if g.alarm_on else 34)), "Bombe " + _clock(g.bomb_t), 32, WARN if g.bomb_t < 60 else AMB, HORIZONTAL_ALIGNMENT_CENTER)
 	# weapon state, top right, beside pause
-	var gx := s.end.x - 84.0; var gn := p.gun(); var low: bool = gn.n <= Game.T[p.cur].mag * 0.25
+	var gx := s.end.x - 84.0; var gn := p.gun(); var low: bool = gn.n <= p.W[p.cur].mag * 0.25
 	var nw := F.get_string_size(str(gn.n), HORIZONTAL_ALIGNMENT_LEFT, -1, 48).x
 	txt(Vector2(gx, s.position.y + 42), str(gn.n), 48, WARN if low else INK, HORIZONTAL_ALIGNMENT_RIGHT)
 	for i in gn.mags: draw.draw_rect(Rect2(gx - nw - 24 - i * 13, s.position.y + 14, 8, 26), Color(INK, 0.8))

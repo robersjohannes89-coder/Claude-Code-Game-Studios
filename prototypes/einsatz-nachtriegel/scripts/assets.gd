@@ -69,6 +69,7 @@ const DYN := {
 	"gun_metal": ["metal", 7.0, Vector3(0.060, 0.061, 0.065), 1.15, 0.8], "gun_dark": ["polymer", 7.0, Vector3(0.012, 0.012, 0.013), 1.2, 0.0],
 	"gun_poly": ["polymer", 9.0, Vector3(0.050, 0.050, 0.052), 1.05, 0.0], "rubber": ["polymer", 7.0, Vector3(0.03, 0.03, 0.03), 1.5, 0.0],
 	"gun_tan": ["polymer", 9.0, Vector3(0.30, 0.235, 0.165), 1.05, 0.0], "gun_steel": ["metal", 7.0, Vector3(0.19, 0.19, 0.195), 0.8, 1.0],
+	"gun_glass": ["polymer", 5.0, Vector3(0.012, 0.018, 0.035), 0.35, 1.0],
 	"gun_supp": ["metal", 7.0, Vector3(0.075, 0.072, 0.070), 1.25, 0.8], "gun_red": ["polymer", 5.0, Vector3(0.55, 0.06, 0.04), 0.9, 0.0], "gun_dot": ["polymer", 5.0, Vector3(0.5, 1.0, 0.55), 1.0, 0.0, 0.5],
 	"gun_wood": ["wood", 3.0, Vector3(0.75, 0.52, 0.36), 0.8, 0.0], "lens": ["polymer", 1.0, Vector3(0.9, 0.95, 1.0), 0.3, 0.0, 0.4],
 	"door": ["paint", 0.8, Vector3(0.96, 0.95, 0.92), 1.0, 0.0], "brass": ["metal", 2.0, Vector3(1.0, 0.72, 0.38), 0.8, 0.9],

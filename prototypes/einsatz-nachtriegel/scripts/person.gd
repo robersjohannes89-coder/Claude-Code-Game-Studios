@@ -105,6 +105,10 @@ func _want() -> Dictionary:
 			p.fl = Vector3(0.14, 0, 0.17); p.fr = Vector3(-0.15, 0, -0.17); p.hip.y -= 0.045
 			p.wp = Vector3(-0.03, sh + 0.09, 0.46) if pistol else Vector3(-0.09, sh + 0.0, 0.24)
 			p.wd = Vector3(0, aim_pitch, 1); p.nod = 0.1
+		"low": # crouched behind something, gun up
+			p.lean = 0.3; p.twist = 0.0 if pistol else 0.3; p.hip = Vector3(0, 0.47, -0.08); p.kf = Vector3(0, 0.15, 1)
+			p.fl = Vector3(0.17, 0, 0.24); p.fr = Vector3(-0.16, 0.05, -0.26); p.toe = 0.35
+			p.wp = Vector3(-0.03, sh + 0.02, 0.44) if pistol else Vector3(-0.09, sh - 0.06, 0.26); p.wd = Vector3(0, aim_pitch, 1); p.nod = -0.1
 		"up":
 			p.hold = 0.0; p.lean = -0.03
 			p.hl = Vector3(0.36, sh + 0.34, 0.12); p.hr = Vector3(-0.36, sh + 0.34, 0.12)

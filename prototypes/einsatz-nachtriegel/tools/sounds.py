@@ -48,3 +48,5 @@ save('tension',m,.55,True)
 # suppressed: a dull clap, the working action and a short hiss
 def quiet(low,l=.34): T=t(l); return at(l,(0,filt(nz(l),200,2600)*np.exp(-T*48)*1.0+np.sin(2*np.pi*(low*np.exp(-T*26)+45)*T)*np.exp(-T*40)*.8,1),(.004,filt(nz(.2),1500,7000)*np.exp(-t(.2)*30),.22),(.035,click(1350,.03),.42),(.062,click(2100,.022),.3))
 save('rifle_s',verb(quiet(140),.5,.12),.62); save('pistol_s',verb(quiet(170),.5,.1),.52); save('beep',np.sin(2*np.pi*2400*t(.07))*np.hanning(len(t(.07))),.35)
+save('mp',verb(shot(175,55,8500,.45),.9,.26)); save('mp_s',verb(quiet(165,.3),.45,.1),.5); save('shotgun',verb(shot(95,30,6500),1.5,.4)); save('shotgun_s',verb(quiet(105,.42),.7,.16),.75)
+P=t(.62); save('pump',at(.62,(.0,filt(nz(.09),500,5000)*np.exp(-t(.09)*22),.5),(.05,click(900,.05),.8),(.27,filt(nz(.09),700,6000)*np.exp(-t(.09)*22),.5),(.33,click(1200,.05),1.0)),.5)

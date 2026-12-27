@@ -29,15 +29,18 @@ static func s(n: String) -> AudioStream:
 	if not me._lib.has(n): me._lib[n] = load(("res://assets/voices/%s.wav" % n.substr(2)) if n.begins_with("v/") else ("res://assets/sounds/%s.wav" % n))
 	return me._lib[n]
 
+static var voice_vol := 1.0    ## spoken lines, from the settings
+static func _vv(n: String) -> float: return linear_to_db(maxf(voice_vol, 0.001)) if n.begins_with("v/") else 0.0
+
 static func at(n: String, pos: Vector3, db := 0.0, pitch := 1.0, muffled := false) -> void:
 	if me == null: return
 	var p := me._p3[me._i]; me._i = (me._i + 1) % me._p3.size()
-	p.stream = s(n); p.global_position = pos; p.volume_db = db - (6.0 if muffled else 0.0); p.pitch_scale = pitch; p.bus = "Muffled" if muffled else "Room"; p.play()
+	p.stream = s(n); p.global_position = pos; p.volume_db = db + _vv(n) - (6.0 if muffled else 0.0); p.pitch_scale = pitch; p.bus = "Muffled" if muffled else "Room"; p.play()
 
 static func ui(n: String, db := 0.0, pitch := 1.0) -> void:
 	if me == null: return
 	var p := me._p2[me._j]; me._j = (me._j + 1) % me._p2.size()
-	p.stream = s(n); p.volume_db = db; p.pitch_scale = pitch; p.play()
+	p.stream = s(n); p.volume_db = db + _vv(n); p.pitch_scale = pitch; p.play()
 
 static func loop(n: String, db: float) -> void:
 	if me == null: return

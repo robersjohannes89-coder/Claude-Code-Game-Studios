@@ -1,0 +1,12 @@
+{
+ "rifle": {"name": "Sturmgewehr", "slot": "rifle", "model": "rifle", "sound": "rifle", "mag": 30, "big": 45, "mags": 3, "rpm": 720, "auto": true, "pellets": 1, "damage": 1.0, "recoil": 0.017, "spread_hip": 0.022, "spread_ads": 0.0022, "reload": 2.0, "noise": 26, "move": 1.0, "ads_t": 6.0,
+  "optic": [0.0646, -0.058], "laser": [0.0646, -0.365], "grip": [0.0045, -0.285], "muzzle": [0.027, -0.548], "supp": ["supp", 0.168], "hip": [0.105, -0.15, -0.235], "eye": -0.2, "hand": [0.036, -0.062, 0.118], "fore": [-0.045, -0.052, -0.175]},
+ "mp": {"name": "Maschinenpistole", "slot": "rifle", "model": "mp", "sound": "mp", "mag": 30, "big": 40, "mags": 4, "rpm": 850, "auto": true, "pellets": 1, "damage": 0.75, "recoil": 0.0105, "spread_hip": 0.016, "spread_ads": 0.0038, "reload": 1.7, "noise": 21, "move": 1.08, "ads_t": 8.0,
+  "optic": [0.0646, -0.05], "laser": [0.0646, -0.128], "grip": [-0.008, -0.265], "muzzle": [0.027, -0.415], "supp": ["suppmp", 0.15], "hip": [0.1, -0.145, -0.24], "eye": -0.2, "hand": [0.036, -0.06, 0.118], "fore": [-0.047, -0.062, -0.165]},
+ "shotgun": {"name": "Flinte", "slot": "rifle", "model": "shotgun", "sound": "shotgun", "mag": 6, "big": 8, "mags": 5, "rpm": 72, "auto": false, "pellets": 8, "damage": 0.42, "recoil": 0.05, "spread_hip": 0.05, "spread_ads": 0.03, "reload": 2.9, "noise": 30, "move": 0.96, "ads_t": 5.0,
+  "optic": [0.0646, -0.045], "laser": [0.0646, -0.092], "grip": [-0.019, -0.3], "muzzle": [0.036, -0.59], "supp": ["suppsg", 0.215], "hip": [0.105, -0.15, -0.235], "eye": -0.2, "hand": [0.036, -0.055, 0.165], "fore": [-0.046, -0.072, -0.225]},
+ "p9": {"name": "Dienstpistole", "slot": "pistol", "model": "pistol", "sound": "pistol", "mag": 15, "big": 15, "mags": 3, "rpm": 380, "auto": false, "pellets": 1, "damage": 0.8, "recoil": 0.024, "spread_hip": 0.018, "spread_ads": 0.0035, "reload": 1.6, "noise": 22, "move": 1.0, "ads_t": 7.0,
+  "optic": [0.0415, 0.022], "muzzle": [0.0292, -0.137], "supp": ["supp9", 0.135], "hip": [0.085, -0.125, -0.36], "eye": -0.36, "hand": [0.03, -0.045, 0.115], "fore": [-0.045, -0.085, 0.09]},
+ "p45": {"name": "Schwere Pistole", "slot": "pistol", "model": "pistol45", "sound": "pistol", "mag": 8, "big": 8, "mags": 4, "rpm": 290, "auto": false, "pellets": 1, "damage": 1.3, "recoil": 0.04, "spread_hip": 0.02, "spread_ads": 0.0032, "reload": 1.7, "noise": 24, "move": 1.0, "ads_t": 6.5,
+  "optic": [0.0415, 0.022], "muzzle": [0.0292, -0.137], "supp": ["supp9", 0.135], "hip": [0.085, -0.125, -0.36], "eye": -0.36, "hand": [0.03, -0.045, 0.115], "fore": [-0.045, -0.085, 0.09]}
+}

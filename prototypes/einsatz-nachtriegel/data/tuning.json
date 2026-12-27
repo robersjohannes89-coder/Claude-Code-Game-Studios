@@ -14,28 +14,6 @@
   "accel": 17.0,
   "ads_move": 0.7
  },
- "rifle": {
-  "mag": 30,
-  "mags": 3,
-  "rpm": 720,
-  "damage": 1.0,
-  "recoil": 0.017,
-  "spread_hip": 0.022,
-  "spread_ads": 0.0022,
-  "reload": 2.0,
-  "noise": 26
- },
- "pistol": {
-  "mag": 15,
-  "mags": 3,
-  "rpm": 380,
-  "damage": 0.8,
-  "recoil": 0.024,
-  "spread_hip": 0.018,
-  "spread_ads": 0.0035,
-  "reload": 1.6,
-  "noise": 22
- },
  "bangs": 3,
  "bang_fuse": 1.5,
  "bang_radius": 7.5,
@@ -52,7 +30,8 @@
    "gap": 1.0,
    "rate": 0.2,
    "speed": 2.3,
-   "push": 0.6
+   "push": 0.6,
+   "nerve": 4.5
   },
   "shooter": {
    "hp": 1.2,
@@ -65,7 +44,8 @@
    "gap": 1.3,
    "rate": 0.12,
    "speed": 2.0,
-   "push": 0.15
+   "push": 0.15,
+   "nerve": 3.2
   },
   "heavy": {
    "hp": 2.0,
@@ -78,7 +58,8 @@
    "gap": 1.5,
    "rate": 0.11,
    "speed": 1.7,
-   "push": 1.0
+   "push": 1.0,
+   "nerve": 2.0
   },
   "boss": {
    "hp": 1.6,
@@ -91,7 +72,8 @@
    "gap": 1.0,
    "rate": 0.2,
    "speed": 2.3,
-   "push": 0.1
+   "push": 0.1,
+   "nerve": 6.0
   }
  },
  "detect_rate": 1.5,
@@ -105,5 +87,28 @@
  },
  "torso_mul": 1.7,
  "leg_mul": 0.6,
- "escape_time": 90
+ "escape_time": 90,
+ "foe_levels": [
+  {
+   "nerve": 1.4,
+   "react": 1.35,
+   "spread": 1.3,
+   "fire": 0.6,
+   "yield": 1.35
+  },
+  {
+   "nerve": 1.0,
+   "react": 1.0,
+   "spread": 1.0,
+   "fire": 1.0,
+   "yield": 1.0
+  },
+  {
+   "nerve": 0.65,
+   "react": 0.75,
+   "spread": 0.8,
+   "fire": 1.4,
+   "yield": 0.75
+  }
+ ]
 }

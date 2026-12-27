@@ -13,7 +13,9 @@
    "ev": "Beweise gesichert.",
    "bomb": "Bombe entschärft.",
    "vip": "Zielperson festgenommen.",
-   "shout3": "Hände hoch! Polizei!"
+   "shout3": "Hände hoch! Polizei!",
+   "shout4": "Keine Bewegung!",
+   "shout5": "Lass die Waffe fallen! Letzte Warnung!"
   }
  },
  "hq": {
@@ -34,7 +36,12 @@
    "vip": "Die Zielperson brauchen wir lebend.",
    "flee": "Die Zielperson will fliehen. Schnell!",
    "gone": "Die Zielperson ist entkommen.",
-   "vipdead": "Verdammt, die Zielperson ist tot."
+   "vipdead": "Verdammt, die Zielperson ist tot.",
+   "ack_dead0": "Verstanden, ein Verdächtiger tot.",
+   "ack_dead1": "Verstanden. Weiter vorrücken.",
+   "ack_safe": "Verstanden. Sanitäter stehen bereit.",
+   "ack_hdead": "Verstanden. Bring die anderen lebend raus.",
+   "rest": "Objekt gesichert. Melde noch alle Toten und Geiseln."
   }
  },
  "foe": {
@@ -59,7 +66,14 @@
    "hurt0": "Aah! Ich bin getroffen!",
    "hurt1": "Aah! Verdammt!",
    "trick": "Falsch gedacht!",
-   "clear": "Da ist niemand."
+   "clear": "Da ist niemand.",
+   "hold0": "Bleib weg von mir!",
+   "hold1": "Keinen Schritt weiter!",
+   "hold2": "Moment! Ganz ruhig!",
+   "cover0": "Deckung! Geh in Deckung!",
+   "cover1": "Runter! Bleib unten!",
+   "taunt0": "Komm doch rein!",
+   "taunt1": "Ich weiß, dass du da bist!"
   }
  },
  "host0": {
@@ -80,6 +94,19 @@
   "lines": {
    "help": "Hier! Ich bin hier drüben!",
    "thanks": "Danke. Ich dachte, das war's."
+  }
+ },
+ "rep": {
+  "voices": [
+   5
+  ],
+  "fx": "plain",
+  "speed": 1.05,
+  "lines": {
+   "dead0": "Zentrale, ein Verdächtiger ausgeschaltet.",
+   "dead1": "Zentrale, Verdächtiger tot.",
+   "safe": "Zentrale, Geisel lebt und ist gesichert.",
+   "hdead": "Zentrale, eine Geisel ist tot."
   }
  }
 }

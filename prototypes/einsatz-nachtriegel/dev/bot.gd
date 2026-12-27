@@ -14,7 +14,8 @@ func _ready() -> void:
 			"call": m.call(c[1])
 			"mission": m.mission = m.missions[c[1]]
 			"random": m.mission = Missions.random(c[1], c[2])
-			"supp": Game.supp = c[1]
+			"supp": Loadout.kit.muzzle = "supp" if c[1] else "none"; Loadout.kit.p_muzzle = Loadout.kit.muzzle
+			"kit": Loadout.adopt(c[1])
 			"play": m.play(); while m.game == null or m.page != null: await get_tree().process_frame
 			"tp": g.player.position = Vector3(c[1], 0.02, c[2]); g.player.yaw = deg_to_rad(c[3]); g.player.pitch = deg_to_rad(c[4])
 			"act": g.player.act(c[1])
@@ -29,6 +30,12 @@ func _ready() -> void:
 			"giveup": g.enemies[int(c[1])].give_up()
 			"print": print("VP ", get_viewport().get_visible_rect().size, " win ", get_window().size, " pos ", g.player.position, " d0 ", g.doors[0].target); print("STATE t=%.1f room=%s hp=%s armor=%d alarm=%s use=%s door=%s en=%s goals=%s fps=%d" % [g.time, g.room_at(g.player.position), g.player.hp, g.player.armor, g.alarm_on, g.use.get("k", "-"), g.door_use.id if g.door_use else "-", str(g.enemies.map(func(e): return Enemy.S.keys()[e.st])), str(g.goal_list()), Engine.get_frames_per_second()])
 			"pstat": print("P gun=%s ads=%s reload=%.1f bangs=%d yaw=%.2f fire=%s flash=%.2f" % [g.player.guns, g.player.ads, g.player.reload_t, g.player.bangs, g.player.yaw, g.player.fire_held, g.player.flash])
+			"tac": var e := g.enemies[int(c[1])]; e.st = Enemy.S.FIGHT; e.tac = c[2]; e.tac_t = 99.0; e.process_mode = Node.PROCESS_MODE_INHERIT; e.last_seen = g.player.position; e.react = 99.0; e.shots_left = 3; e.lost_t = 0.0
+			"killh": g._kill_hostage(g.hostages[int(c[1])], "Du hast eine Geisel getroffen.")
+			"kill": g.enemies[int(c[1])].damage(9.0, "head", Vector3(0, 0, -1))
+			"foes": Game.foes = c[1]
+			"duel": await _duel(g, c[1], c[2], c[3], c[4])
+			"siege": await _siege(g, c[1])
 			"auto": await _auto(g, c[1])
 	get_tree().quit()
 func _t(i: int, p: Vector2, d: bool) -> void: var e := InputEventScreenTouch.new(); e.index = i; e.position = p; e.pressed = d; Input.parse_input_event(e)
@@ -44,19 +51,20 @@ func _auto(g: Game, limit: float) -> void:
 		p.fire_held = false; dbg = [g.enemies.find(foe), fd] if foe else null
 		if foe and foe.st != Enemy.S.GIVEUP:
 			var v: Vector3 = foe.bone("chest") - p.cam.global_position; p.yaw = lerp_angle(p.yaw, atan2(-v.x, -v.z), 0.12); p.pitch = lerpf(p.pitch, atan2(v.y, Vector2(v.x, v.z).length()), 0.12); p.ads = true; p.move_in = Vector2.ZERO
-			if g.shout_cd <= 0 and fd < 8.0 and (foe.st != Enemy.S.FIGHT or foe.courage < 0): p.act("shout")
+			if g.shout_cd <= 0 and fd < 8.0 and foe.st != Enemy.S.FIGHT: p.act("shout")
 			if foe.vip and fd < 6 and p.bangs > 0 and foe.stun <= 0: p.act("bang"); await get_tree().create_timer(1.6).timeout
 			if foe.vip and foe.st == Enemy.S.FIGHT: g.use_held = true; p.move_in = Vector2(0, -1) if fd > 1.2 else Vector2.ZERO
 			if not foe.vip and foe.st == Enemy.S.FIGHT and foe.stun <= 0 and foe.courage > -1 and p.aim_dir().angle_to(v) < 0.03: p.fire_held = int(g.time * 6) % 2 == 0
 			continue
 		p.ads = false
 		var tg := Vector3.INF; var bd := 999.0
-		for e in g.enemies: if e.st == Enemy.S.GIVEUP and e.position.distance_to(p.position) < 6.0: tg = e.position; bd = 0
+		for e in g.enemies: if e.st == Enemy.S.GIVEUP and e.position.distance_to(p.position) < bd: tg = e.position; bd = e.position.distance_to(p.position)
 		if tg == Vector3.INF:
 			var c := []
-			for x in g.hostages: if not x.safe: c.append(x.node.position)
+			for x in g.hostages: if not x.safe and not x.dead: c.append(x.node.position)
 			for o in g.objs: if o.st == "open": c.append(Vector3(o.pos.x, 0, o.pos.z))
 			for e in g.enemies: if not e.done() and (g.mission.goals.has("clear") or e.vip): c.append(e.position)
+			for q in g.unreported(): c.append(q.pos)
 			for q in c: if q.distance_to(p.position) < bd: bd = q.distance_to(p.position); tg = q
 		if tg == Vector3.INF: p.move_in = Vector2.ZERO; continue
 		if not g.use.is_empty(): g.use_held = true; p.move_in = Vector2.ZERO; continue
@@ -67,4 +75,27 @@ func _auto(g: Game, limit: float) -> void:
 		var w := to - p.position; p.yaw = lerp_angle(p.yaw, atan2(-w.x, -w.z), 0.15); p.pitch = lerpf(p.pitch, -0.1, 0.1)
 		if g.door_use and not g.door_use.is_open() and absf(angle_difference(p.yaw, atan2(-w.x, -w.z))) < 0.4: g.door_action("open"); opened += 1
 		p.move_in = Vector2(0, -1) if pi_ < path.size() and absf(angle_difference(p.yaw, atan2(-w.x, -w.z))) < 0.5 else Vector2.ZERO
-	print("AUTO over=%s time=%.0f doors=%d hp=%.0f armor=%d alarm=%s goals=%s en=%s pos=%s" % [g.over, g.time - t0, opened, p.hp, p.armor, g.alarm_on, g.goal_list(), g.enemies.map(func(e): return Enemy.S.keys()[e.st]), p.position])
+	print("TOLD %d open %d" % [g._told.size(), g.unreported().size()]); print("AUTO over=%s time=%.0f doors=%d hp=%.0f armor=%d alarm=%s goals=%s en=%s pos=%s" % [g.over, g.time - t0, opened, p.hp, p.armor, g.alarm_on, g.goal_list(), g.enemies.map(func(e): return Enemy.S.keys()[e.st]), p.position])
+
+## stand still after a loud shot: how many come running?
+func _siege(g: Game, secs: float) -> void:
+	g.noise(g.player.position, 26.0, true); var t0 := g.time; var near := 0; var d0 := g.enemies.map(func(e): return e.position.distance_to(g.player.position)); g.player.hp = 9999.0
+	while g.time - t0 < secs:
+		for i in 60: await get_tree().physics_frame
+		near = maxi(near, g.enemies.filter(func(e): return e.active() and e.position.distance_to(g.player.position) < 4.0).size())
+	print("SIEGE max_near=%d closer_by_3m=%d of %d  %s" % [near, range(g.enemies.size()).filter(func(i): return d0[i] - g.enemies[i].position.distance_to(g.player.position) > 3.0).size(), g.enemies.size(), g.enemies.map(func(e): return "%s/%s/%s%s" % [Enemy.S.keys()[e.st], e.tac, e.pose, "" if e.cover == Vector3.INF else "*"])])
+
+## face one suspect: aim (and shout) or only look, and see what comes of it
+func _duel(g: Game, i: int, dist: float, aim: bool, call_: bool) -> void:
+	var e := g.enemies[i]; var p := g.player; g.hold_input = true; p.hp = 9999.0
+	for o in g.enemies: if o != e: o.process_mode = Node.PROCESS_MODE_DISABLED; o.position = Vector3(-50, 0, -50)
+	var at := Vector3.INF
+	for k in 16: var q := e.position + Vector3(sin(k * TAU / 16), 0, cos(k * TAU / 16)) * dist; if at == Vector3.INF and g.walkable(q) and g.clear(q + Vector3(0, 1.6, 0), e.eye()): at = q
+	if at == Vector3.INF: print("DUEL no room"); return
+	p.position = at; e._notice(); var t0 := g.time; var first := "-"; var sh := -1.0; var tacs := {}
+	while g.time - t0 < 25.0 and e.st != Enemy.S.GIVEUP:
+		await get_tree().physics_frame; var v := e.bone("chest") - p.head(); p.yaw = atan2(-v.x, -v.z) + (0.0 if aim else 1.2); p.pitch = atan2(v.y, Vector2(v.x, v.z).length()); p.ads = aim
+		if call_ and g.shout_cd <= 0.0: p.act("shout")
+		if e.st == Enemy.S.FIGHT: tacs[e.tac] = true
+		if e.fire_t > 0.0 and sh < 0.0: sh = g.time - t0
+	print("DUEL %s aim=%s shout=%s end=%s t=%.1f shot_at=%.1f tacs=%s" % [e.info.kind, aim, call_, Enemy.S.keys()[e.st], g.time - t0, sh, tacs.keys()])

@@ -32,5 +32,6 @@ if __name__=='__main__':
         if only and k not in only: continue
         for v,who in enumerate(g['voices']):
             for n,t in g['lines'].items():
+                if os.environ.get('NEW') and os.path.exists(f"{OUT}/{f'{k}{v}_{n}' if len(g['voices'])>1 else f'{k}_{n}'}.wav"): continue
                 x=FX[g['fx']](say(who,t.split('|')[0],g.get('speed',1.0))); name=f'{k}{v}_{n}' if len(g['voices'])>1 else f'{k}_{n}'; save(name,x)
                 if rec: s=rec.create_stream(); m=int(len(x)*16000/R); s.accept_waveform(16000,np.interp(np.arange(m)*R/16000,np.arange(len(x)),x/np.abs(x).max()).astype(np.float32)); rec.decode_stream(s); print(f'{name:18s} {len(x)/R:4.1f}s  {t}  ->  {s.result.text.strip()}',flush=True)

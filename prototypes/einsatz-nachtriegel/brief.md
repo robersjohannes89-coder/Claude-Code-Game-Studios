@@ -6,6 +6,10 @@
 "Baue eine richtige Android App nicht im Browser."
 "Der Spieler soll sich etwas flüssiger und schneller bewegen. Die Waffe soll realistischer aussehen. Die Stimme der Personen soll realistisch klingen."
 "Mache mache mehrere Missionen. baue Schalldämpfer mit ein. Die Personen sollen schneller down gehen wenn man Kopf oder Rumpf trifft"
+"Es läuft relativ flüssig. Ich will es unter Einstellungen hinterlegen können."
+"Die Gegner sollen auch nach einem Schusswechsel nicht alle auf mich stürzen. Sie sollen sich auch verschanzen. Außerdem sollen sie sich bedrohen lassen und nicht sofort schießen. Vergleiche ready or not."
+"Ich will ein Menü haben bei dem ich Waffen auswählen und ausstatten kann. Verschiedene Zielfernrohre, Schalldämpfer etc"
+"Ich will über Funk tote Gegner oder Geiseln melden."
 
 **Pitch:** Nachts allein in eine Villa: schleichen, solange es still ist, stürmen, wenn es kippt, und die Geiseln lebend herausholen.
 
@@ -36,7 +40,7 @@ Der erste bewaffnete Gegner steht im zweiten Raum. Die Weste fängt wenige Treff
 - Fesseln, sichern, weiter
 
 ## Goal & fail state
-- Je nach Auftrag. Hier: zwei Geiseln und Beweise sichern, Villa klären; Note am Ende, Festnahmen zählen mehr als Tote. Verloren bei eigenem Tod oder Tod einer Geisel, ohne Kontrollpunkt.
+- Je nach Auftrag. Hier: zwei Geiseln und Beweise sichern, Villa klären; Note am Ende, Festnahmen zählen mehr als Tote. Verloren bei eigenem Tod sofort, bei Tod einer Geisel am Ende, ohne Kontrollpunkt.
 
 ## Features
 - [x] Villa mit neun Räumen und Türen
@@ -50,12 +54,16 @@ Der erste bewaffnete Gegner steht im zweiten Raum. Die Weste fängt wenige Treff
 - [x] Ziele: Geiseln, Beweise, Bombe, Zielperson, Objekt klären
 - [x] Schalldämpfer, vor dem Einsatz wählbar
 - [x] Rennen, gesprochene deutsche Stimmen
+- [x] Ausrüstung: drei Hauptwaffen, zwei Pistolen, Visiere, Mündung, Griff, Laser, Magazin
+- [x] Gegner halten Deckung und lassen sich bedrohen, drei Stufen
+- [x] Tote und Geiseln über Funk melden
+- [x] Einstellungen für Lauftempo, Bildrate, Grafik, Gegner, Stimmen
 
 ## Avoid
 - automatisches Schießen, Retro-Look, Heilung, Kontrollpunkte, Browser
 
 ## Out of scope
-- Waffenumbau, Play-Store-Veröffentlichung, Mehrspieler
+- Play-Store-Veröffentlichung, Mehrspieler
 
 ## Build order
 1. Ein kompletter Einsatz
