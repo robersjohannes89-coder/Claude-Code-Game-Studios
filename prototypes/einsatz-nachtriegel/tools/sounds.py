@@ -40,7 +40,7 @@ T=t(.25); save('impact',filt(nz(.25),700,8000)*np.exp(-T*40)+.4*np.sin(2*np.pi*2
 def loop(x,f=.5): n=int(f*R); y=x[n:].copy(); w=np.linspace(0,1,n); y[-n:]=y[-n:]*(1-w)+x[:n]*w; return y
 L=6.5; rn=filt(nz(L),500,9000)*.5+filt(nz(L),100,700)*.5
 for i in range(900): s=rs.randint(0,len(rn)-600); rn[s:s+500]+=filt(nz(500/R),1500,8000)*np.exp(-np.arange(500)/70)*rs.uniform(.3,1.6)
-save('rain',loop(rn),.5,True); T=t(L); rm=filt(nz(L),40,160)*1.2+.12*np.sin(2*np.pi*50*T)+.06*np.sin(2*np.pi*100*T)+filt(rn,60,500)*.8; save('room',loop(rm),.4,True)
+save('rain',loop(rn),.5,True); T=t(L); rm=filt(nz(L),40,160)*1.2+.12*np.sin(2*np.pi*50*T)+.06*np.sin(2*np.pi*100*T); save('room',loop(rm),.4,True)
 T=t(5.); save('thunder',filt(nz(5.),25,220)*np.exp(-T*.9)*(1+.8*np.interp(T,np.linspace(0,5,30),rs.randn(30)))*np.clip(T/.2,0,1),.8)
 b=60/84; T=t(b*8); dr=sum(np.sin(2*np.pi*f*T+.6*np.sin(2*np.pi*.25/b*T*0+k))*a for k,(f,a) in enumerate(((55,.5),(55.4,.4),(82.5,.18),(110.3,.1)))); m=dr*.6
 for k in range(16): i=int(k*b/2*R); e=t(.3); h=np.sin(2*np.pi*(80*np.exp(-e*20)+42)*e)*np.exp(-e*13)*(1.2 if k%4==0 else .55 if k%2==0 else .0); m[i:i+len(h)]+=h[:len(m)-i]

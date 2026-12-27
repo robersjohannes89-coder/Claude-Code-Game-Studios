@@ -6,6 +6,7 @@ uniform float dry = 0.0; // panes between two rooms
 float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 global uniform vec3 sun_dir;
 global uniform vec3 sun_col;
+global uniform float rain; // 0: dry night
 void fragment() {
 	vec2 p = UV * vec2(70.0, 26.0);
 	float c = floor(p.x); float s = h(vec2(c, 3.0));
@@ -14,6 +15,7 @@ void fragment() {
 	vec2 q = vec2(fract(p.x) - 0.5 - 0.25 * sin(y * 2.0 + s * 9.0) * 0.6, fract(y) - 0.5);
 	float drop = smoothstep(0.16, 0.05, length(q * vec2(1.0, 0.55))) * step(0.45, r);
 	float trail = smoothstep(0.07, 0.0, abs(q.x)) * smoothstep(0.5, -0.4, q.y) * step(0.45, r) * 0.35;
+	drop *= rain; trail *= rain;
 	float f = pow(1.0 - abs(dot(NORMAL, VIEW)), 3.0);
 	ALBEDO = vec3(0.02, 0.03, 0.045); ROUGHNESS = 0.12; SPECULAR = 0.7;
 	EMISSION = vec3(0.10, 0.15, 0.24) * (0.25 + f * 0.7 + drop * 0.55 + trail * 0.6);

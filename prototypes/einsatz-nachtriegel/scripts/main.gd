@@ -60,8 +60,8 @@ func _backdrop() -> void:
 	bg = Node3D.new(); add_child(bg); bg.add_child(GameAssets.make_env()); bg.add_child(GameAssets.build_villa())
 	for d in GameAssets.level.doors: if d.id == "d0": var q: Node3D = load("res://assets/models/door.glb").instantiate(); GameAssets.dress(q); q.position = Vector3(1.73, 0.014, 16); bg.add_child(q); GameAssets.set_probe(q, Vector3(0.35, 0.24, 0.16))
 	_cam = Camera3D.new(); _cam.fov = 58; bg.add_child(_cam); _cam.current = true
-	var r := Game.new(); r._make_rain(); var rp: GPUParticles3D = r._rain; r.remove_child(rp); r.free(); bg.add_child(rp); rp.position = Vector3(4, 5.4, 21.4)
-	Sfx.loop("rain", -9.0); Sfx.loop("room", -60.0); Sfx.loop("tension", -20.0)
+	if Game.rainy(): var r := Game.new(); r._make_rain(); var rp: GPUParticles3D = r._rain; r.remove_child(rp); r.free(); bg.add_child(rp); rp.position = Vector3(4, 5.4, 21.4)
+	Sfx.loop("rain", -9.0 if Game.rainy() else -80.0, not Game.rainy()); Sfx.loop("room", -60.0); Sfx.loop("tension", -20.0)
 
 func _clear() -> void: 
 	if page: page.queue_free()
@@ -191,7 +191,7 @@ func briefing() -> void:
 	_clear(); _shade(0.94, 0.55); var x := _left(); var b := _box(x, 56, 640, 12)
 	_lab(b, mission.kind, 25, AMB); _lab(b, mission.title, 62)
 	for s in mission.brief: _lab(b, s, 26, Color(INK, 0.86), FM, 640)
-	_lab(b, "Abends, tief stehende Sonne" if Game.is_gold(mission) else "Nachts, Regen", 24, AMB, FM)
+	_lab(b, "Abends, tief stehende Sonne" if Game.is_gold(mission) else "Nachts, trocken" if mission.map in GameAssets.DRY else "Nachts, Regen", 24, AMB, FM)
 	var rnd: bool = mission.id == "zufall"
 	if rnd:
 		var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 12); b.add_child(r)
@@ -209,7 +209,7 @@ func _brief_long() -> void:
 	_clear(); _shade(0.95, 0.7); var x := _left(); var b := _box(x, 50, 640, 11); var rnd: bool = mission.id == "zufall_s"; var again := func(): mission = Missions.random_sniper(level); briefing()
 	_lab(b, mission.kind, 25, AMB); _lab(b, mission.title, 60)
 	for s in mission.brief: _lab(b, s, 26, Color(INK, 0.86), FM, 640)
-	_lab(b, "Abends, tief stehende Sonne" if Game.is_gold(mission) else "Nachts, Regen", 24, AMB, FM)
+	_lab(b, "Abends, tief stehende Sonne" if Game.is_gold(mission) else "Nachts, trocken" if mission.map in GameAssets.DRY else "Nachts, Regen", 24, AMB, FM)
 	if rnd:
 		var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 12); b.add_child(r)
 		for i in 3: _btn(r, ["Leicht", "Normal", "Schwer"][i], func(): level = i; _save(); again.call(), level == i, 150)
@@ -272,7 +272,7 @@ func _pause_page() -> void:
 func debrief(r: Dictionary) -> void:
 	if r.has("city"): _town_back(r)
 	elif r.won: best[mission.id] = mini(r.grade, best.get(mission.id, 9)); _save()
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; Sfx.stop_loops(); Sfx.loop("rain", -16.0); _clear(); _shade(0.96, 0.8); var x := _left(); var b := _box(x, 80, 560, 10)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; Sfx.stop_loops(); Sfx.loop("rain", -16.0 if Game.rainy() else -80.0); _clear(); _shade(0.96, 0.8); var x := _left(); var b := _box(x, 80, 560, 10)
 	_lab(b, "Einsatz erfolgreich" if r.won else "Einsatz gescheitert", 62, INK if r.won else Color(0.95, 0.42, 0.32))
 	if r.won:
 		_lab(b, "Note %d" % r.grade, 104, AMB); _lab(b, ["", "Sehr gut", "Gut", "Befriedigend", "Ausreichend", "Mangelhaft", ""][r.grade] + ", %d von 100 Punkten" % r.total, 28, Color(INK, 0.8), FM)

@@ -9,6 +9,7 @@ static var _probe: PackedFloat32Array
 static var _p := {}
 
 static var level_name := ""
+const DRY := ["hochhaus", "flughafen", "klinik"] ## no rain there at night
 static var gold := false            ## the last hour of sun instead of night
 static var sun := Vector3.ZERO     ## towards the sun
 static var sun_col := Vector3.ZERO
@@ -22,7 +23,7 @@ static func load_level(n := "villa", evening := false) -> void:
 	if gold: level.merge(JSON.parse_string(FileAccess.get_file_as_string("res://assets/level/%s_gold.json" % n)), true)
 	_p = level.probes; var su: Dictionary = level.get("sun", {}); _vis = PackedFloat32Array(su.get("vis", []))
 	sun = Vector3(su.dir[0], su.dir[1], su.dir[2]) if gold else Vector3.UP; sun_col = Vector3(su.col[0], su.col[1], su.col[2]) if gold else Vector3.ZERO; if level.has("off_tint"): _off_tint = Vector3(level.off_tint[0], level.off_tint[1], level.off_tint[2])
-	RenderingServer.global_shader_parameter_set("sun_dir", sun); RenderingServer.global_shader_parameter_set("sun_col", sun_col); RenderingServer.global_shader_parameter_set("off_tint", _off_tint); RenderingServer.global_shader_parameter_set("rain", 0.0 if gold else 1.0)
+	RenderingServer.global_shader_parameter_set("sun_dir", sun); RenderingServer.global_shader_parameter_set("sun_col", sun_col); RenderingServer.global_shader_parameter_set("off_tint", _off_tint); RenderingServer.global_shader_parameter_set("rain", 0.0 if gold or n in DRY else 1.0)
 	_off = PackedFloat32Array(_p.get("off", [])); _make_dim()
 	_probe = PackedFloat32Array(_p.rgb); _h = PackedFloat32Array(level.height.h) if level.has("height") else PackedFloat32Array()
 

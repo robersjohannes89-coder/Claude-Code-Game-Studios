@@ -107,7 +107,7 @@ func start(m: Dictionary) -> void:
 		var o := OmniLight3D.new(); o.light_color = Color(1, 0.72, 0.4); o.omni_range = 7.0; o.light_energy = 0.0; add_child(o); _flashes.append(o)
 	_make_rain(); _make_holes(); escape_t = T.escape_time; bomb_t = m.get("bomb_time", 300.0)
 	evidence_t = T.evidence_time; hostage_t = T.hostage_time
-	Sfx.loop("rain", -8.0); Sfx.loop("room", -40.0); Sfx.loop("tension", -80.0)
+	_air(true); Sfx.loop("tension", -80.0)
 	team.setup(0 if snipe else int(Loadout.kit.team), player.position, player.yaw)
 	hud = Hud.new(); add_child(hud); hud.setup(self)
 	var bm := Beams.new(); add_child(bm); bm.setup(self)
@@ -427,8 +427,14 @@ func _bang(p: Vector3) -> void:
 
 static var daytime := 0 ## 0 as the mission says, 1 night, 2 evening sun
 static func is_gold(m: Dictionary) -> bool: return daytime == 2 or (daytime == 0 and m.get("time", "") == "gold")
+## dry: the evening missions and the big buildings one never leaves. What is not seen is not heard
+static func rainy() -> bool: return not GameAssets.gold and not GameAssets.level_name in GameAssets.DRY
+## rain and room hum for where the camera is; at the start a dry mission cuts what is left of the menu rain
+func _air(start := false) -> void:
+	var out := cam_room == "aussen"
+	Sfx.loop("rain", (-8.0 if out else -24.0) if rainy() else -80.0, start and not rainy()); Sfx.loop("room", -40.0 if out else -16.0)
 func _make_rain() -> void:
-	_rain = GPUParticles3D.new(); _rain.amount = 700; _rain.lifetime = 0.7; _rain.preprocess = 0.7; _rain.visibility_aabb = AABB(Vector3(-9, -8, -9), Vector3(18, 12, 18)); _rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_rain = GPUParticles3D.new(); _rain.amount = 700; _rain.lifetime = 0.7; _rain.preprocess = 0.7; _rain.visibility_aabb = AABB(Vector3(-9, -8, -9), Vector3(18, 12, 18)); _rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _rain.emitting = rainy()
 	var pm := ParticleProcessMaterial.new(); pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX; pm.emission_box_extents = Vector3(8, 0.5, 5); pm.direction = Vector3(-0.1, -1, 0); pm.spread = 1.0; pm.initial_velocity_min = 10.0; pm.initial_velocity_max = 13.0; pm.gravity = Vector3(0, -4, 0); _rain.process_material = pm
 	var q := QuadMesh.new(); q.size = Vector2(0.006, 0.26); _rain.draw_pass_1 = q; var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y; m.albedo_color = Color(0.55, 0.65, 0.8, 0.22); m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA; m.distance_fade_min_distance = 1.2; m.distance_fade_max_distance = 3.0; q.material = m; add_child(_rain)
 
@@ -451,7 +457,7 @@ func _physics_process(dt: float) -> void:
 	else: twist.tick(dt)
 	for x in hostages: if x.node.visible: x.node.apply(dt)
 	_thunder -= dt
-	if _thunder <= 0.0 and not GameAssets.gold: _thunder = randf_range(18, 40); Sfx.ui("thunder", -10.0 if cam_room == "aussen" else -17.0, randf_range(0.8, 1.1))
+	if _thunder <= 0.0 and rainy(): _thunder = randf_range(18, 40); Sfx.ui("thunder", -10.0 if cam_room == "aussen" else -17.0, randf_range(0.8, 1.1))
 	# lighting for moving people, a few per frame
 	for i in enemies.size():
 		if (Engine.get_physics_frames() + i) % 5 == 0 and enemies[i].visible: enemies[i].set_light(GameAssets.light_at(enemies[i].position + Vector3(0, 0.9, 0)) * 1.15)
@@ -459,8 +465,8 @@ func _physics_process(dt: float) -> void:
 func _visibility() -> void:
 	var cp := player.cam.global_position; var r := room_at(cp)
 	if player.peek: r = player.peek.other(room_at(player.position))
-	if r != cam_room: cam_room = r; rooms_dirty = true; Sfx.loop("rain", -80.0 if GameAssets.gold else -8.0 if r == "aussen" else -24.0); Sfx.loop("room", -40.0 if r == "aussen" else -16.0); _rain.emitting = r == "aussen" and not GameAssets.gold
-	if r == "aussen" and not GameAssets.gold: _rain.global_position = cp + Vector3(0, 4.5, 0) - Basis(Vector3.UP, player.yaw).z * 3.0; _rain.global_position.z = maxf(_rain.global_position.z, 21.5 if snipe == null and not GameAssets.level.has("open") else 0.0); _rain.visible = GameAssets.level.get("yard", true) and (snipe == null or player.ads_k < 0.9)
+	if r != cam_room: cam_room = r; rooms_dirty = true; _air(); _rain.emitting = r == "aussen" and rainy()
+	if r == "aussen" and rainy(): _rain.global_position = cp + Vector3(0, 4.5, 0) - Basis(Vector3.UP, player.yaw).z * 3.0; _rain.global_position.z = maxf(_rain.global_position.z, 21.5 if snipe == null and not GameAssets.level.has("open") else 0.0); _rain.visible = snipe == null or player.ads_k < 0.9
 	else: _rain.visible = false
 	_fr += 1; if GameAssets.level.has("open") and _fr % 20 == 0: rooms_dirty = true # the walk along the houses
 	if rooms_dirty:

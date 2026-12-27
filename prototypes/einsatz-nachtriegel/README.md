@@ -5,7 +5,7 @@ Taktischer Ego-Shooter für Android, gebaut in Godot 4.7.2 (Mobile-Renderer, Vul
 
 **Hypothese:** Spähen, leise öffnen oder rammen, rufen statt schießen: Trägt das auf dem Handy mit Touch-Steuerung einen ganzen Einsatz?
 
-**Status:** in Arbeit, Version 0.9 mit zehn festen Zugriffen, einer offenen Welt, vier Scharfschützeneinsätzen, Zufallseinsätzen, wählbarer Ausrüstung, Kollegen und Taser. Version 0.2 lief auf dem Handy des Auftraggebers relativ flüssig, 0.9 ist auf einem Gerät noch nicht getestet.
+**Status:** in Arbeit, Version 0.9.1 mit zehn festen Zugriffen, einer offenen Welt, vier Scharfschützeneinsätzen, Zufallseinsätzen, wählbarer Ausrüstung, Kollegen und Taser. Version 0.2 lief auf dem Handy des Auftraggebers relativ flüssig, 0.9.1 ist auf einem Gerät noch nicht getestet.
 
 ## Starten
 - Am PC: `godot --path .` (WASD, Maus, E öffnen/halten, V spähen, B rammen, F rufen, G Blendgranate, R laden, Q Waffe, T Licht, C ducken, Z hinlegen, Umschalt halten zum Rennen oder im Fernrohr Luft anhalten, 4 Taser, H Teammenü und dann 1 bis 9, J Team in den Raum schicken, X Einsatz beenden)
@@ -32,6 +32,8 @@ Neu in 0.6: Temperamente von „schießt sofort“ bis „flieht“, Unbewaffnet
 Neu in 0.8: ein erfundenes Viertel mit sechs begehbaren Häusern (34 Räume), Straßen und Streifen als offene Welt. Jedes Haus hat einen eigenen Auftrag, die Reihenfolge ist frei. Befreite Häuser bleiben nur frei, wenn man mit dem Einsatzwagen abfährt. Zwei feste Einsätze über je zwei Häuser. In den übrigen Zugriffen können Verstärkung, Stromausfall und als Geisel getarnte Täter dazukommen.
 
 Neu in 0.9: sicherer Start und neue Schüsse. Beim Laden wird der sicherste Zugang gewählt; wer den Start sehen oder dort vorbeilaufen könnte, steht woanders. Kollegen beginnen im selben Raum und warten, bis der Spieler losgeht. Bis dahin bemerkt ihn höchstens 30 Sekunden lang niemand. Prüfen: `dev/bot.gd`, Befehle `safe` und `idle`. Dazu sechs Ersatzmagazine für jede Waffe, ein Maschinengewehr mit Gurtkasten (100 oder 200 Schuss), der Befehl "Ziel ausschalten", Kollegen, die der Schusslinie ausweichen, und Scharfschützeneinsätze, in denen Wachen lautlos fallen dürfen: Alarm gibt es erst, wenn jemand einen Toten findet und neun Sekunden später noch steht.
+
+0.9.1: Regen ist nur noch zu hören, wo es regnet. Hochhaus, Flughafen und Klinik sind nachts trocken.
 
 Neu in 0.7: gescannte Oberflächen mit Materialschichten, Abendsonne, feinere Modelle, Five-seveN, P99 und WA 2000 nach Fotos modelliert, Befehl „Leise bleiben“. Kollegen melden Gefallene und sichern Waffen und Geiseln von selbst. Gerannt wird nur mit gehaltener Sprinttaste, nur dann verwischt das Bild. In 0.6 wurden Kollegen mit dem Sichern von Waffen nie fertig, weil ihr Zeitzähler laufend zurückgesetzt wurde. Auch „Five-seveN“, „P99“ und „WA 2000“ sind echte Produktnamen und sollten vor einer Veröffentlichung ersetzt werden.
 

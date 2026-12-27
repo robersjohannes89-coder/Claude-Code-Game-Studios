@@ -80,6 +80,11 @@ func _ready() -> void:
 				print("PLACES checked ", P.size())
 			"sham": var e := Enemy.new(); g.add_child(e); e.init_enemy(Missions.sham([c[1], c[2], c[3]])); g.enemies.append(e)
 			"who": print("WHO n=%d lamps=%s %s" % [g.enemies.size(), g.props.lamp_on.count(true), g.enemies.filter(func(e): return e.sham or e.info.has("late")).map(func(e): return [e.info.kind, Enemy.S.keys()[e.st], e.pose, snappedf(e.position.distance_to(g.player.position), 0.1), e.fake_t , e.dug, e.path.size(), e.pi_, e.goal, e.wait_t, e.react, e.position, e.info.get("late"), e.weapon != null and e.weapon.visible])])
+			"air":
+				var L2 := {}; for k in ["rain", "room"]: L2[k] = [Sfx.me._loops[k][1], snappedf(Sfx.me._loops[k][0].volume_db, 0.1)] if Sfx.me._loops.has(k) else []
+				var p: GPUParticles3D = g._rain if g else null; var bgr: int = m.bg.find_children("*", "GPUParticles3D", true, false).size() if m.bg else 0
+				print("AIR ", c[1] if c.size() > 1 else "", " level=", GameAssets.level_name, " gold=", GameAssets.gold, " yard=", GameAssets.level.get("yard", true), " room=", g.cam_room if g else "-", " vis=", p.visible if p else bgr > 0, " rain=", L2.rain, " hum=", L2.room)
+			"lose": g.finish(false, "Test")
 			"play": m.play(); while m.game == null or m.page != null: await get_tree().process_frame
 			"tp": g.player.position = Game.on_ground(Vector3(c[1], 0, c[2])) + Vector3(0, 0.02, 0); g.player.yaw = deg_to_rad(c[3]); g.player.pitch = deg_to_rad(c[4])
 			"act": g.player.act(c[1])

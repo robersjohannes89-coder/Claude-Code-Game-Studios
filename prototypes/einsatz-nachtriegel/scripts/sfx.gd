@@ -75,12 +75,14 @@ static func ui(n: String, db := 0.0, pitch := 1.0) -> void:
 	var p := me._p2[me._j]; me._j = (me._j + 1) % me._p2.size()
 	p.stream = s(n); p.volume_db = db + _vv(n); p.pitch_scale = pitch; p.play()
 
-static func loop(n: String, db: float) -> void:
+## now: jump to the volume instead of fading
+static func loop(n: String, db: float, now := false) -> void:
 	if me == null: return
 	if not me._loops.has(n):
 		var p := AudioStreamPlayer.new(); var w: AudioStreamWAV = s(n).duplicate()
 		w.loop_mode = AudioStreamWAV.LOOP_FORWARD; w.loop_begin = 0; w.loop_end = int(w.get_length() * w.mix_rate); p.stream = w; p.volume_db = -60; me.add_child(p); p.play(); me._loops[n] = [p, db]
 	me._loops[n][1] = db
+	if now: me._loops[n][0].volume_db = db
 
 static func stop_loops() -> void:
 	if me: for k in me._loops: me._loops[k][1] = -80.0
