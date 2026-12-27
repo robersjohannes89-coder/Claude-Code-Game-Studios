@@ -26,7 +26,7 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new(); add_child(p); _p2.append(p)
 
 static func s(n: String) -> AudioStream:
-	if not me._lib.has(n): me._lib[n] = load("res://assets/sounds/%s.wav" % n)
+	if not me._lib.has(n): me._lib[n] = load(("res://assets/voices/%s.wav" % n.substr(2)) if n.begins_with("v/") else ("res://assets/sounds/%s.wav" % n))
 	return me._lib[n]
 
 static func at(n: String, pos: Vector3, db := 0.0, pitch := 1.0, muffled := false) -> void:

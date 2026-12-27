@@ -17,3 +17,6 @@
 - path: assets/fonts/
   source: Barlow Condensed, github.com/google/fonts
   license: SIL OFL 1.1 (assets/fonts/OFL.txt)
+- path: assets/voices/
+  source: synthetic speech, Supertonic 3 model run offline through sherpa-onnx by tools/voices.py, lines in data/voices.json; no real person's voice was cloned
+  license: "model OpenRAIL-M, code MIT. Re-check the use restrictions before a store release."

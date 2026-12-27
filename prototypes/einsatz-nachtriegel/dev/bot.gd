@@ -12,6 +12,9 @@ func _ready() -> void:
 				for i in 2: await RenderingServer.frame_post_draw
 				get_viewport().get_texture().get_image().save_png(c[1])
 			"call": m.call(c[1])
+			"mission": m.mission = m.missions[c[1]]
+			"random": m.mission = Missions.random(c[1], c[2])
+			"supp": Game.supp = c[1]
 			"play": m.play(); while m.game == null or m.page != null: await get_tree().process_frame
 			"tp": g.player.position = Vector3(c[1], 0.02, c[2]); g.player.yaw = deg_to_rad(c[3]); g.player.pitch = deg_to_rad(c[4])
 			"act": g.player.act(c[1])
@@ -37,12 +40,14 @@ func _auto(g: Game, limit: float) -> void:
 		if g.time - lp > 6.0: lp = g.time; print("  t=%.0f pos=%s use=%s ut=%.2f door=%s foe=%s path=%d/%d mv=%s vel=%s hp=%.0f/%d en=%s" % [g.time, p.position, g.use.get("k", "-"), g.use_t, g.door_use.id if g.door_use else "-", str(dbg), pi_, path.size(), p.move_in, p.velocity, p.hp, p.armor, g.enemies.map(func(e): return str(e.st) + ("s" if e.stun > 0 else ""))])
 		await get_tree().physics_frame; re -= 1.0 / 60.0
 		var foe: Enemy = null; var fd := 99.0
-		for e in g.enemies: if e.active() and g.clear(p.head(), e.eye()) and e.position.distance_to(p.position) < fd: foe = e; fd = e.position.distance_to(p.position)
+		for e in g.enemies: if e.active() and (e.st == Enemy.S.FIGHT or e.position.distance_to(p.position) < 8.0) and g.clear(p.head(), e.eye()) and e.position.distance_to(p.position) < fd: foe = e; fd = e.position.distance_to(p.position)
 		p.fire_held = false; dbg = [g.enemies.find(foe), fd] if foe else null
 		if foe and foe.st != Enemy.S.GIVEUP:
 			var v: Vector3 = foe.bone("chest") - p.cam.global_position; p.yaw = lerp_angle(p.yaw, atan2(-v.x, -v.z), 0.12); p.pitch = lerpf(p.pitch, atan2(v.y, Vector2(v.x, v.z).length()), 0.12); p.ads = true; p.move_in = Vector2.ZERO
 			if g.shout_cd <= 0 and fd < 8.0 and (foe.st != Enemy.S.FIGHT or foe.courage < 0): p.act("shout")
-			if foe.st == Enemy.S.FIGHT and foe.stun <= 0 and foe.courage > -1 and p.aim_dir().angle_to(v) < 0.03: p.fire_held = int(g.time * 6) % 2 == 0
+			if foe.vip and fd < 6 and p.bangs > 0 and foe.stun <= 0: p.act("bang"); await get_tree().create_timer(1.6).timeout
+			if foe.vip and foe.st == Enemy.S.FIGHT: g.use_held = true; p.move_in = Vector2(0, -1) if fd > 1.2 else Vector2.ZERO
+			if not foe.vip and foe.st == Enemy.S.FIGHT and foe.stun <= 0 and foe.courage > -1 and p.aim_dir().angle_to(v) < 0.03: p.fire_held = int(g.time * 6) % 2 == 0
 			continue
 		p.ads = false
 		var tg := Vector3.INF; var bd := 999.0
@@ -50,15 +55,15 @@ func _auto(g: Game, limit: float) -> void:
 		if tg == Vector3.INF:
 			var c := []
 			for x in g.hostages: if not x.safe: c.append(x.node.position)
-			if g.evidence == "open": c.append(Vector3(g.evidence_pos.x, 0, 1.5))
-			for e in g.enemies: if not e.done(): c.append(e.position)
+			for o in g.objs: if o.st == "open": c.append(Vector3(o.pos.x, 0, o.pos.z))
+			for e in g.enemies: if not e.done() and (g.mission.goals.has("clear") or e.vip): c.append(e.position)
 			for q in c: if q.distance_to(p.position) < bd: bd = q.distance_to(p.position); tg = q
 		if tg == Vector3.INF: p.move_in = Vector2.ZERO; continue
 		if not g.use.is_empty(): g.use_held = true; p.move_in = Vector2.ZERO; continue
 		g.use_held = false
 		if re <= 0.0: re = 0.7; path = g.find_path(p.position, tg); pi_ = 0
 		while pi_ < path.size() and Vector2(path[pi_].x - p.position.x, path[pi_].z - p.position.z).length() < 0.2: pi_ += 1
-		var to := path[pi_] if pi_ < path.size() else (g.evidence_pos if g.evidence_pos.distance_to(p.position) < 2.5 and g.evidence == "open" else tg)
+		var to := path[pi_] if pi_ < path.size() else tg
 		var w := to - p.position; p.yaw = lerp_angle(p.yaw, atan2(-w.x, -w.z), 0.15); p.pitch = lerpf(p.pitch, -0.1, 0.1)
 		if g.door_use and not g.door_use.is_open() and absf(angle_difference(p.yaw, atan2(-w.x, -w.z))) < 0.4: g.door_action("open"); opened += 1
 		p.move_in = Vector2(0, -1) if pi_ < path.size() and absf(angle_difference(p.yaw, atan2(-w.x, -w.z))) < 0.5 else Vector2.ZERO

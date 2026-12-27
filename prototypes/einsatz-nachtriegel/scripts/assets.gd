@@ -8,9 +8,12 @@ static var _mats := {}
 static var _probe: PackedFloat32Array
 static var _p := {}
 
-static func load_level() -> void:
-	if not level.is_empty(): return
-	level = JSON.parse_string(FileAccess.get_file_as_string("res://assets/level/villa.json"))
+static var level_name := ""
+static func load_level(n := "villa") -> void:
+	if level_name == n: return
+	level_name = n
+	for k in _mats.keys(): if String(k).left(2) in ["L_", "V_"]: _mats.erase(k)
+	level = JSON.parse_string(FileAccess.get_file_as_string("res://assets/level/%s.json" % n))
 	_p = level.probes
 	_probe = PackedFloat32Array(_p.rgb)
 
@@ -48,10 +51,10 @@ static func mat(name: String) -> Material:
 		m.shader = load("res://shaders/lightmapped.gdshader" if kind == "L_" else "res://shaders/vertexlit.gdshader")
 		_fill(m, d.tex, d.scale, Vector3(d.tint[0], d.tint[1], d.tint[2]), d.rough, d.metal)
 		m.set_shader_parameter("glow", d.glow)
-		if kind == "L_": m.set_shader_parameter("lightmap", load("res://assets/level/lightmap.png"))
+		if kind == "L_": m.set_shader_parameter("lightmap", load("res://assets/level/%s_light.png" % level_name))
 	else:
 		var d: Array = DYN.get(name, DYN["gun_poly"])
-		m.shader = load("res://shaders/dynamic.gdshader")
+		m.shader = load("res://shaders/gun.gdshader" if name.begins_with("gun_") and name != "gun_dot" else "res://shaders/dynamic.gdshader")
 		_fill(m, d[0], d[1], d[2], d[3], d[4])
 		if d.size() > 5: m.set_shader_parameter("glow", d[5])
 	_mats[name] = m
@@ -63,9 +66,11 @@ static func _fill(m: ShaderMaterial, t: String, s: float, c: Vector3, r: float, 
 	m.set_shader_parameter("rough_mul", r); m.set_shader_parameter("metal", me)
 
 const DYN := {
-	"gun_metal": ["metal", 6.0, Vector3(0.13, 0.135, 0.14), 1.25, 0.7], "gun_dark": ["polymer", 6.0, Vector3(0.03, 0.03, 0.03), 1.0, 0.0],
-	"gun_poly": ["polymer", 7.0, Vector3(0.10, 0.10, 0.105), 1.0, 0.0], "rubber": ["polymer", 7.0, Vector3(0.05, 0.05, 0.05), 1.5, 0.0],
-	"gun_wood": ["wood", 3.0, Vector3(1.0, 0.8, 0.6), 0.9, 0.0], "lens": ["polymer", 1.0, Vector3(0.9, 0.95, 1.0), 0.3, 0.0, 0.4],
+	"gun_metal": ["metal", 7.0, Vector3(0.060, 0.061, 0.065), 1.15, 0.8], "gun_dark": ["polymer", 7.0, Vector3(0.012, 0.012, 0.013), 1.2, 0.0],
+	"gun_poly": ["polymer", 9.0, Vector3(0.050, 0.050, 0.052), 1.05, 0.0], "rubber": ["polymer", 7.0, Vector3(0.03, 0.03, 0.03), 1.5, 0.0],
+	"gun_tan": ["polymer", 9.0, Vector3(0.30, 0.235, 0.165), 1.05, 0.0], "gun_steel": ["metal", 7.0, Vector3(0.19, 0.19, 0.195), 0.8, 1.0],
+	"gun_supp": ["metal", 7.0, Vector3(0.075, 0.072, 0.070), 1.25, 0.8], "gun_red": ["polymer", 5.0, Vector3(0.55, 0.06, 0.04), 0.9, 0.0], "gun_dot": ["polymer", 5.0, Vector3(0.5, 1.0, 0.55), 1.0, 0.0, 0.5],
+	"gun_wood": ["wood", 3.0, Vector3(0.75, 0.52, 0.36), 0.8, 0.0], "lens": ["polymer", 1.0, Vector3(0.9, 0.95, 1.0), 0.3, 0.0, 0.4],
 	"door": ["paint", 0.8, Vector3(0.96, 0.95, 0.92), 1.0, 0.0], "brass": ["metal", 2.0, Vector3(1.0, 0.72, 0.38), 0.8, 0.9],
 	"glove": ["leather", 1.6, Vector3(0.11, 0.115, 0.11), 1.35, 0.0], "sleeve": ["sleeve", 1.1, Vector3(0.13, 0.155, 0.17), 1.0, 0.0],
 	"screen": ["paint", 1.0, Vector3(0.35, 0.6, 1.0), 0.4, 0.0, 0.7], "paper": ["paint", 2.0, Vector3(1.0, 1.0, 0.96), 1.6, 0.0],
@@ -109,7 +114,7 @@ static func make_torch() -> SpotLight3D:
 
 ## Rooms as separate nodes (named after the room) so the game can hide what no open door shows.
 static func build_villa() -> Node3D:
-	var v: Node3D = (load("res://assets/level/villa.glb") as PackedScene).instantiate()
+	var v: Node3D = (load("res://assets/level/%s.glb" % level_name) as PackedScene).instantiate()
 	dress(v)
 	for g in level.glass:
 		var mi := MeshInstance3D.new(); var q := QuadMesh.new(); var a := Vector3(g[0], g[1], g[2]); var b := Vector3(g[3], g[4], g[5]); var d := b - a

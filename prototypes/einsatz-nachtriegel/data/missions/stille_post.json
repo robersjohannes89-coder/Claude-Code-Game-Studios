@@ -1,0 +1,126 @@
+{
+ "id": "stille_post",
+ "order": 2,
+ "title": "Stille Post",
+ "kind": "Stiller Zugriff",
+ "map": "villa",
+ "radio": "vip",
+ "start": [
+  2.2,
+  21.5,
+  0
+ ],
+ "brief": [
+  "Der Kopf der Gruppe trifft sich heute Nacht in der Villa. Er trägt einen dunklen Anzug.",
+  "Wir brauchen ihn lebend. Gibt es Alarm, bleiben dir 90 Sekunden, bis er flieht."
+ ],
+ "goals": [
+  "capture",
+  "evidence"
+ ],
+ "hostages": [],
+ "objects": [
+  {
+   "type": "evidence",
+   "pos": [
+    19.0,
+    0.765,
+    13.8,
+    180
+   ]
+  }
+ ],
+ "enemies": [
+  {
+   "kind": "boss",
+   "weapon": "pistol",
+   "pos": [
+    12.4,
+    3.7,
+    200
+   ],
+   "vip": true
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    3.0,
+    9.8,
+    -90
+   ],
+   "route": [
+    [
+     2.0,
+     9.8,
+     4
+    ],
+    [
+     13.4,
+     9.8,
+     4
+    ]
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    8.9,
+    12.5,
+    0
+   ]
+  },
+  {
+   "kind": "shooter",
+   "weapon": "ak",
+   "pos": [
+    17.2,
+    12.3,
+    0
+   ],
+   "route": [
+    [
+     17.2,
+     12.3,
+     6
+    ],
+    [
+     12.2,
+     14.4,
+     6
+    ]
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "ak",
+   "pos": [
+    18.6,
+    9.6,
+    0
+   ],
+   "route": [
+    [
+     18.6,
+     9.6,
+     5
+    ],
+    [
+     16.4,
+     7.6,
+     5
+    ]
+   ]
+  },
+  {
+   "kind": "heavy",
+   "weapon": "ak",
+   "pos": [
+    13.2,
+    6.4,
+    0
+   ]
+  }
+ ]
+}

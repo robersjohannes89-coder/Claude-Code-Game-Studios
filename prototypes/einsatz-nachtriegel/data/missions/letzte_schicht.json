@@ -1,0 +1,175 @@
+{
+ "id": "letzte_schicht",
+ "order": 5,
+ "title": "Letzte Schicht",
+ "kind": "Großeinsatz",
+ "map": "lager",
+ "radio": "start2",
+ "start": [
+  2.2,
+  21.5,
+  0
+ ],
+ "brief": [
+  "Zwei Angestellte sitzen fest, und der Auftraggeber im dunklen Anzug ist noch im Haus.",
+  "Rette beide Geiseln und nimm ihn lebend fest. Sie sind gut bewaffnet."
+ ],
+ "goals": [
+  "hostages",
+  "capture",
+  "clear"
+ ],
+ "hostages": [
+  {
+   "kind": "hostage_f",
+   "pos": [
+    6.7,
+    3.5,
+    180
+   ],
+   "name": "Geisel Yilmaz"
+  },
+  {
+   "kind": "hostage_m",
+   "pos": [
+    16.6,
+    14.9,
+    200
+   ],
+   "name": "Geisel Brandt"
+  }
+ ],
+ "objects": [],
+ "enemies": [
+  {
+   "kind": "boss",
+   "weapon": "pistol",
+   "pos": [
+    18.4,
+    2.9,
+    200
+   ],
+   "vip": true
+  },
+  {
+   "kind": "guard",
+   "weapon": "ak",
+   "pos": [
+    1.9,
+    9.0,
+    180
+   ],
+   "route": [
+    [
+     1.9,
+     9.0,
+     5
+    ],
+    [
+     1.9,
+     13.4,
+     5
+    ]
+   ]
+  },
+  {
+   "kind": "shooter",
+   "weapon": "ak",
+   "pos": [
+    5.2,
+    11.4,
+    90
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "ak",
+   "pos": [
+    11.6,
+    8.8,
+    180
+   ],
+   "route": [
+    [
+     11.6,
+     7.4,
+     4
+    ],
+    [
+     11.4,
+     13.2,
+     4
+    ]
+   ]
+  },
+  {
+   "kind": "heavy",
+   "weapon": "ak",
+   "pos": [
+    18.2,
+    13.6,
+    90
+   ],
+   "holds": 1
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    4.0,
+    5.2,
+    90
+   ],
+   "route": [
+    [
+     1.0,
+     5.2,
+     4
+    ],
+    [
+     13.0,
+     5.2,
+     4
+    ]
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    5.6,
+    1.6,
+    0
+   ],
+   "holds": 0
+  },
+  {
+   "kind": "shooter",
+   "weapon": "ak",
+   "pos": [
+    11.4,
+    2.6,
+    180
+   ]
+  },
+  {
+   "kind": "heavy",
+   "weapon": "ak",
+   "pos": [
+    17.6,
+    7.2,
+    180
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    20.6,
+    3.2,
+    200
+   ],
+   "fake": true
+  }
+ ]
+}

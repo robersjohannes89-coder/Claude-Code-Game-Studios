@@ -129,6 +129,7 @@ func _process(dt: float) -> void:
 	var p := g.player; var m := fx.material as ShaderMaterial
 	m.set_shader_parameter("hurt", p.hurt); m.set_shader_parameter("hurt_dir", p.hurt_dir); m.set_shader_parameter("low", (1.0 if p.hp <= 0 else 0.7 + 0.3 * sin(g.time * 5.0)) if p.hp < 60 else 0.0); m.set_shader_parameter("flash", p.flash); m.set_shader_parameter("peek", 1.0 if p.peek else 0.0)
 	if g.over: return
+	if not touch: p.run_key = Input.is_physical_key_pressed(KEY_SHIFT)
 	if not touch and not g.hold_input: p.move_in = Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))).limit_length(1.0)
 	_layout(); draw.queue_redraw()
 
@@ -154,14 +155,16 @@ func _paint() -> void:
 		var col := Color(0.6, 0.85, 0.65, 0.9) if q[2] else (WARN if q[3] else INK)
 		var o := Vector2(s.position.x, y)
 		draw.draw_rect(Rect2(o + Vector2(0, -13), Vector2(13, 13)), Color(col, 0.9), q[2], -1.0 if q[2] else 2.0)
-		txt(o + Vector2(24, 0), q[0], 23, col); txt(o + Vector2(172, 0), q[1], 23, Color(col, 0.75), HORIZONTAL_ALIGNMENT_LEFT, FM); y += 30.0
+		txt(o + Vector2(24, 0), q[0], 23, col); txt(o + Vector2(190, 0), q[1], 23, Color(col, 0.75), HORIZONTAL_ALIGNMENT_LEFT, FM); y += 30.0
 	# clocks
 	if g.alarm_on:
 		var x := c.x; txt(Vector2(x, s.position.y + 26), "ALARM", 26, WARN if fmod(g.time, 1.0) < 0.6 else Color(WARN, 0.5), HORIZONTAL_ALIGNMENT_CENTER)
 		var t := []
 		if g.burn_risk(): t.append("Beweise " + _clock(g.evidence_t))
+		if g.vip_risk(): t.append("Flucht " + _clock(g.escape_t))
 		if g.hostage_risk(): t.append("Geiseln " + _clock(g.hostage_t))
 		txt(Vector2(x, s.position.y + 56), "     ".join(t), 25, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	if not g._open("bomb").is_empty(): txt(Vector2(c.x, s.position.y + (86 if g.alarm_on else 34)), "Bombe " + _clock(g.bomb_t), 32, WARN if g.bomb_t < 60 else AMB, HORIZONTAL_ALIGNMENT_CENTER)
 	# weapon state, top right, beside pause
 	var gx := s.end.x - 84.0; var gn := p.gun(); var low: bool = gn.n <= Game.T[p.cur].mag * 0.25
 	var nw := F.get_string_size(str(gn.n), HORIZONTAL_ALIGNMENT_LEFT, -1, 48).x

@@ -1,0 +1,85 @@
+{
+ "cop": {
+  "voices": [
+   5
+  ],
+  "fx": "shout",
+  "speed": 1.05,
+  "lines": {
+   "shout0": "Polizei! Hände hoch!",
+   "shout1": "Waffe fallen lassen!",
+   "shout2": "Auf den Boden, sofort!",
+   "cuffed": "Verdächtiger gefesselt.",
+   "ev": "Beweise gesichert.",
+   "bomb": "Bombe entschärft.",
+   "vip": "Zielperson festgenommen.",
+   "shout3": "Hände hoch! Polizei!"
+  }
+ },
+ "hq": {
+  "voices": [
+   2
+  ],
+  "fx": "radio",
+  "speed": 1.08,
+  "lines": {
+   "start": "Zugriff frei. Rein durch den Hintereingang.",
+   "alarm": "Sie sind gewarnt! Sie vernichten die Beweise.",
+   "bad": "Der war unbewaffnet! Das hat ein Nachspiel.",
+   "burnt": "Die Beweise sind vernichtet.",
+   "done": "Objekt gesichert. Gute Arbeit.",
+   "start2": "Zugriff frei. Beide Tore sind offen.",
+   "alarm2": "Sie wissen, dass du da bist. Beeil dich!",
+   "bomb": "Der Zünder läuft. Finde die Bombe!",
+   "vip": "Die Zielperson brauchen wir lebend.",
+   "flee": "Die Zielperson will fliehen. Schnell!",
+   "gone": "Die Zielperson ist entkommen.",
+   "vipdead": "Verdammt, die Zielperson ist tot."
+  }
+ },
+ "foe": {
+  "voices": [
+   6,
+   7,
+   9
+  ],
+  "fx": "shout",
+  "speed": 1.12,
+  "lines": {
+   "who0": "Wer ist da?",
+   "who1": "Hast du das gehört?",
+   "who2": "Hallo? Ist da jemand?",
+   "fight0": "Da ist er! Schieß!",
+   "fight1": "Bullen! Die Bullen sind im Haus!",
+   "fight2": "Verdammt, die Polizei!",
+   "give0": "Nicht schießen! Ich gebe auf!",
+   "give1": "Okay, okay! Ich ergebe mich!",
+   "blind0": "Ah! Ich seh nichts mehr!",
+   "blind1": "Meine Augen! Verdammt!",
+   "hurt0": "Aah! Ich bin getroffen!",
+   "hurt1": "Aah! Verdammt!",
+   "trick": "Falsch gedacht!",
+   "clear": "Da ist niemand."
+  }
+ },
+ "host0": {
+  "voices": [
+   0
+  ],
+  "fx": "plain",
+  "lines": {
+   "help": "Hilfe! Bitte, helfen Sie mir!",
+   "thanks": "Danke. Oh Gott, danke."
+  }
+ },
+ "host1": {
+  "voices": [
+   8
+  ],
+  "fx": "plain",
+  "lines": {
+   "help": "Hier! Ich bin hier drüben!",
+   "thanks": "Danke. Ich dachte, das war's."
+  }
+ }
+}

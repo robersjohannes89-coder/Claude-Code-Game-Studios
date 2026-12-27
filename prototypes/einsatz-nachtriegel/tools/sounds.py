@@ -34,15 +34,6 @@ save('pin',at(.35,(0,click(3400,.12,4),1),(.15,click(2500,.08),.6)),.4); save('b
 save('zip',at(.7,(0,sum([at(.55,(k*.022,click(2200+30*k,.012),1)) for k in range(20)]),1),(.45,filt(nz(.12),500,5000)*np.hanning(int(.12*R)),1)),.45)
 T=t(.4); save('hit',at(.4,(0,np.sin(2*np.pi*(110*np.exp(-T*12)+40)*T)*np.exp(-T*14),1.4),(0,filt(nz(.4),200,1800)*np.exp(-T*30),.8)),.85); save('armor',at(.35,(0,click(620,.16,5),1),(0,step(1200,80,90,.3,.8),1.4)),.8)
 T=t(.25); save('impact',filt(nz(.25),700,8000)*np.exp(-T*40)+.4*np.sin(2*np.pi*210*T)*np.exp(-T*50),.55); save('flesh',filt(nz(.2),90,900)*np.exp(-t(.2)*28),.6); save('fall',at(.6,(0,step(500,50,70,.3,.8),1),(.16,step(700,50,85,.3,.8),1.1)),.6)
-def radio(d,seed): # squelch + unintelligible band-limited chatter
-    r=np.random.RandomState(seed);T=t(d); env=np.interp(T,np.linspace(0,d,int(d*9)),r.rand(int(d*9))**.6); f=np.interp(T,np.linspace(0,d,int(d*6)),r.uniform(95,150,int(d*6))); ph=2*np.pi*np.cumsum(f)/R; v=sum(np.sin(ph*k)*np.exp(-((k*120-r.uniform(500,900))/700)**2) for k in range(1,24)); return filt(v*env+.25*r.randn(len(T)),420,2700)
-save('radio',at(1.3,(0,filt(nz(.06),900,4000),.8),(.07,radio(1.05,3),.35),(1.14,filt(nz(.09),900,4000),.9)),.3)
-def voice(d,f0,f1,seed,forms=(650,1150,2600)): # hoarse shout: glottal pulses through formants
-    r=np.random.RandomState(seed);T=t(d); f=np.interp(T,[0,d*.25,d],[f0,f1,f0*.8])*(1+.012*np.interp(T,np.linspace(0,d,40),r.randn(40))); ph=np.cumsum(f)/R; g=((ph%1)<.32)*np.sin(np.pi*(ph%1)/.32)+.18*r.randn(len(T)); out=0
-    for k,q in enumerate(forms): out=out+filt(g,q*.82,q*1.2,3)*[1,.8,.45][k]
-    return out*np.clip(T/.03,0,1)*np.clip((d-T)/.09,0,1)
-save('shout',verb(at(.95,(0,voice(.26,170,215,1,(700,1100,2500)),1),(.3,voice(.16,190,200,2,(520,1000,2400)),.8),(.5,voice(.38,215,165,3,(480,900,2500)),1.1)),.6,.25),.75)
-save('yell0',verb(voice(.42,190,240,7,(750,1250,2700)),.6,.25),.6); save('yell1',verb(at(.6,(0,voice(.2,150,180,8,(500,1500,2500)),1),(.25,voice(.3,185,150,9,(700,1200,2600)),1)),.6,.25),.6); save('pain',verb(voice(.35,180,120,12,(600,1000,2300)),.4,.2),.55); save('gasp',filt(nz(.4),500,3500)*np.hanning(int(.4*R)),.25)
 # loops
 def loop(x,f=.5): n=int(f*R); y=x[n:].copy(); w=np.linspace(0,1,n); y[-n:]=y[-n:]*(1-w)+x[:n]*w; return y
 L=6.5; rn=filt(nz(L),500,9000)*.5+filt(nz(L),100,700)*.5
@@ -53,3 +44,7 @@ b=60/84; T=t(b*8); dr=sum(np.sin(2*np.pi*f*T+.6*np.sin(2*np.pi*.25/b*T*0+k))*a f
 for k in range(16): i=int(k*b/2*R); e=t(.3); h=np.sin(2*np.pi*(80*np.exp(-e*20)+42)*e)*np.exp(-e*13)*(1.2 if k%4==0 else .55 if k%2==0 else .0); m[i:i+len(h)]+=h[:len(m)-i]
 for k in range(32): i=int(k*b/4*R); e=t(.05); h=filt(nz(.05),5000,14000)*np.exp(-e*90)*(.22 if k%4==2 else .08); m[i:i+len(h)]+=h[:len(m)-i]
 save('tension',m,.55,True)
+
+# suppressed: a dull clap, the working action and a short hiss
+def quiet(low,l=.34): T=t(l); return at(l,(0,filt(nz(l),200,2600)*np.exp(-T*48)*1.0+np.sin(2*np.pi*(low*np.exp(-T*26)+45)*T)*np.exp(-T*40)*.8,1),(.004,filt(nz(.2),1500,7000)*np.exp(-t(.2)*30),.22),(.035,click(1350,.03),.42),(.062,click(2100,.022),.3))
+save('rifle_s',verb(quiet(140),.5,.12),.62); save('pistol_s',verb(quiet(170),.5,.1),.52); save('beep',np.sin(2*np.pi*2400*t(.07))*np.hanning(len(t(.07))),.35)

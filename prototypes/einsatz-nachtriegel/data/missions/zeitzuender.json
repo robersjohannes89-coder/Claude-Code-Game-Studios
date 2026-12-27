@@ -1,0 +1,136 @@
+{
+ "id": "zeitzuender",
+ "order": 4,
+ "title": "Zeitzünder",
+ "kind": "Bombe und Geisel",
+ "map": "lager",
+ "radio": "bomb",
+ "start": [
+  9.9,
+  21.5,
+  0
+ ],
+ "bomb_time": 300,
+ "brief": [
+  "Im Lager tickt eine Bombe. Du hast fünf Minuten.",
+  "Ein Fahrer wird als Geisel festgehalten. Finde die Bombe, entschärfe sie und bring ihn heraus."
+ ],
+ "goals": [
+  "bomb",
+  "hostages"
+ ],
+ "hostages": [
+  {
+   "kind": "hostage_m",
+   "pos": [
+    18.4,
+    3.4,
+    180
+   ],
+   "name": "Fahrer Krüger"
+  }
+ ],
+ "objects": [
+  {
+   "type": "bomb",
+   "pos": [
+    3.2,
+    0,
+    3.2,
+    40
+   ]
+  }
+ ],
+ "enemies": [
+  {
+   "kind": "guard",
+   "weapon": "ak",
+   "pos": [
+    11.4,
+    13.2,
+    180
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    5.0,
+    7.4,
+    90
+   ],
+   "route": [
+    [
+     1.9,
+     7.4,
+     4
+    ],
+    [
+     11.6,
+     7.4,
+     4
+    ]
+   ]
+  },
+  {
+   "kind": "shooter",
+   "weapon": "ak",
+   "pos": [
+    8.9,
+    9.6,
+    180
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    9.0,
+    5.2,
+    90
+   ],
+   "route": [
+    [
+     1.0,
+     5.2,
+     3
+    ],
+    [
+     13.0,
+     5.2,
+     3
+    ]
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    2.6,
+    1.7,
+    180
+   ],
+   "fake": true,
+   "courage": 0
+  },
+  {
+   "kind": "shooter",
+   "weapon": "ak",
+   "pos": [
+    18.2,
+    7.2,
+    180
+   ]
+  },
+  {
+   "kind": "heavy",
+   "weapon": "ak",
+   "pos": [
+    17.2,
+    2.2,
+    180
+   ],
+   "holds": 0
+  }
+ ]
+}

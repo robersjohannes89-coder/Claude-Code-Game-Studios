@@ -1,17 +1,197 @@
 {
- "id": "nachtriegel", "title": "Einsatz Nachtriegel", "kind": "Geiselrettung", "seed": 11,
- "brief": ["Villa am Stadtrand, 03:12 Uhr. Eine Gruppe hält zwei Geiseln fest und bereitet die Vernichtung von Beweisen vor.", "Du gehst allein durch den Hintereingang. Solange niemand Alarm schlägt, hast du Zeit.", "Wer aufgibt, wird gefesselt. Schusswaffe nur gegen Bewaffnete."],
- "start": [2.2, 21.5, 0], "evidence": [12.25, 0.785, 2.45, 168],
- "goals": ["hostages", "evidence", "clear"],
- "hostages": [{"kind": "hostage_f", "pos": [3.3, 5.6, 150], "name": "Geisel Weber"}, {"kind": "hostage_m", "pos": [18.4, 1.7, 180], "name": "Geisel Arslan"}],
+ "id": "nachtriegel",
+ "title": "Einsatz Nachtriegel",
+ "kind": "Geiselrettung",
+ "seed": 11,
+ "brief": [
+  "Villa am Stadtrand, 03:12 Uhr. Eine Gruppe hält zwei Geiseln fest und will Beweise vernichten.",
+  "Solange niemand Alarm schlägt, hast du Zeit."
+ ],
+ "start": [
+  2.2,
+  21.5,
+  0
+ ],
+ "goals": [
+  "hostages",
+  "evidence",
+  "clear"
+ ],
+ "hostages": [
+  {
+   "kind": "hostage_f",
+   "pos": [
+    3.3,
+    5.6,
+    150
+   ],
+   "name": "Geisel Weber"
+  },
+  {
+   "kind": "hostage_m",
+   "pos": [
+    18.4,
+    1.7,
+    180
+   ],
+   "name": "Geisel Arslan"
+  }
+ ],
  "enemies": [
-  {"kind": "guard", "weapon": "pistol", "pos": [1.5, 13.4, 90], "courage": -2.0},
-  {"kind": "guard", "weapon": "pistol", "pos": [8.9, 12.4, 0], "route": [[8.9, 12.4, 4], [6.2, 12.3, 3], [6.0, 14.1, 3], [9.2, 14.0, 3]]},
-  {"kind": "shooter", "weapon": "ak", "pos": [16.9, 14.6, 90], "route": [[16.9, 14.6, 7], [17.2, 12.2, 5]]},
-  {"kind": "guard", "weapon": "pistol", "pos": [10.0, 9.8, 90], "fake": true, "courage": 0.0, "route": [[13.6, 9.8, 4], [1.6, 9.8, 4]]},
-  {"kind": "shooter", "weapon": "ak", "pos": [13.2, 3.6, 200], "burner": true},
-  {"kind": "guard", "weapon": "pistol", "pos": [4.4, 6.9, 0], "holds": 0},
-  {"kind": "guard", "weapon": "ak", "pos": [19.9, 7.4, 180], "route": [[19.9, 7.4, 5], [16.4, 9.2, 5], [17.2, 7.2, 3]]},
-  {"kind": "heavy", "weapon": "ak", "pos": [19.0, 3.7, 0], "holds": 1}
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    1.5,
+    13.4,
+    90
+   ],
+   "courage": -2.0
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    8.9,
+    12.4,
+    0
+   ],
+   "route": [
+    [
+     8.9,
+     12.4,
+     4
+    ],
+    [
+     6.2,
+     12.3,
+     3
+    ],
+    [
+     6.0,
+     14.1,
+     3
+    ],
+    [
+     9.2,
+     14.0,
+     3
+    ]
+   ]
+  },
+  {
+   "kind": "shooter",
+   "weapon": "ak",
+   "pos": [
+    16.9,
+    14.6,
+    90
+   ],
+   "route": [
+    [
+     16.9,
+     14.6,
+     7
+    ],
+    [
+     17.2,
+     12.2,
+     5
+    ]
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    10.0,
+    9.8,
+    90
+   ],
+   "fake": true,
+   "courage": 0.0,
+   "route": [
+    [
+     13.6,
+     9.8,
+     4
+    ],
+    [
+     1.6,
+     9.8,
+     4
+    ]
+   ]
+  },
+  {
+   "kind": "shooter",
+   "weapon": "ak",
+   "pos": [
+    13.2,
+    3.6,
+    200
+   ],
+   "burner": true
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    4.4,
+    6.9,
+    0
+   ],
+   "holds": 0
+  },
+  {
+   "kind": "guard",
+   "weapon": "ak",
+   "pos": [
+    19.9,
+    7.4,
+    180
+   ],
+   "route": [
+    [
+     19.9,
+     7.4,
+     5
+    ],
+    [
+     16.4,
+     9.2,
+     5
+    ],
+    [
+     17.2,
+     7.2,
+     3
+    ]
+   ]
+  },
+  {
+   "kind": "heavy",
+   "weapon": "ak",
+   "pos": [
+    19.0,
+    3.7,
+    0
+   ],
+   "holds": 1
+  }
+ ],
+ "order": 1,
+ "map": "villa",
+ "radio": "start",
+ "objects": [
+  {
+   "type": "evidence",
+   "pos": [
+    12.25,
+    0.785,
+    2.45,
+    168
+   ]
+  }
  ]
 }

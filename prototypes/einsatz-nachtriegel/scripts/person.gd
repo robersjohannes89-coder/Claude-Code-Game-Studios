@@ -134,7 +134,7 @@ func _want() -> Dictionary:
 func apply(dt: float) -> void:
 	_t += dt
 	var w := _want()
-	var k := 1.0 - exp(-dt * (6.5 if pose == "dead" else 9.0)) if dt > 0.0 else 1.0
+	var k := 1.0 - exp(-dt * (11.0 if pose == "dead" else 9.0)) if dt > 0.0 else 1.0
 	for key in w:
 		var a = _cur[key]
 		if a is Quaternion: _cur[key] = a.slerp(w[key], k)

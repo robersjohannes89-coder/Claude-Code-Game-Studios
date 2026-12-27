@@ -1,0 +1,154 @@
+{
+ "id": "hafenlicht",
+ "order": 3,
+ "title": "Hafenlicht",
+ "kind": "Razzia",
+ "map": "lager",
+ "radio": "start2",
+ "start": [
+  2.2,
+  21.5,
+  0
+ ],
+ "brief": [
+  "Ein Lager am Hafen, getarnt als Spedition. Drinnen liegen zwei Rechner mit Lieferlisten.",
+  "Beide Tore sind offen. Sichere die Beweise, bevor sie gelöscht werden."
+ ],
+ "goals": [
+  "evidence",
+  "clear"
+ ],
+ "hostages": [],
+ "objects": [
+  {
+   "type": "evidence",
+   "pos": [
+    10.8,
+    0.755,
+    1.35,
+    170
+   ]
+  },
+  {
+   "type": "evidence",
+   "pos": [
+    19.25,
+    0.785,
+    1.7,
+    170
+   ]
+  }
+ ],
+ "enemies": [
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    1.9,
+    10.0,
+    180
+   ],
+   "route": [
+    [
+     1.9,
+     10.0,
+     4
+    ],
+    [
+     1.9,
+     13.6,
+     4
+    ]
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "ak",
+   "pos": [
+    8.9,
+    13.8,
+    200
+   ],
+   "route": [
+    [
+     8.9,
+     13.8,
+     4
+    ],
+    [
+     8.9,
+     7.6,
+     4
+    ]
+   ]
+  },
+  {
+   "kind": "shooter",
+   "weapon": "ak",
+   "pos": [
+    18.4,
+    10.8,
+    90
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    6.0,
+    5.2,
+    90
+   ],
+   "route": [
+    [
+     1.0,
+     5.2,
+     4
+    ],
+    [
+     13.0,
+     5.2,
+     4
+    ]
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    6.6,
+    3.2,
+    0
+   ],
+   "courage": -0.2
+  },
+  {
+   "kind": "shooter",
+   "weapon": "ak",
+   "pos": [
+    11.4,
+    2.6,
+    180
+   ],
+   "burner": true
+  },
+  {
+   "kind": "guard",
+   "weapon": "ak",
+   "pos": [
+    17.6,
+    7.2,
+    180
+   ]
+  },
+  {
+   "kind": "heavy",
+   "weapon": "ak",
+   "pos": [
+    18.0,
+    3.5,
+    180
+   ]
+  }
+ ]
+}

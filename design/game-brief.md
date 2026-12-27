@@ -4,6 +4,8 @@
 "Ich möchte ein Android Handy Game im Stil von Ready or Not dem Ego Shooter"
 "1. Alle drei in Mischung 2. Wenge Treffer, keine Heilung, Schutzweste 3. Kein automatische schießen 4. düster und sehr realistisch. Kein Retro Look 5. Kein Kontrollpunkt 6. Je nach Auftrag 7. *kompletter Einsatz zum Einstieg. Danach bauen wir viele variable Missionen auf"
 "Baue eine richtige Android App nicht im Browser."
+"Der Spieler soll sich etwas flüssiger und schneller bewegen. Die Waffe soll realistischer aussehen. Die Stimme der Personen soll realistisch klingen."
+"Mache mache mehrere Missionen. baue Schalldämpfer mit ein. Die Personen sollen schneller down gehen wenn man Kopf oder Rumpf trifft"
 
 **Pitch:** Nachts allein in eine Villa: schleichen, solange es still ist, stürmen, wenn es kippt, und die Geiseln lebend herausholen.
 
@@ -44,12 +46,16 @@ Der erste bewaffnete Gegner steht im zweiten Raum. Die Weste fängt wenige Treff
 - [x] Sicht, Lärm, Alarm mit Uhren
 - [x] Blendgranaten, Weste, keine Heilung
 - [x] Auftrag als Datei, Einsatzbericht mit Note
+- [x] Fünf feste Einsätze, zwei Schauplätze, Zufallseinsätze in drei Stufen
+- [x] Ziele: Geiseln, Beweise, Bombe, Zielperson, Objekt klären
+- [x] Schalldämpfer, vor dem Einsatz wählbar
+- [x] Rennen, gesprochene deutsche Stimmen
 
 ## Avoid
 - automatisches Schießen, Retro-Look, Heilung, Kontrollpunkte, Browser
 
 ## Out of scope
-- viele variable Missionen (nächster Schritt), Waffenumbau, Play-Store-Veröffentlichung, Mehrspieler
+- Waffenumbau, Play-Store-Veröffentlichung, Mehrspieler
 
 ## Build order
 1. Ein kompletter Einsatz

@@ -152,7 +152,7 @@ class B:
         b=min(bev,r*.5,h*.4); return s.lathe(mat,[(0,-h/2),(r-b,-h/2),(r,-h/2+b),(r,h/2-b),(r-b,h/2),(0,h/2)],c,axis,n,M)
     def tube(s,mat,pts,r,n=8):
         pts=np.asarray(pts,float); T=np.gradient(pts,axis=0); T/=np.linalg.norm(T,axis=1,keepdims=True)
-        up=np.array([0,1,0.]) if abs(T[0][1])<.9 else np.array([1,0,0.]); P=[];N=[];k=0
+        up=np.eye(3)[np.argmin(np.abs(T).max(0))]; P=[];N=[];k=0
         th=np.linspace(0,2*np.pi,n+1)
         for p,t in zip(pts,T):
             a=np.cross(t,up);a/=np.linalg.norm(a);b=np.cross(a,t);d=np.outer(np.cos(th),a)+np.outer(np.sin(th),b)
