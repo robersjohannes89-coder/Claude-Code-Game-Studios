@@ -112,30 +112,44 @@ func _scan() -> void:
 		if d > 17.0 or (d > 4.0 and absf(angle_difference(rotation.y, atan2(-v.x, -v.z))) > 1.25 and e != thr): continue
 		var s := {Enemy.S.FIGHT: 60.0, Enemy.S.HOLD: 40.0, Enemy.S.SUSPECT: 25.0, Enemy.S.IDLE: 22.0, Enemy.S.GIVEUP: 8.0}[e.st] as float - d + (3.0 if e == thr else 0.0)
 		if s > bs and Game.me.clear(head(), e.eye()) and (Game.me.props.clouds.is_empty() or Game.me.props.fog(head(), e.eye()) < 2.4): best = e; bs = s
+	var tg := Game.me.team.target; if tg and not tg.done() and (Game.me.clear(head(), tg.eye()) or Game.me.clear(head(), tg.bone("chest"))): best = tg
 	if best != thr: thr = best; thr_t = 0.0; _burst = 0; _fire = maxf(_fire, randf_range(0.35, 0.7))
 	if thr: thr_t += 0.12; Game.me.team.spotted(self, thr)
 
+## the chest if it can be seen from there, else the face
+func aim_point(e: Enemy, from: Vector3) -> Vector3:
+	var c := e.bone("chest"); return c if Game.me.clear(from, c) else e.eye()
+
 ## nobody of ours and no hostage near the line of fire
-func _safe(o: Vector3, to: Vector3) -> bool:
+func _safe(o: Vector3, to: Vector3, more := 0.0) -> bool: ## more: spare room, for picking a place
 	for x in Game.me.hostages: # more room, and also behind him
-		if not x.dead: var h := Vector2(x.node.position.x, x.node.position.z); var s := Vector2(o.x, o.z); var u := (Vector2(to.x, to.z) - s).normalized(); if h.distance_to(Geometry2D.get_closest_point_to_segment(h, s, s + u * 16.0)) < 0.75 and Game.me.clear(o, x.node.position + Vector3.UP): return false
+		if not x.dead: var h := Vector2(x.node.position.x, x.node.position.z); var s := Vector2(o.x, o.z); var u := (Vector2(to.x, to.z) - s).normalized(); if h.distance_to(Geometry2D.get_closest_point_to_segment(h, s, s + u * 16.0)) < 0.75 + more and Game.me.clear(o, x.node.position + Vector3.UP): return false
 	var l: Array = [Game.me.player.position]
 	for m in Game.me.team.mates: if m != self and m.alive(): l.append(m.position)
 	for e in Game.me.enemies: if e != thr and e.st in [Enemy.S.GIVEUP, Enemy.S.CUFFED]: l.append(e.position)
 	var a := Vector2(o.x, o.z); var b := Vector2(to.x, to.z)
 	for p in l:
-		var q := Vector2(p.x, p.z); if q.distance_to(Geometry2D.get_closest_point_to_segment(q, a, b + (b - a).normalized() * 0.6)) < 0.45: return false
+		var q := Vector2(p.x, p.z); if q.distance_to(Geometry2D.get_closest_point_to_segment(q, a, b + (b - a).normalized() * 0.6)) < 0.45 + more: return false
 	return true
 
 func _act(dt: float) -> void:
 	var g := Game.me; var team := g.team; var p := g.player
 	crouched = false; ads = thr != null
-	# 1. somebody is fighting: stand, aim, answer in short bursts
-	if thr and thr.st == Enemy.S.FIGHT and not thr.done():
+	# 1. somebody is fighting, or the order was to shoot him: stand, aim, answer in short bursts
+	var told := thr != null and thr == team.target
+	if told and team.place(self).distance_to(position) > 0.22: _go(dt, team.place(self), 2.4); return
+	if thr and (told or thr.st == Enemy.S.FIGHT) and not thr.done():
 		_stay(dt); _yaw = _to(thr.position); var d := thr.position.distance_to(position)
-		var c := thr.bone("chest"); if not g.clear(head(), c): c = thr.eye()
+		var c := aim_point(thr, head())
 		aim_pitch = clampf((c.y - head().y + 0.15) / maxf(0.6, d), -0.7, 0.6)
 		pose = "low" if _duck > 0.0 and _burst <= 0 else "aim"; crouched = pose == "low"
+		if told:
+			hold_taser(false)
+			if absf(angle_difference(rotation.y, _yaw)) < 0.12 and _fire <= 0.0 and thr_t > 0.4:
+				if not _safe(head(), c): _fire = 0.15; return
+				if _burst <= 0: _burst = 2
+				_burst -= 1; _fire = 0.14 if _burst > 0 else randf_range(0.45, 0.8); _duck = 0.0; _shoot(c)
+			return
 		if thr.stun > 0.0: _work(dt); return
 		if team.less and d < 7.0 and darts > 0 and thr_t > 0.25: # the order was: taser
 			if _fire <= 0.0 and _safe(head(), c): _tase()
@@ -217,9 +231,19 @@ func _go(dt: float, to: Vector3, v: float) -> void:
 	if dr and dr.amount < 0.5: speed = 0.0; vel = Vector3.ZERO; _yaw = _to(t); pose = "ready"; return
 	if Game.me.team.hush(): v = minf(v, maxf(float(Game.T.mates.quiet_pace), Game.me.player.velocity.length() * 1.05))
 	vel = vel.lerp(w * v, 1.0 - exp(-dt * 9.0)); speed = vel.length(); var n := position + vel * dt
+	if _gives_way(position + w * 0.3, dt): _stay(dt); pose = "ready"; return # a fixed look ahead, so the wait does not flicker with his speed
 	if Game.me.walkable(n) or not Game.me.walkable(position): position = n
 	else: position += w * v * dt
 	pose = "aim" if thr or Game.me.team.phase == "enter" else "ready"; _yaw = _to(t + w * 0.4); _apart(dt)
+
+## waits before stepping into the officer's line of fire: long while he aims or shoots, else only a moment
+var _lane_t := 0.0
+func _gives_way(n: Vector3, dt: float) -> bool:
+	var team := Game.me.team
+	if not Team.clear_lane or team.lane(position) or not team.lane(n): _lane_t = maxf(0.0, _lane_t - dt * 0.3); return false
+	var limit := 9.0 if team.hot > 0.0 else 1.2
+	_lane_t += dt; if _lane_t < limit: return true
+	_lane_t = maxf(_lane_t, limit + 0.6); return false # waited long enough: the way stays open for a moment, else he stops again at once
 
 ## makes room for the officer and the others, never stands in the way
 func _apart(dt: float) -> void:
@@ -231,9 +255,13 @@ func _apart(dt: float) -> void:
 		if d < q[1]: push += (v / d if d > 0.02 else Vector3(1, 0, 0).rotated(Vector3.UP, idx)) * (q[1] - d) * 7.0
 	# out of the officer's line of fire
 	var f := p.aim_dir(); var r := position - p.position; var al := r.dot(Vector3(f.x, 0, f.z).normalized())
-	if al > 0.3 and al < 6.0 and p.ads:
+	if al > 0.25 and (al < 14.0 and Game.me.team.hot > 0.0 or al < 3.0) and Team.clear_lane:
 		var side := r - Vector3(f.x, 0, f.z).normalized() * al; side.y = 0.0
-		if side.length() < 0.5: push += (side.normalized() if side.length() > 0.02 else Vector3(-f.z, 0, f.x)) * (0.5 - side.length()) * 6.0
+		var w := 0.65 + 0.015 * al
+		if side.length() < w:
+			var out := (side.normalized() if side.length() > 0.02 else Vector3(-f.z, 0, f.x)) * (0.8 + (w - side.length()) * 4.0)
+			if speed > 0.1: var go := vel.normalized(); out -= go * minf(out.dot(go), 0.0) # never against his own walk, or he hangs at the edge
+			push += out
 	if push == Vector3.ZERO: return
 	push = push.limit_length(3.0)
 	for a in [0.0, 0.9, -0.9, 1.5, -1.5]:
@@ -248,7 +276,7 @@ func _shoot(at: Vector3) -> void:
 		if x.dead: continue
 		var cp := Geometry3D.get_closest_points_between_segments(o, o + d * 40.0, x.node.bone("hips"), x.node.head_pos())
 		if cp[0].distance_to(cp[1]) < 0.4: _burst = 0; _fire = 0.4; return
-	flinch = 0.3; var m := muzzle_pos(); Sfx.at(Sfx.take("rifle_s" if quiet else "rifle"), m, 4.0, randf_range(0.95, 1.04), g.muffled(position)); if not quiet: g.muzzle_flash(m)
+	flinch = 0.3; var m := muzzle_pos(); Sfx.shot("rifle_s" if quiet else "rifle", m, 4.0, randf_range(0.95, 1.04), g.muffled(position)); if not quiet: g.muzzle_flash(m)
 	g.noise(position, 26.0 * (float(Game.T.suppressor.noise) if quiet else 1.0), true)
 	g.bullet(o, d, self, c.damage)
 

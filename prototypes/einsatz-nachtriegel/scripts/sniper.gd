@@ -48,21 +48,28 @@ func sight(e: Enemy, dist: float, ang: float) -> float:
 	return r if r > 0.12 or p.torch_on else 0.0
 
 # ---------- events ----------
-func fired() -> void:
+var silent := true          ## his last shot could not be heard down there
+func fired(quiet: bool) -> void:
+	silent = quiet
 	if not killed: rounds += 1
 	guess = g.player.position
 
 ## a round that hits the ground beside somebody is noticed
 func missed(at: Vector3) -> void:
-	for e in g.enemies: if e.active() and e.position.distance_to(at) < 6.0: e.hear(at, 30.0, true)
+	for e in g.enemies: if e.active() and e.position.distance_to(at) < 6.0: e.hear(at, 14.0 if silent else 30.0, not silent)
 
 func on_down(e: Enemy) -> void:
 	if e.info.has("civ"): g.hq("sn_civ"); g.finish(false, "Du hast einen Unbeteiligten getroffen."); return
 	if e == mark:
 		killed = true; _gone = -1.0; Sfx.ui("v/rep_mark", -3.0); g.voice_t = 4.0; g.sub("Zentrale, Zielperson ausgeschaltet."); guess = g.player.position
 		get_tree().create_timer(2.7).timeout.connect(func(): if not g.over: g.hq("sn_kill"))
-	else: others += 1
-	for o in g.enemies: if o != e and o.active() and o.position.distance_to(e.position) < 16.0 and g.clear(o.eye(), e.position + Vector3(0, 0.7, 0)): o.hear(e.position, 30.0, true)
+	else:
+		others += 1
+		if not g.alarm_on: Sfx.ui("v/rep_dead0", -4.0); g.voice_t = 3.0; g.sub("Zentrale, eine Wache ausgeschaltet.")
+	# a silent hit: only who looks that way notices, goes to see, and calls out once he has found the body
+	for o in g.enemies:
+		var v := e.position - o.position
+		if o != e and o.active() and v.length() < 16.0 and (not silent or o.fwd().angle_to(Vector3(v.x, 0, v.z)) < 0.9) and g.clear(o.eye(), e.position + Vector3(0, 0.7, 0)): o.hear(e.position, 17.0 if silent else 30.0, not silent)
 
 func on_alarm() -> void:
 	ever = true; _hunt = 1.0
@@ -112,5 +119,5 @@ func goal_list() -> Array:
 
 func score(p: Dictionary) -> void:
 	p.arrests = 0; p.team = 0; p.report = 0; p.bad = 0; p.quiet = 0 if seen else (15 if chased else 25)
-	p.shot = clampi(25 - 10 * (rounds - 1), 0, 25) if killed else 0; p.only = maxi(0, 10 - 5 * others)
+	p.shot = clampi(25 - 10 * (rounds - 1), 0, 25) if killed else 0; p.only = 0 if ever and others > 0 else 10
 func brief(r: Dictionary) -> void: r.merge({"sniper": true, "rounds": rounds, "others": others, "seen": seen, "chased": chased, "reached": reached})

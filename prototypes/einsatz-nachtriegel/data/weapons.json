@@ -6,7 +6,7 @@
   "sound": "rifle",
   "mag": 30,
   "big": 45,
-  "mags": 3,
+  "mags": 7,
   "rpm": 720,
   "auto": true,
   "pellets": 1,
@@ -63,7 +63,7 @@
   "sound": "mp",
   "mag": 30,
   "big": 40,
-  "mags": 4,
+  "mags": 7,
   "rpm": 850,
   "auto": true,
   "pellets": 1,
@@ -120,7 +120,7 @@
   "sound": "shotgun",
   "mag": 6,
   "big": 8,
-  "mags": 5,
+  "mags": 7,
   "rpm": 72,
   "auto": false,
   "pellets": 8,
@@ -177,7 +177,7 @@
   "sound": "pistol",
   "mag": 15,
   "big": 15,
-  "mags": 3,
+  "mags": 7,
   "rpm": 380,
   "auto": false,
   "pellets": 1,
@@ -223,10 +223,10 @@
   "name": "Schwere Pistole",
   "slot": "pistol",
   "model": "pistol45",
-  "sound": "pistol",
+  "sound": "p45",
   "mag": 8,
   "big": 8,
-  "mags": 4,
+  "mags": 7,
   "rpm": 290,
   "auto": false,
   "pellets": 1,
@@ -267,7 +267,7 @@
    0.09
   ],
   "hands": "side",
-  "pitch": 0.88
+  "pitch": 1.0
  },
  "taser": {
   "name": "Taser",
@@ -325,7 +325,7 @@
   "sound": "sr",
   "mag": 5,
   "big": 5,
-  "mags": 3,
+  "mags": 7,
   "rpm": 42,
   "auto": false,
   "pellets": 1,
@@ -382,7 +382,7 @@
   "sound": "rifle",
   "mag": 30,
   "big": 45,
-  "mags": 3,
+  "mags": 7,
   "rpm": 780,
   "auto": true,
   "pellets": 1,
@@ -439,7 +439,7 @@
   "sound": "rifle",
   "mag": 30,
   "big": 42,
-  "mags": 3,
+  "mags": 7,
   "rpm": 700,
   "auto": true,
   "pellets": 1,
@@ -496,7 +496,7 @@
   "sound": "heavy",
   "mag": 20,
   "big": 25,
-  "mags": 4,
+  "mags": 7,
   "rpm": 560,
   "auto": true,
   "pellets": 1,
@@ -553,7 +553,7 @@
   "sound": "pdw",
   "mag": 50,
   "big": 60,
-  "mags": 3,
+  "mags": 7,
   "rpm": 900,
   "auto": true,
   "pellets": 1,
@@ -610,7 +610,7 @@
   "sound": "pistol",
   "mag": 20,
   "big": 20,
-  "mags": 3,
+  "mags": 7,
   "rpm": 400,
   "auto": false,
   "pellets": 1,
@@ -660,7 +660,7 @@
   "sound": "pistol",
   "mag": 16,
   "big": 16,
-  "mags": 3,
+  "mags": 7,
   "rpm": 380,
   "auto": false,
   "pellets": 1,
@@ -710,7 +710,7 @@
   "sound": "sr",
   "mag": 6,
   "big": 6,
-  "mags": 3,
+  "mags": 7,
   "rpm": 110,
   "auto": false,
   "pellets": 1,
@@ -761,5 +761,62 @@
   "hands": "long",
   "pitch": 1.05,
   "semi": true
+ },
+ "mg": {
+  "name": "Maschinengewehr",
+  "slot": "rifle",
+  "model": "mg",
+  "sound": "mg",
+  "mag": 100,
+  "big": 200,
+  "mags": 7,
+  "rpm": 780,
+  "auto": true,
+  "pellets": 1,
+  "damage": 1.12,
+  "recoil": 0.0235,
+  "spread_hip": 0.04,
+  "spread_ads": 0.0032,
+  "reload": 4.8,
+  "noise": 33,
+  "move": 0.84,
+  "ads_t": 3.5,
+  "optic": [
+   0.0646,
+   -0.058
+  ],
+  "laser": [
+   0.0646,
+   -0.17
+  ],
+  "grip": [
+   -0.03,
+   -0.3
+  ],
+  "muzzle": [
+   0.027,
+   -0.64
+  ],
+  "supp": [
+   "supp",
+   0.168
+  ],
+  "hip": [
+   0.105,
+   -0.15,
+   -0.235
+  ],
+  "eye": -0.2,
+  "hand": [
+   0.036,
+   -0.062,
+   0.118
+  ],
+  "fore": [
+   -0.047,
+   -0.06,
+   -0.3
+  ],
+  "hands": "long"
  }
 }

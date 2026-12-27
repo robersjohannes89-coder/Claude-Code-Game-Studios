@@ -1,5 +1,5 @@
 # PROTOTYPE - NOT FOR PRODUCTION
-"""Shots and handling cut from real field recordings: The Free Firearm Sound Library (CC0) by Ben Jaszczak, Brian Nelson,
+"""The handling of the guns, cut from real field recordings: The Free Firearm Sound Library (CC0) by Ben Jaszczak, Brian Nelson,
 Kevin Heras and Matthew Nanney. usage: guns.py <dir with the takes as mono 44.1 kHz wav> <out dir>"""
 import sys, wave, numpy as np
 from scipy.io import wavfile
@@ -36,19 +36,7 @@ def grab(n,k=-1,l=.6,th=.25,gap=.3):
     """one movement of the hand: from just before it is heard until it is still"""
     x,o=shots(n,gap,th); a=o[k]; b=max(0,a-int(.07*R)); y=x[b:b+int(l*R)].copy(); m=int(.01*R); y[:m]*=np.linspace(0,1,m); y[-m*6:]*=np.linspace(1,0,m*6); return y/np.abs(y).max()
 bolt=band(grab('D_13',0,.25),500)
-# suppressed: recorded with a suppressor, plus the working action one hears because nothing drowns it
-for k in range(3):
-    save(f'rifle_s{k or ""}',room(mix((0,cut(*[('T_28',0),('T_31',1),('T_28',1)][k],.9),1),(.052,bolt,.16)),.35,.05),.62,1.6)
-    save(f'mp_s{k or ""}',room(mix((0,pitch(cut('X_42',k,.7),1.0),1),(.040,band(grab('G_10',1,.2),700),.14)),.3,.05),.52,1.5)
-    save(f'pistol_s{k or ""}',room(cut('X_43',k,.7),.3,.05),.52,1.5)
-save('sr_s',room(cut('T_31',0,1.3),.8,.08),.72,1.8)
-save('shotgun_s',room(mix((0,pitch(cut('T_28',1,1.0),.74),1),(0,band(cut('N_30P',0,.6),0,900),.8)),.5,.08),.74,1.8)
-# loud
-for k in range(2):
-    save(f'rifle{k or ""}',room(cut('D_32P',k,1.1),.8,.10),.93,2.0); save(f'ak{k or ""}',room(cut('C_34P',k+1,1.1),.8,.10),.93,2.0); save(f'pistol{k or ""}',room(cut('X_39P',k+1,.9),.7,.10),.9,2.0)
-    save(f'mp{k or ""}',room(pitch(cut('X_31P',k,.8),1.04),.6,.10),.9,2.0); save(f'heavy{k or ""}',room(mix((0,cut('C_36P',k,1.2),1),(0,band(cut('W_29P',k,1.2),0,1400),.7)),.9,.11),.95,2.2)
-    save(f'pdw{k or ""}',room(pitch(mix((0,cut('X_31P',k,.7),1),(0,band(cut('D_24P',k,.7),1500),.55)),1.16),.5,.09),.9,2.0)
-save('sr',room(cut('W_29P',0,2.2),1.6,.10,2200),.97,2.2); save('shotgun',room(cut('N_30P',0,1.4),.9,.11),.95,2.2)
+# the shots themselves come from tools/shots.py
 # hands: magazine out, magazine in, action
 for n,o,i,b in(('ar','D_5','D_4','D_13'),('akm','C_11','C_10','C_13'),('smg','G_9','G_8','G_10'),('side','X_5','X_4','X_17'),('long','W_5','W_4','W_6')):
     save(n+'_out',grab(o,-1),.5,1.2); save(n+'_in',grab(i,0 if n in('side','smg') else -1),.62,1.3); save(n+'_bolt',grab(b,0 if n=='ar' else -1,.5),.62,1.3)

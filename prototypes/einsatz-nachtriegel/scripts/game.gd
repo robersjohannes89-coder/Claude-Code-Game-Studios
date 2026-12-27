@@ -26,6 +26,10 @@ var props: Props
 var snipe: Sniper = null     ## only on precision missions
 var city: District = null     ## only in the open world
 var twist: Twist
+var grace := 1.0            ## above 0 nobody notices him: 5 s, up to 30 s while he stays where he started; over once he fires
+var _home := Vector3.ZERO    ## where he started
+var _settled := false
+var _left := false
 var friendly := 0            ## times a colleague was hit by the officer
 var team_door: Door = null   ## door the officer could send them through
 var villa: Node3D
@@ -82,7 +86,7 @@ func start(m: Dictionary) -> void:
 	for d in GameAssets.level.doors:
 		var q := Door.new(); add_child(q); q.setup(d); doors.append(q)
 		if m.get("ajar", []).has(d.id): q.stand_open()
-	player = Player.new(); add_child(player); player.setup(m.start)
+	player = Player.new(); add_child(player); player.setup(m.start); _home = player.position
 	team = Team.new(); add_child(team)
 	for d in m.enemies:
 		var e := Enemy.new(); add_child(e); e.init_enemy(d); enemies.append(e)
@@ -107,7 +111,38 @@ func start(m: Dictionary) -> void:
 	team.setup(0 if snipe else int(Loadout.kit.team), player.position, player.yaw)
 	hud = Hud.new(); add_child(hud); hud.setup(self)
 	var bm := Beams.new(); add_child(bm); bm.setup(self)
+	Sfx.warm(enemies.map(func(e): return e.gunk.get("sound", "")) + ["rifle", "rifle_s", "ak"] + ["rifle", "pistol"].filter(func(k): return player.W.has(k)).map(func(k): return player.W[k].sound + ("_s" if player.W[k].suppressed else "")))
 	hq(m.get("radio", "start"))
+
+## he has not set off yet
+func waiting() -> bool:
+	if not _left: _left = alarm_on or player.position.distance_to(_home) > 1.5
+	return not _left
+
+## with the walls, windows and team in place: nobody stands or patrols in sight of the start. How many had to give way
+func _settle() -> int:
+	var fixed := enemies.filter(func(e): return e.info.has("holds") or e.info.has("sham")) # they stay, so the team stands where they cannot see it
+	var ok := func(p: Vector3) -> bool: return fixed.all(func(e): return not clear(p + Vector3(0, 1.6, 0), e.position + Vector3(0, 1.55, 0)))
+	for q in team.alive():
+		if not ok.call(q.position): var to := team._beside(_home, q.position - _home, ok); q.position = to if ok.call(to) else q.position
+	var eyes := [player.head()]; for q in team.alive(): eyes.append(q.head())
+	var bad := func(p: Vector3) -> bool: return p.distance_to(_home) < 6.5 or eyes.any(func(h): return h.distance_to(p) < 30.0 and (clear(h, Vector3(p.x, p.y + 1.55, p.z)) or clear(h - Vector3(0, 0.75, 0), Vector3(p.x, p.y + 1.55, p.z))))
+	var spots := []; var n := 0
+	if city == null: for f in Missions.place(mission.map, mission.get("parts", [])).foes: spots.append(Vector3(f[0], 0, f[1]))
+	for e in enemies: spots.append_array(e.route.map(func(w): return Vector3(w[0], 0, w[1])))
+	spots = spots.filter(func(p): return not bad.call(p)); spots.shuffle()
+	for e in enemies:
+		if e.info.has("civ") or e.info.has("holds") or e.info.has("sham") or not e.st in [Enemy.S.IDLE, Enemy.S.SUSPECT]: continue
+		if bad.call(e.position):
+			for p in spots: if enemies.all(func(o): return o == e or o.position.distance_to(p) > 1.2) and hostages.all(func(h): return h.node.position.distance_to(p) > 0.9): e.position = free_pos(p); e._home = e.position; e.path = []; n += 1; break
+		for i in e.route.size(): # the whole way counts, not only its ends
+			var a := e.position if i == 0 else Vector3(e.route[i - 1][0], 0, e.route[i - 1][1]); var way := find_path(a, Vector3(e.route[i][0], 0, e.route[i][1])); var hit := way.is_empty(); var last := a
+			for p in way:
+				var k := maxi(1, int(last.distance_to(p) / 1.5)); for j in k: if bad.call(last.lerp(p, float(j + 1) / k)): hit = true; break
+				last = p
+				if hit: break
+			if hit: e.route = []; e.path = []; n += 1; break
+	return n
 
 func _build_solids() -> void:
 	var groups := {"wall": 1, "soft": 2, "glass": 16}
@@ -285,6 +320,7 @@ func sub(t: String) -> void:
 
 ## a fallen or cuffed comrade this one has not noticed yet
 func body_seen(by: Enemy) -> Enemy:
+	if snipe and by.info.has("civ"): return null
 	for e in enemies:
 		if e.done() and not e.has_meta("found") and e.position.distance_to(by.position) < 8.0 and by.fwd().angle_to(e.position - by.position) < 1.0 and clear(by.eye(), e.position + Vector3(0, 0.35, 0)): e.set_meta("found", true); return e
 	return null
@@ -408,6 +444,8 @@ func _physics_process(dt: float) -> void:
 		return
 	_mission_t += dt
 	_visibility(); _find_use(dt); _clocks(dt); _goals(dt)
+	if not _settled and _mission_t > 0.05: _settled = true; if snipe == null: _settle()
+	if grace > 0.0 and (_mission_t > (30.0 if waiting() else 5.0) or alarm_on): grace = 0.0
 	if snipe: snipe.tick(dt)
 	elif city: city.tick(dt)
 	else: twist.tick(dt)
@@ -563,7 +601,7 @@ func _clocks(dt: float) -> void:
 	if hostage_t <= 0.0:
 		for e in enemies:
 			if e.info.has("holds") and e.active() and e.stun <= 0.0 and _held(e):
-				var x: Dictionary = hostages[int(e.info.holds)]; Sfx.at("ak", e.position, 6.0, 1.0, true); _kill_hostage(x, "Du warst zu langsam. Eine Geisel wurde getötet."); return
+				var x: Dictionary = hostages[int(e.info.holds)]; Sfx.shot("ak", e.position, 6.0, 1.0, true); _kill_hostage(x, "Du warst zu langsam. Eine Geisel wurde getötet."); return
 
 func _held(e: Enemy) -> bool: var x: Dictionary = hostages[int(e.info.holds)]; return not x.safe and not x.dead
 func hostage_risk() -> bool:

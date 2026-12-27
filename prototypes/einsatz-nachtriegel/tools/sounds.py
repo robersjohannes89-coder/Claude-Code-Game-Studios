@@ -8,7 +8,7 @@ def filt(x,lo=0,hi=20000,o=2):
     F=np.fft.rfft(x,len(x)*1); f=np.fft.rfftfreq(len(x),1/R); H=1/(1+(f/hi)**(2*o)); H*=(f/max(lo,1e-3))**(2*o)/(1+(f/max(lo,1e-3))**(2*o)) if lo>0 else 1; return np.fft.irfft(F*np.sqrt(H),len(x))
 def verb(x,d=.9,mix=.3,hi=3500):
     ir=nz(d)*np.exp(-t(d)*6/d); ir=filt(ir,120,hi); n=len(x)+len(ir); y=np.fft.irfft(np.fft.rfft(x,n)*np.fft.rfft(ir,n),n); y/=np.abs(y).max()+1e-9; o=np.zeros(n); o[:len(x)]=x; return o+y*mix*np.abs(x).max()
-REAL="rifle rifle_s pistol pistol_s mp mp_s ak shotgun shotgun_s sr sr_s pump bolt dry reload".split() # real recordings: tools/guns.py
+REAL="mg p45 heavy pdw rifle rifle_s pistol pistol_s mp mp_s ak shotgun shotgun_s sr sr_s pump bolt dry reload".split() # real recordings: tools/guns.py
 def save(n,x,pk=.9,loop=False):
     if n in REAL: return
     x=np.tanh(x/np.abs(x).max()*1.6)/np.tanh(1.6)*pk

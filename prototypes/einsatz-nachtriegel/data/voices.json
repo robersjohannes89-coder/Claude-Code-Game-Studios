@@ -188,7 +188,11 @@
    "rep_dead0": "Zentrale, ein Verdächtiger ausgeschaltet.",
    "rep_dead1": "Zentrale, Verdächtiger tot.",
    "rep_safe": "Zentrale, Geisel lebt und ist gesichert.",
-   "rep_hdead": "Zentrale, eine Geisel ist tot."
+   "rep_hdead": "Zentrale, eine Geisel ist tot.",
+   "take0": "Verstanden. Den nehme ich.",
+   "take1": "Ziel erfasst.",
+   "notgt": "Ich habe kein Ziel.",
+   "alive": "Den brauchen wir lebend."
   }
  }
 }

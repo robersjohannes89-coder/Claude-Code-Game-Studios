@@ -108,7 +108,7 @@ func _too_late(j: Dictionary, here: String) -> void:
 			if j.id == here: g.player.flash = 1.0; g.finish(false, "Die Bombe ist explodiert."); return
 			_finish(j, false, "Die Bombe ist explodiert.")
 		"evidence": for o in j.objs: if o.st == "open": o.st = "burnt"; o.node.visible = false
-		"hostages": for x in j.hosts: if not x.safe and not x.dead: Sfx.at("ak", x.node.position, 6.0, 1.0, true); g._kill_hostage(x, "Du warst zu langsam. Eine Geisel wurde getötet."); break
+		"hostages": for x in j.hosts: if not x.safe and not x.dead: Sfx.shot("ak", x.node.position, 6.0, 1.0, true); g._kill_hostage(x, "Du warst zu langsam. Eine Geisel wurde getötet."); break
 		"capture": for e in j.foes: if e.vip and e.active(): if e.visible and g.clear(g.player.head(), e.eye()): j.t = 12.0; return
 	if j.type == "capture": for e in j.foes: if e.vip: g.enemies.erase(e); e.queue_free(); j.foes.erase(e); break
 	if j.type != "bomb": _finish(j, false, {"evidence": "Die Beweise sind vernichtet.", "capture": "Die Zielperson ist entkommen."}.get(j.type, ""))

@@ -1,7 +1,8 @@
 # PROTOTYPE - NOT FOR PRODUCTION
 class_name Sfx
 extends Node
-## Positional sound with cheap wall muffling. Sound files are synthesised (tools/sounds.py).
+## Positional sound with cheap wall muffling. Guns are real recordings (tools/shots.py, tools/guns.py), the rest is
+## synthesised (tools/sounds.py).
 
 static var me: Sfx
 var _p3: Array[AudioStreamPlayer3D] = []
@@ -20,8 +21,9 @@ func _ready() -> void:
 		AudioServer.add_bus(); b = AudioServer.bus_count - 1
 		AudioServer.set_bus_name(b, "Muffled"); AudioServer.set_bus_send(b, "Master")
 		var f := AudioEffectLowPassFilter.new(); f.cutoff_hz = 750.0; AudioServer.add_bus_effect(b, f)
+		var h := AudioEffectHardLimiter.new(); h.ceiling_db = -0.6; h.release = 0.08; AudioServer.add_bus_effect(0, h) # several guns at once must not crackle
 	for k in 20:
-		var p := AudioStreamPlayer3D.new(); p.unit_size = 5.0; p.max_distance = 45.0; p.attenuation_filter_db = -10.0; add_child(p); _p3.append(p)
+		var p := AudioStreamPlayer3D.new(); p.unit_size = 5.0; p.max_distance = 45.0; p.max_db = 3.0; p.attenuation_filter_db = -10.0; add_child(p); _p3.append(p)
 	for k in 8:
 		var p := AudioStreamPlayer.new(); add_child(p); _p2.append(p)
 
@@ -30,13 +32,12 @@ static func s(n: String) -> AudioStream:
 	return me._lib[n]
 
 ## guns were recorded several times: name, name1, name2; no two shots in a row are the same take
-const TAKES := {"rifle": 2, "heavy": 2, "ak": 2, "mp": 2, "pdw": 2, "pistol": 2, "rifle_s": 3, "mp_s": 3, "pistol_s": 3}
-const SAME := {"heavy_s": "sr_s", "pdw_s": "mp_s"}
+const GUNS := ["pistol", "p45", "rifle", "ak", "mp", "pdw", "heavy", "mg", "sr", "shotgun", "rifle_s", "mp_s", "pistol_s", "sr_s", "shotgun_s"]
+const SAME := {"heavy_s": "sr_s", "pdw_s": "mp_s", "mg_s": "rifle_s", "p45_s": "pistol_s"}
+const FAR := 26.0           ## from here on one hears the recording made far from the gun
 static var _last := {}
 static func take(n: String) -> String:
-	n = SAME.get(n, n)
-	if not TAKES.has(n): return n
-	var k: int = (int(_last.get(n, 0)) + 1 + randi() % maxi(1, TAKES[n] - 1)) % int(TAKES[n]); _last[n] = k; return n if k == 0 else n + str(k)
+	var c := 2 if n.ends_with("_f") else 3; var k: int = (int(_last.get(n, 0)) + 1 + randi() % (c - 1)) % c; _last[n] = k; return n if k == 0 else n + str(k)
 
 static var voice_vol := 1.0    ## spoken lines, from the settings
 static func _vv(n: String) -> float: return linear_to_db(maxf(voice_vol, 0.001)) if n.begins_with("v/") else 0.0
@@ -44,7 +45,30 @@ static func _vv(n: String) -> float: return linear_to_db(maxf(voice_vol, 0.001))
 static func at(n: String, pos: Vector3, db := 0.0, pitch := 1.0, muffled := false) -> void:
 	if me == null: return
 	var p := me._p3[me._i]; me._i = (me._i + 1) % me._p3.size()
-	p.stream = s(n); p.global_position = pos; p.volume_db = db + _vv(n) - (6.0 if muffled else 0.0); p.pitch_scale = pitch; p.bus = "Muffled" if muffled else "Room"; p.play()
+	p.stream = s(n); p.global_position = pos; p.unit_size = 5.0; p.max_distance = 45.0; p.max_db = 3.0; p.volume_db = db + _vv(n) - (6.0 if muffled else 0.0); p.pitch_scale = pitch; p.bus = "Muffled" if muffled else "Room"; p.play()
+
+## one shot: in a room, outdoors or far away. pos INF = the gun in the player's own hands
+static func shot(n: String, pos: Vector3, db := 0.0, pitch := 1.0, muffled := false) -> void:
+	if me == null: return
+	var g := Game.me; var own := pos == Vector3.INF; var from := g.player.position if own else pos; var d := 0.0 if own else pos.distance_to(g.player.position)
+	n = SAME.get(n, n)
+	if d > FAR and not n.ends_with("_s"): n += "_f"
+	elif g.room_at(from) != "aussen": n += "_i"
+	n = take(n)
+	if own: ui(n, db, pitch); return
+	if d > 40.0:
+		await me.get_tree().create_timer(d / 343.0, false).timeout # sound is slow
+		if me == null: return
+	var p := me._p3[me._i]; at(n, pos, db, pitch, muffled); p.unit_size = 8.0; p.max_distance = 0.0; p.max_db = 0.5
+	if not muffled: p.bus = "Master" # the room is in the recording
+
+## loads what will be fired, so that the first shot does not stutter
+static func warm(l: Array) -> void:
+	for n in l:
+		n = SAME.get(n, n)
+		if not n in GUNS: continue
+		for v in ["", "_i"]: for k in 3: s(n + v + ("" if k == 0 else str(k)))
+		if not n.ends_with("_s"): for k in 2: s(n + "_f" + ("" if k == 0 else str(k)))
 
 static func ui(n: String, db := 0.0, pitch := 1.0) -> void:
 	if me == null: return

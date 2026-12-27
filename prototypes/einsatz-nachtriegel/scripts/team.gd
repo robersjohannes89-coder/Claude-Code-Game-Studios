@@ -26,15 +26,24 @@ func setup(n: int, at: Vector3, yaw: float) -> void:
 	var b := Basis(Vector3.UP, yaw)
 	for i in n:
 		var m := Mate.new(); Game.me.add_child(m); mates.append(m)
-		m.init_mate(i, Game.me.free_pos(at + b * Vector3([-0.9, 0.9, 0.0][i], 0, [0.9, 1.1, 2.0][i])), yaw); m.set_light(GameAssets.light_at(m.position + Vector3.UP) * 1.15)
+		m.init_mate(i, _beside(at, b * Vector3([-0.9, 0.9, 0.0][i], 0, [0.9, 1.1, 2.0][i])), yaw); m.set_light(GameAssets.light_at(m.position + Vector3.UP) * 1.15)
 	_last_room = Game.me.room_at(at); _crumbs = [at + b * Vector3(0, 0, 3.0), at + b * Vector3(0, 0, 1.5), at]
+
+## a free place next to the officer, always in the same room
+func _beside(at: Vector3, off: Vector3, ok := func(_p): return true) -> Vector3:
+	var g := Game.me; var r := g.room_at(at)
+	for k in [1.0, 0.8, 1.25, 0.6]: for a in [0, 25, -25, 50, -50, 80, -80, 115, -115, 150, 180]:
+		var p := g.free_pos(at + (off * k).rotated(Vector3.UP, deg_to_rad(a))); var d := p.distance_to(at)
+		if g.room_at(p) == r and d > 0.6 and d < 2.8 and ok.call(p) and mates.all(func(m): return m.position == Vector3.ZERO or m.position.distance_to(p) > 0.6) and g.find_path(at, p).size() > 0: return p
+	return g.free_pos(at + off)
 
 func alive() -> Array: return mates.filter(func(m): return m.alive())
 
 func _physics_process(dt: float) -> void:
 	var g := Game.me
 	if g == null or g.over or mates.is_empty(): return
-	say_t -= dt; _shout_t -= dt; var p := g.player
+	say_t -= dt; _shout_t -= dt; var p := g.player; hot = maxf(hot - dt, 0.5 if p.ads else 0.0)
+	if target and (target.done() or target.st == Enemy.S.GIVEUP): target = null
 	if _crumbs[-1].distance_to(p.position) > 0.4: _crumbs.append(p.position); if _crumbs.size() > 40: _crumbs.remove_at(0)
 	var r := g.room_at(p.position)
 	if r != _last_room: _entry = g.door_near(p.position, 1.4); _last_room = r; _still = 0.0; posted = false
@@ -42,14 +51,56 @@ func _physics_process(dt: float) -> void:
 	for i in mates.size():
 		if (Engine.get_physics_frames() + i * 2) % 6 == 0 and mates[i].visible: mates[i].set_light(GameAssets.light_at(mates[i].position + Vector3(0, 0.9, 0)) * 1.15)
 	if phase != "": _clearing(dt)
+	elif g.waiting(): pass # they stay where they came in until he sets off
 	elif order != "hold" and Engine.get_physics_frames() % 6 == 0: _follow(r)
 
 # ---------- orders ----------
-const MENU := [["follow", "Folgen"], ["hold", "Warten"], ["flank", "Flankieren"], ["rear", "Rücken decken"], ["bang", "Tür: Blendgranate"], ["side", "Tür: seitlich öffnen"], ["clear", "Raum sichern"], ["less", "Auf Taser umstellen"], ["quiet", "Leise bleiben"]]
+const MENU := [["kill", "Ziel ausschalten"], ["follow", "Folgen"], ["hold", "Warten"], ["flank", "Flankieren"], ["rear", "Rücken decken"], ["bang", "Tür: Blendgranate"], ["side", "Tür: seitlich öffnen"], ["clear", "Raum sichern"], ["less", "Auf Taser umstellen"], ["quiet", "Leise bleiben"]]
 func label(i: int) -> String: return "Auf Schusswaffe umstellen" if MENU[i][0] == "less" and less else ("Nicht mehr leise" if MENU[i][0] == "quiet" and quiet else MENU[i][1])
 var quiet := false           ## silencers on, slow steps, no calls as long as nobody knows about us
 func hush() -> bool: return quiet and not Game.me.alarm_on
 var less := false            ## taser first, the gun only when that is not enough
+
+## where the officer shoots nobody of ours walks
+static var clear_lane := true
+var hot := 0.0               ## he aims or has just fired
+func lane(q: Vector3) -> bool:
+	var p := Game.me.player; var f := p.aim_dir(); f.y = 0.0; f = f.normalized(); var r := Vector3(q.x - p.position.x, 0, q.z - p.position.z); var al := r.dot(f)
+	return al > 0.25 and al < 14.0 and (r - f * al).length() < 0.6 + 0.015 * al and Game.me.clear(p.head(), q + Vector3(0, 1.4, 0))
+
+var target: Enemy = null     ## the man they were told to shoot
+## whoever the officer looks at, else the nearest one in his view
+func _aimed() -> Enemy:
+	var g := Game.me; var p := g.player; var best: Enemy = null; var bs := 0.75
+	for e in g.enemies:
+		if e.done() or e.st == Enemy.S.GIVEUP or e.info.has("civ"): continue
+		var v := e.bone("chest") - p.head(); var d := v.length(); if d > 45.0: continue
+		var s := p.aim_dir().angle_to(v) + d * 0.002
+		if s < bs and (g.clear(p.head(), e.eye()) or g.clear(p.head(), e.bone("chest")) or alive().any(func(m): return m.thr == e)): bs = s; best = e
+	return best
+func _kill(l: Array) -> void:
+	var e := _aimed()
+	if e == null: l[0].say("notgt", 1, "Ich habe kein Ziel."); return
+	if e.vip: l[0].say("alive", 1, "Den brauchen wir lebend."); return
+	target = e; phase = "kill"; _t = 0.0; _quiet = 0.0; _no_line = false; posted = false; _spots = {}; _lines(l); l[0].say("take", 2, ["Verstanden. Den nehme ich.", "Ziel erfasst."][randi() % 2])
+## whoever cannot shoot the target from where he is steps to where he can, beside the officer and not in front of him
+var _no_line := false        ## already told him that nobody can
+func _lines(l: Array) -> void:
+	var g := Game.me; var at := g.player.position; var taken := []; var old := _spots; _spots = {}
+	for m in l:
+		m.face = atan2(-(target.position.x - m.position.x), -(target.position.z - m.position.z))
+		var free := func(q: Vector3) -> bool: # he sees him from there, and nobody of ours and no hostage is in the way
+			var a := _v(q); var b := _v(target.position); if not ([at] + alive().filter(func(o): return o != m).map(func(o): return o.position)).all(func(o): return _v(o).distance_to(Geometry2D.get_closest_point_to_segment(_v(o), a, b)) > 0.55): return false
+			var h := q + Vector3(0, 1.6, 0); var c: Vector3 = m.aim_point(target, h); return g.clear(h, c) and m._safe(h, c, 0.0 if q == m.position else 0.25)
+		var was: Vector3 = old.get(m, m.position); _spots[m] = m.position
+		if free.call(m.position): taken.append(m.position); continue
+		if free.call(was): _spots[m] = was; taken.append(was); continue # no dithering between places
+		var bs := 99.0
+		for r in [0.9, 1.5, 2.2, 3.0, 4.0, 5.0]: for k in 16:
+			var q := at + Vector3(r, 0, 0).rotated(Vector3.UP, TAU * k / 16.0)
+			var v: float = m.position.distance_to(q); if v >= bs or not g.walkable(q) or lane(q) or taken.any(func(o): return o.distance_to(q) < 0.7) or not free.call(q) or not _reach(m, q, 3.0): continue
+			bs = v; _spots[m] = q
+		taken.append(_spots[m])
 
 ## one entry of the menu
 func command(k: String) -> void:
@@ -59,9 +110,10 @@ func command(k: String) -> void:
 		"quiet": quiet = not quiet; if quiet: for m in l: m.silence()
 		"less": less = not less; for m in l: m.hold_taser(less)
 		"follow", "rear", "hold":
-			phase = ""; posted = false; _spots = {}; order = k
+			phase = ""; target = null; posted = false; _spots = {}; order = k
 			if k == "hold": _hold = {}; for m in l: _hold[m] = m.position; m.face = m.rotation.y
 		"flank": _flank(l); return
+		"kill": _kill(l); return
 		_:
 			if phase == "ready" and k == "clear": _t = 99.0; a.say("ok", 2, "Verstanden."); return
 			if g.team_door == null: g.sub("Schau eine Tür an oder stell dich davor."); return
@@ -157,7 +209,7 @@ func _corners(room: String, d: Door, l: Array) -> void:
 				if q.x < r[0] + 0.45 or q.x > r[2] - 0.45 or q.z < r[1] + 0.45 or q.z > r[3] - 0.45 or not g.walkable(q) or g.room_at(q) != room: continue
 				if taken.any(func(o): return o.distance_to(q) < 1.0) or g.player.position.distance_to(q) < 0.9 or not g.clear(d.mid + d.normal * s * 0.4 + Vector3.UP * 1.5, q + Vector3.UP * 1.5): continue
 				if not _reach(m, q, 3.0): continue
-				var v: float = -a + b; if v < bs: bs = v; best = q
+				var v: float = -a + b + (3.0 if lane(q) else 0.0); if v < bs: bs = v; best = q
 		if best == Vector3.INF: best = g.free_pos(d.mid + d.normal * s * (1.0 + 0.8 * i))
 		taken.append(best); _spots[m] = best; m.face = atan2(-(mid.x - best.x), -(mid.z - best.z))
 
@@ -182,6 +234,10 @@ func _clearing(dt: float) -> void:
 	_t += dt; var g := Game.me; var l := alive()
 	if l.is_empty(): phase = ""; return
 	match phase:
+		"kill":
+			if target == null or _t > 25.0: target = null; phase = ""; return
+			_quiet += dt; if _quiet > 0.6: _quiet = 0.0; _lines(l)
+			if not _no_line and _t > 4.0 and l.all(func(m): return (_t > 8.0 or m.position.distance_to(_spots.get(m, m.position)) < 0.5) and not (m.thr == target and m._safe(m.head(), m.aim_point(target, m.head())))): _no_line = true; g.sub(l[0].call_name + ": Keine freie Schussbahn.")
 		"stack":
 			if l.all(func(m): return not _spots.has(m) or m.position.distance_to(_spots[m]) < 0.6) and _t > 0.8 or _t > 4.5: _open_up()
 		"open":
@@ -299,4 +355,4 @@ func lost(m: Mate) -> void:
 	for o in alive(): o.say("man", 1, "Kollege verletzt!", 3.0); return
 	Game.me.sub(m.call_name + " ist verletzt.")
 
-func status() -> String: return {"stack": "stellt sich auf", "open": "öffnet die Tür", "enter": "sichert den Raum", "watch": "deckt die offene Tür", "flank": "geht außen rum", "ready": "wartet am zweiten Zugang"}.get(phase, {"hold": "wartet", "rear": "deckt deinen Rücken"}.get(order, "folgt dir")) + (" (Taser)" if less else "") + (", leise" if quiet else "")
+func status() -> String: return {"kill": "nimmt das Ziel", "stack": "stellt sich auf", "open": "öffnet die Tür", "enter": "sichert den Raum", "watch": "deckt die offene Tür", "flank": "geht außen rum", "ready": "wartet am zweiten Zugang"}.get(phase, {"hold": "wartet", "rear": "deckt deinen Rücken"}.get(order, "folgt dir")) + (" (Taser)" if less else "") + (", leise" if quiet else "")

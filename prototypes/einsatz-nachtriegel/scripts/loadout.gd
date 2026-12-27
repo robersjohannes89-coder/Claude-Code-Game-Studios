@@ -10,7 +10,7 @@ static func now() -> Dictionary:
 	if not sniper: return kit
 	var k := kit.duplicate(); k.merge({"rifle": kit.s_rifle, "optic": kit.s_optic, "muzzle": kit.s_muzzle, "grip": kit.s_pod, "laser": "none", "mag": "std"}, true); return k
 ## [key, label, [[id, name, what it does]]]
-const MAIN := [["rifle", "Waffe", [["rifle", "Sturmgewehr", "Ausgewogen, auch auf Distanz präzise"], ["kompakt", "Kompakt", "Kurzes Sturmgewehr, schnell im Anschlag, stößt stärker"], ["bullpup", "Bullpup", "Magazin hinter dem Griff: kurz und ruhig, lädt langsamer"], ["kampf", "7,62", "Kampfgewehr mit 20 Schuss, geht eher durch Westen, schwer und laut"], ["mp", "MP", "Wenig Rückstoß und wendig, dafür weniger Wucht"], ["pdw", "P90", "50 Schuss, sehr kurz und wendig, wenig Wucht je Treffer"], ["shotgun", "Flinte", "Verheerend auf kurze Distanz, lädt langsam"]]],
+const MAIN := [["rifle", "Waffe", [["rifle", "Sturmgewehr", "Ausgewogen, auch auf Distanz präzise"], ["kompakt", "Kompakt", "Kurzes Sturmgewehr, schnell im Anschlag, stößt stärker"], ["bullpup", "Bullpup", "Magazin hinter dem Griff: kurz und ruhig, lädt langsamer"], ["kampf", "7,62", "Kampfgewehr mit 20 Schuss, geht eher durch Westen, schwer und laut"], ["mg", "MG", "100 Schuss im Gurtkasten: hält einen Flur frei, schwer, langes Nachladen"], ["mp", "MP", "Wenig Rückstoß und wendig, dafür weniger Wucht"], ["pdw", "P90", "50 Schuss, sehr kurz und wendig, wenig Wucht je Treffer"], ["shotgun", "Flinte", "Verheerend auf kurze Distanz, lädt langsam"]]],
 	["optic", "Visier", [["iron", "Kimme", "Offenes Visier, freie Sicht zur Seite"], ["dot", "Rotpunkt", "Schnell am Ziel"], ["holo", "Holo", "Großes Sichtfenster mit Ring"], ["x2", "2-fach", "Leichte Vergrößerung"], ["x4", "4-fach", "Für lange Flure, zielt langsamer an"]]],
 	["muzzle", "Mündung", [["none", "Ohne", "Laut, volle Wucht"], ["supp", "Schalldämpfer", "Leise Schüsse, etwas weniger Wucht"], ["comp", "Kompensator", "Ein Drittel weniger Rückstoß, lauter"]]],
 	["grip", "Griff", [["none", "Ohne", ""], ["vert", "Senkrecht", "Weniger Rückstoß"], ["angle", "Schräg", "Zielt schneller an"]]],
@@ -22,7 +22,7 @@ const SIDE := [["pistol", "Waffe", [["p9", "Dienst", "15 Schuss, gut zu beherrsc
 
 const LONG := [["s_rifle", "Gewehr", [["sr", "Repetierer", "Sehr präzise, nach jedem Schuss wird repetiert"], ["wa", "WA 2000", "Halbautomat mit 6 Schuss: schneller zweiter Schuss, etwas mehr Streuung"]]],
 	["s_optic", "Fernrohr", [["x6", "6-fach", "Mehr Überblick, wirkt ruhiger"], ["x10", "10-fach", "Gesichter und Kleidung auch auf Distanz erkennbar"]]],
-	["s_muzzle", "Mündung", [["none", "Ohne", "Der Knall verrät dich auf dem ganzen Gelände"], ["supp", "Schalldämpfer", "Nur in der Nähe zu hören"]]],
+	["s_muzzle", "Mündung", [["none", "Ohne", "Der Knall verrät dich auf dem ganzen Gelände"], ["supp", "Schalldämpfer", "Kaum zu hören: Wachen fallen unbemerkt, solange niemand sie findet"]]],
 	["s_pod", "Auflage", [["none", "Ohne", "Schneller im Anschlag"], ["bipod", "Zweibein", "Ruhig im Hocken und Liegen"]]]]
 const TEAM := [["team", "Kollegen", [["0", "Allein", "Du gehst allein rein"], ["1", "Einer", "Ein Kollege deckt dich"], ["2", "Zwei", "Zwei Kollegen, einer sichert nach hinten"], ["3", "Drei", "Volles Team, in engen Räumen wird es eng"]]]]
 

@@ -116,7 +116,7 @@ func _input(ev: InputEvent) -> void:
 			g.use_held = ev.pressed
 			if ev.pressed and g.use.is_empty(): g.door_action("open")
 		elif k == KEY_V: g.set_peek(ev.pressed)
-		elif ev.pressed and menu_t > 0.0 and k >= KEY_1 and k <= KEY_9: pick_order(Team.MENU[k - KEY_1][0])
+		elif ev.pressed and menu_t > 0.0 and k >= KEY_0 and k <= KEY_9: pick_order(Team.MENU[wrapi(k - KEY_1, 0, 10)][0])
 		elif ev.pressed:
 			match k:
 				KEY_R: g.player.act("reload")
@@ -278,7 +278,7 @@ func _paint() -> void:
 		draw.draw_rect(Rect2(c.x - w * 0.5 - 14, yy - 28, w + 28, 38), Color(0, 0, 0, 0.45 * a)); txt(Vector2(c.x, yy), subs, 27, Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER, FM)
 	if touch: _paint_touch()
 	else:
-		if menu_t > 0.0: for i in Team.MENU.size(): txt(Vector2(s.position.x, s.end.y - 280 + i * 30), "%d  %s" % [i + 1, g.team.label(i)], 24, INK)
+		if menu_t > 0.0: for i in Team.MENU.size(): txt(Vector2(s.position.x, s.end.y - 310 + i * 30), "%d  %s" % [(i + 1) % 10, g.team.label(i)], 24, INK)
 		var h := ""
 		if not g.use.is_empty(): h = "E halten: " + String(g.use.t).capitalize()
 		elif g.door_use: h = "E öffnen/schließen   V spähen   B rammen"

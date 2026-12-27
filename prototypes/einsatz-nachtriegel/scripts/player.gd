@@ -244,16 +244,16 @@ func _guns(dt: float) -> void:
 	if g.n <= 0: Sfx.ui("dry", 0.0); fire_t = 0.35; act("reload"); return
 	g.n -= 1; fire_t = 60.0 / t.rpm
 	if cur == "taser": _recv += Vector3(0.5, 0, 0.8); Input.vibrate_handheld(40); Game.me.taser_shot(cam.global_position, (aim_dir() + Vector3(randfn(0, 0.004), randfn(0, 0.004), 0)).normalized(), self); return
-	Sfx.ui(Sfx.take(t.sound + ("_s" if t.suppressed else "")), 0.0, randf_range(0.97, 1.03) * float(t.get("pitch", 1.0))); if kit_is("shotgun"): Sfx.ui("pump", -5.0)
+	Game.me.grace = 0.0; Sfx.shot(t.sound + ("_s" if t.suppressed else ""), Vector3.INF, 0.0, randf_range(0.97, 1.03) * float(t.get("pitch", 1.0))); if kit_is("shotgun"): Sfx.ui("pump", -5.0)
 	if Loadout.sniper and cur == "rifle":
 		if not t.has("semi"): get_tree().create_timer(0.32).timeout.connect(func(): Sfx.ui("bolt", -4.0))
-		if Game.me.snipe: Game.me.snipe.fired()
+		if Game.me.snipe: Game.me.snipe.fired(t.suppressed)
 	Input.vibrate_handheld(18)
 	var sp: float = lerpf(t.spread_hip * (1.5 if moving() else 1.0), t.spread_ads, ads_k) + choke * 0.06
 	_recv += Vector3(1.6, randf_range(-0.5, 0.5), 1.9) * (float(t.recoil) / 0.017 if cur == "rifle" else 1.5) * lerpf(1.0, 0.55, ads_k)
 	_kick += Vector2(randf_range(-0.35, 0.35), 1.0) * t.recoil * (0.75 if crouched else 1.0)
 	_mflash.visible = true; _mflash.rotation.z = randf() * TAU; _mflash.scale = Vector3.ONE * randf_range(0.7, 1.2) * (0.3 if t.suppressed else 1.0); _ml.light_energy = 0.8 if t.suppressed else 5.0
-	Game.me.shots += 1; Game.me.noise(position, t.noise, true)
+	Game.me.shots += 1; var hush: bool = Game.me.snipe != null and t.suppressed; Game.me.team.hot = 2.5; Game.me.noise(position, minf(t.noise, 8.0) if hush else float(t.noise), not hush)
 	for i in int(t.pellets): Game.me.bullet(cam.global_position, (aim_dir() + Vector3(randfn(0, sp), randfn(0, sp), randfn(0, sp)) * 0.6).normalized(), null)
 
 ## the crosshair is never quite still: stance, bipod, pulse and a held breath decide how much

@@ -98,7 +98,7 @@ func setup(k: String, wpn := "") -> void:
 		muzzle = Vector3(0, 0.03, -0.14) if pistol else Vector3(0, 0.03, TIPS.get(wpn, -0.55))
 	_cur = _want(); apply(0.0)
 
-const TIPS := {"mp": -0.43, "shotgun": -0.6, "kompakt": -0.45, "bullpup": -0.42, "kampf": -0.58, "pdw": -0.29}
+const TIPS := {"mp": -0.43, "shotgun": -0.6, "kompakt": -0.45, "bullpup": -0.42, "kampf": -0.58, "pdw": -0.29, "mg": -0.66}
 var short := false            ## the front hand sits close to the grip
 
 ## puts a finished weapon into the hands

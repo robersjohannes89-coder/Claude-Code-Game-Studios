@@ -339,7 +339,7 @@
    "hit": 1.0
   },
   "pistol45": {
-   "sound": "pistol",
+   "sound": "p45",
    "hit": 1.2
   },
   "ak": {
@@ -393,7 +393,8 @@
   "sway_crouch": 0.0044,
   "sway_prone": 0.0019,
   "breath": 5.0,
-  "cry": 1.7
+  "cry": 1.7,
+  "found": 9.0
  },
  "gas": {
   "radius": 4.2,

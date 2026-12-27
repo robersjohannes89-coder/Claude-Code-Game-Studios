@@ -33,6 +33,7 @@ static func cast(m: Dictionary) -> Dictionary:
 	for i in mini(int(m.posts), P.size()): v.enemies.append({"kind": ["guard", "guard", "shooter"][randi() % 3], "body": looks[randi() % looks.size()], "weapon": ["ak", "mp", "pistol"][randi() % 3], "pos": P[i]})
 	# patrols near the way in come first, so that the approach is never empty
 	var a := Vector2(m.start[0], m.start[1]); var b := Vector2(m.spot[0], m.spot[1]); var near := func(q): var c := Vector2((q[0][0] + q[1][0] + q[2][0]) / 3.0, (q[0][1] + q[1][1] + q[2][1]) / 3.0); return c.distance_to(Geometry2D.get_closest_point_to_segment(c, a, b))
+	R = R.filter(func(q): return q.filter(func(c): return Vector2(c[0] - a.x, c[1] - a.y).length() > 32.0).size() > 1) # nobody passes the place where he starts
 	R.sort_custom(func(x, y): return near.call(x) < near.call(y)); var first: Array = R.slice(0, 3); first.shuffle(); R = first.slice(0, 2) + first.slice(2) + R.slice(3)
 	for i in mini(int(m.patrols), R.size()):
 		var q: Array = R[i].map(func(c): return [c[0] + randf_range(-1.5, 1.5), c[1] + randf_range(-1.5, 1.5), randf_range(3, 8)]); if randf() < 0.5: q.reverse()
@@ -169,9 +170,69 @@ static func arm(e: Dictionary, soft: Array, hard: Array, amb := 0) -> int:
 	return amb
 
 ## every start is different: temperaments, weapons, places, way in, open doors, dead lamps
-static func vary(m: Dictionary) -> Dictionary:
-	if m.has("spot"): return cast(m)
-	if m.has("city"): return cast_city(m)
+static func vary(m: Dictionary) -> Dictionary: return secure(cast(m) if m.has("spot") else cast_city(m) if m.has("city") else _vary(m))
+
+# ---------- a safe place to begin ----------
+const NEAR := 7.5            ## nobody armed stands or passes closer than this to the start
+const SEEN := 30.0           ## nor in plain sight of it within this distance
+static var _tall: Array = [] ## walls and closed doors as rectangles seen from above
+static func _walls(v: Dictionary) -> void:
+	_tall = []
+	for q in GameAssets.level.solids: if q[6] != "glass" and q[1] < 1.3 and q[4] > 1.7: _tall.append(Rect2(q[0], q[2], q[3] - q[0], q[5] - q[2]))
+	for d in GameAssets.level.doors:
+		if d.id in v.get("ajar", []): continue
+		_tall.append(Rect2(float(d.s) - 0.55, float(d.c) - 0.1, 1.1, 0.2) if d.axis == "x" else Rect2(float(d.c) - 0.1, float(d.s) - 0.55, 0.2, 1.1))
+static func _sees(a: Vector2, b: Vector2) -> bool:
+	for q: Rect2 in _tall:
+		if q.position.x > maxf(a.x, b.x) or q.end.x < minf(a.x, b.x) or q.position.y > maxf(a.y, b.y) or q.end.y < minf(a.y, b.y): continue
+		var c := [q.position, Vector2(q.end.x, q.position.y), q.end, Vector2(q.position.x, q.end.y)]
+		for i in 4: if Geometry2D.segment_intersects_segment(a, b, c[i], c[(i + 1) % 4]) != null: return false
+	return true
+static func risky(p: Array, st: Array) -> bool:
+	var a := Vector2(p[0], p[1]); var b := Vector2(st[0], st[1]); var d := a.distance_to(b)
+	return d < NEAR or d < SEEN and _sees(a, b)
+## how many armed men could trouble him right at the start
+static func threats(v: Dictionary, st: Array) -> Array: return v.enemies.filter(func(e): return not e.get("civ", false) and (risky(e.pos, st) or e.get("route", []).any(func(w): return risky(w, st))))
+## takes the best of the ways in and moves everybody else out of sight of it
+static func secure(v: Dictionary) -> Dictionary:
+	if v.has("spot"): # out in the open: patrols keep away from the place where he starts
+		for e in v.enemies:
+			if e.get("civ", false) or not e.has("route") or e.get("vip", false): continue
+			var w: Array = e.route.filter(func(q): return Vector2(q[0] - v.start[0], q[1] - v.start[1]).length() > 30.0)
+			if w.is_empty(): continue
+			e.route = w; e.pos = [w[0][0], w[0][1], 0]
+			if w.size() < 2: e.erase("route")
+		return v
+	var M: Dictionary = {"starts": [v.start], "foes": []} if v.has("city") else place(v.map, v.get("parts", [])); var room := func(p: Array) -> String:
+		for k in GameAssets.level.rooms: var q: Array = GameAssets.level.rooms[k].rect; if p[0] >= q[0] and p[0] <= q[2] and p[1] >= q[1] and p[1] <= q[3]: return k
+		return "aussen"
+	_walls(v); var stuck := func(e: Dictionary) -> bool: return e.has("holds") or e.has("sham") or e.get("vip", false)
+	var best: Array = v.start; var bn := 99.0
+	for st in M.starts: # those who cannot be moved weigh most
+		var l := threats(v, st); var n: float = l.size() + 10.0 * l.filter(func(e): return stuck.call(e) and risky(e.pos, st)).size() + (0.0 if st == v.start else 0.5)
+		if n < bn: bn = n; best = st
+	v.start = best; var here: String = room.call(best)
+	if here != "aussen": # the doors of the first room are shut
+		v.ajar = v.get("ajar", []).filter(func(id): return not GameAssets.level.doors.any(func(d): return d.id == id and here in [d.a, d.b])); _walls(v)
+	var free: Array = M.foes.filter(func(p): return not risky(p, best)); free.shuffle()
+	for e in threats(v, best):
+		if e.has("route"):
+			e.route = e.route.filter(func(w): return not risky(w, best))
+			if not e.route.is_empty() and not stuck.call(e) and risky(e.pos, best): e.pos = [e.route[0][0], e.route[0][1], e.pos[2]]
+			if e.route.size() < 2: e.erase("route")
+		if not risky(e.pos, best) or e.has("holds") or e.has("sham"): continue
+		for p in free: if v.enemies.all(func(o): return Vector2(p[0] - o.pos[0], p[1] - o.pos[1]).length() > 1.2) and v.hostages.all(func(o): return Vector2(p[0] - o.pos[0], p[1] - o.pos[1]).length() > 0.9): e.pos = p; break
+	for e in threats(v, best): # whoever holds a hostage goes with her to another place
+		if not e.has("holds") and not e.has("sham"): continue
+		if e.has("sham"): v.enemies.erase(e); continue
+		for p in M.hostages:
+			if risky(p, best) or v.hostages.any(func(o): return Vector2(p[0] - o.pos[0], p[1] - o.pos[1]).length() < 0.9): continue
+			var by: Array = free.filter(func(q): return v.enemies.all(func(o): return Vector2(q[0] - o.pos[0], q[1] - o.pos[1]).length() > 1.0)); if by.is_empty(): break
+			by.sort_custom(func(x, y): return Vector2(x[0] - p[0], x[1] - p[1]).length() < Vector2(y[0] - p[0], y[1] - p[1]).length()); v.hostages[int(e.holds)].pos = p; e.pos = by[0]; break
+	if threats(v, best).size() > 0 and v.has("city"): for e in threats(v, best): v.enemies.erase(e) # a patrol without a way of its own
+	return v
+
+static func _vary(m: Dictionary) -> Dictionary:
 	var v := m.duplicate(true); var M := place(v.map, v.get("parts", [])); var fs: Array = M.foes.duplicate(); fs.shuffle(); var soft := []; var hard := []
 	v.start = M.starts[randi() % M.starts.size()]; var far := func(p, d: float) -> bool: return Vector2(p[0] - v.start[0], p[1] - v.start[1]).length() > d
 	var used: Array = v.enemies.map(func(e): return e.pos) + v.hostages.map(func(h): return h.pos) + v.objects.map(func(o): return [o.pos[0], o.pos[2]]) + [v.start]; var amb := 0

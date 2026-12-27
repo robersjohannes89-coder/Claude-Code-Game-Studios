@@ -172,7 +172,7 @@ func _spray(dt: float, wide: float) -> void:
 	blind_t += dt; yaw_want = _yaw_to(last_seen) + sin(blind_t * 2.1) * wide; aim_pitch = sin(blind_t * 3.3) * 0.14; fire_t -= dt
 	if fire_t > 0.0 or weapon == null: return
 	shots_left -= 1; fire_t = maxf(cfg.rate, 0.13) * randf_range(0.8, 1.9); if info.weapon == "shotgun": fire_t = 0.9
-	var m := muzzle_pos(); flinch = 0.4; Sfx.at(Sfx.take(gunk.sound), m, 9.0, randf_range(0.94, 1.05), Game.me.muffled(position)); Game.me.muzzle_flash(m); Game.me.alarm()
+	var m := muzzle_pos(); flinch = 0.4; Sfx.shot(gunk.sound, m, 4.0, randf_range(0.94, 1.05), Game.me.muffled(position)); Game.me.muzzle_flash(m); Game.me.alarm()
 	var d := (fwd() + Vector3(0, aim_pitch, 0) + Vector3(randfn(0, 0.07), randfn(0, 0.05), randfn(0, 0.07))).normalized(); Game.me.bullet(eye() + fwd() * 0.2, d, self, -1.0, true)
 
 func _breathe(dt: float) -> void:
@@ -202,6 +202,7 @@ func _sense() -> float:
 	sees = best > 0.0; return best
 
 func _look_for(p: Node3D) -> float:
+	if Game.me.grace > 0.0: return 0.0
 	var e := eye(); var tg: Vector3 = p.head(); var d := tg - e; var dist := d.length()
 	if dist > (26.0 if Game.me.city and Game.me.room_at(position) == "aussen" else 20.0 if Game.me.snipe == null else float(Game.T.sniper.see)): return 0.0
 	var ang := rad_to_deg(fwd().angle_to(Vector3(d.x, 0, d.z)))
@@ -217,6 +218,7 @@ func _look_for(p: Node3D) -> float:
 	return r * Game.T.detect_rate * (3.0 if dist < 2.5 else 1.0)
 
 func hear(pos: Vector3, loud: float, gun := false) -> void:
+	if Game.me.grace > 0.0 and not gun: return
 	if info.has("civ") and Game.me.snipe == null:
 		if gun and errand == Vector3.INF and active() and position.distance_to(pos) < 40.0: _scatter(pos)
 		return
@@ -253,7 +255,7 @@ func _calm(dt: float) -> void:
 		else: meter = maxf(0.0 if _heard_t <= 0.0 else 0.35, meter - 0.05)
 		if meter >= 1.0: _notice(); return
 		var body := Game.me.body_seen(self)
-		if body and Game.me.snipe: cry = 0.9
+		if body and Game.me.snipe and cry <= 0.0 and not Game.me.alarm_on: cry = Game.T.sniper.found; Game.me.sub("Vorsicht: Eine Wache hat den Toten entdeckt.") # time to stop him before he calls the others
 		if body: last_seen = body.position; meter = maxf(meter, 0.6); _heard_t = 8.0; say("who", 3, 3.0, true); st = S.SUSPECT; react = 0.9; goal = Vector3.INF; path = []
 		if meter > 0.35 and st == S.IDLE: say("who", 3); st = S.SUSPECT; react = 0.8; goal = Vector3.INF; path = []
 	if st == S.SUSPECT:
@@ -509,7 +511,7 @@ func _shoot(dt: float) -> void:
 	burst -= 1; shots_left -= 1; fire_t = cfg.rate if burst > 0 else cfg.gap * randf_range(0.8, 1.3)
 	var p := foe; var m := muzzle_pos(); var o := eye() + fwd() * 0.2
 	flinch = 0.35
-	Sfx.at(Sfx.take(gunk.sound), m, 9.0, randf_range(0.94, 1.05), Game.me.muffled(position)); Game.me.muzzle_flash(m)
+	Sfx.shot(gunk.sound, m, 4.0, randf_range(0.94, 1.05), Game.me.muffled(position)); Game.me.muzzle_flash(m)
 	Game.me.alarm()
 	var tgt := p.position + Vector3(0, 0.95 if p.crouched else 1.3, 0)
 	var sp: float = cfg.spread * Game.D.spread * spread_k * (1.35 if p.moving() else 1.0)
