@@ -1,0 +1,367 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+class_name Game
+extends Node3D
+## One mission: builds the villa, runs alarm clocks, goals, bullets, noise and the final grade.
+
+static var me: Game
+static var T := {}
+static var sens := 1.0
+static var rng := RandomNumberGenerator.new()
+static var _fm: ShaderMaterial
+
+signal ended(report: Dictionary)
+
+var mission := {}
+var player: Player
+var enemies: Array[Enemy] = []
+var hostages: Array = []     ## {node, name, safe, dead}
+var doors: Array[Door] = []
+var hud: Hud
+var villa: Node3D
+var time := 0.0
+var over := false
+var alarm_on := false
+var evidence_t := 0.0
+var hostage_t := 0.0
+var evidence_pos := Vector3.ZERO
+var evidence := "open"       ## open, safe, burnt
+var shots := 0
+var shout_cd := 0.0
+var rooms_dirty := true
+var cam_room := "aussen"
+var shown := {}
+var use := {}                ## what the use button would do now
+var use_t := 0.0
+var use_held := false
+var door_use: Door = null
+var hold_input := false
+var _astar := AStarGrid2D.new()
+var _holes: Array[MeshInstance3D] = []
+var _hi := 0
+var _flashes: Array[OmniLight3D] = []
+var _rain: GPUParticles3D
+var _end_t := -1.0
+var _thunder := 14.0
+var _light_i := 0
+var _mission_t := 0.0
+
+static func load_tuning() -> void:
+	if T.is_empty(): T = JSON.parse_string(FileAccess.get_file_as_string("res://data/tuning.json"))
+
+static func flash_mat() -> ShaderMaterial:
+	if _fm: return _fm
+	_fm = ShaderMaterial.new(); var s := Shader.new()
+	s.code = "shader_type spatial; render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;\nvoid vertex(){ MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0]*length(MODEL_MATRIX[0].xyz), INV_VIEW_MATRIX[1]*length(MODEL_MATRIX[1].xyz), INV_VIEW_MATRIX[2], MODEL_MATRIX[3]); }\nvoid fragment(){ vec2 p=UV*2.0-1.0; float r=length(p); float a=atan(p.y,p.x); float st=pow(abs(cos(a*2.5)),6.0); float v=smoothstep(0.35+0.6*st,0.0,r); ALBEDO=mix(vec3(1.0,0.35,0.08),vec3(1.0,0.9,0.65),v)*3.0; ALPHA=v*v; }"
+	_fm.shader = s; return _fm
+
+func start(m: Dictionary) -> void:
+	me = self; load_tuning(); GameAssets.load_level(); mission = m; rng.seed = int(m.seed) + int(Time.get_ticks_msec())
+	add_child(GameAssets.make_env()); villa = GameAssets.build_villa(); add_child(villa)
+	_build_solids()
+	for d in GameAssets.level.doors:
+		var q := Door.new(); add_child(q); q.setup(d); doors.append(q)
+	player = Player.new(); add_child(player); player.setup(m.start)
+	for d in m.enemies:
+		var e := Enemy.new(); add_child(e); e.init_enemy(d); enemies.append(e)
+	for h in m.hostages:
+		var p := Person.new(); add_child(p); p.setup(h.kind); p.pose = "bound"; p.position = Vector3(h.pos[0], 0, h.pos[1]); p.rotation.y = deg_to_rad(h.pos[2]); p._cur = p._want(); p.apply(0.0); p.set_light(GameAssets.light_at(p.position + Vector3(0, 0.8, 0)) * 1.15)
+		hostages.append({"node": p, "name": h.name, "safe": false, "dead": false})
+	var ev: Array = m.evidence; evidence_pos = Vector3(ev[0], ev[1], ev[2])
+	var lp: Node3D = (load("res://assets/models/laptop.glb") as PackedScene).instantiate(); GameAssets.dress(lp); add_child(lp); lp.position = evidence_pos; lp.rotation.y = deg_to_rad(ev[3]); GameAssets.set_probe(lp, GameAssets.light_at(evidence_pos)); lp.name = "evidence"
+	for i in 3:
+		var o := OmniLight3D.new(); o.light_color = Color(1, 0.72, 0.4); o.omni_range = 7.0; o.light_energy = 0.0; add_child(o); _flashes.append(o)
+	_make_rain(); _make_holes()
+	evidence_t = T.evidence_time; hostage_t = T.hostage_time
+	Sfx.loop("rain", -8.0); Sfx.loop("room", -40.0); Sfx.loop("tension", -80.0)
+	hud = Hud.new(); add_child(hud); hud.setup(self)
+	sub("Zentrale: Zugriff frei. Rein durch den Hintereingang.", true)
+
+func _build_solids() -> void:
+	var groups := {"wall": 1, "soft": 2, "glass": 16}
+	var bodies := {}
+	for k in groups: var b := StaticBody3D.new(); b.collision_layer = groups[k]; b.collision_mask = 0; add_child(b); bodies[k] = b
+	_astar.region = Rect2i(0, 0, 104, 110); _astar.cell_size = Vector2(0.25, 0.25); _astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES; _astar.update()
+	for s in GameAssets.level.solids:
+		var cs := CollisionShape3D.new(); var bx := BoxShape3D.new(); bx.size = Vector3(s[3] - s[0], s[4] - s[1], s[5] - s[2]); cs.shape = bx; cs.position = Vector3(s[0] + s[3], s[1] + s[4], s[2] + s[5]) * 0.5; bodies[s[6]].add_child(cs)
+		if s[1] < 1.2 and s[4] > 0.15:
+			var r := 0.24
+			for x in range(int(ceil((s[0] - r + 3.0) / 0.25)), int(floor((s[3] + r + 3.0) / 0.25)) + 1):
+				for z in range(int(ceil((s[2] - r) / 0.25)), int(floor((s[5] + r) / 0.25)) + 1):
+					if _astar.is_in_bounds(x, z): _astar.set_point_solid(Vector2i(x, z))
+	var f := StaticBody3D.new(); f.collision_layer = 1; add_child(f); var c := CollisionShape3D.new(); var fb := BoxShape3D.new(); fb.size = Vector3(60, 1, 60); c.shape = fb; c.position.y = -0.5; f.add_child(c)
+
+func find_path(a: Vector3, b: Vector3) -> PackedVector3Array:
+	var ia := _free(a); var ib := _free(b); var out := PackedVector3Array()
+	for p in _astar.get_id_path(ia, ib, true): out.append(Vector3(p.x * 0.25 - 3.0, 0, p.y * 0.25))
+	# drop points in straight lines
+	var s := PackedVector3Array()
+	for i in out.size():
+		if i == 0 or i == out.size() - 1 or not (out[i] - out[i - 1]).is_equal_approx(out[i + 1] - out[i]): s.append(out[i])
+	return s
+
+func _free(p: Vector3) -> Vector2i:
+	var i := Vector2i(roundi((p.x + 3.0) / 0.25), roundi(p.z / 0.25)).clamp(Vector2i.ZERO, Vector2i(103, 109))
+	if not _astar.is_point_solid(i): return i
+	for r in range(1, 9):
+		for x in range(-r, r + 1):
+			for y in range(-r, r + 1):
+				var q := i + Vector2i(x, y)
+				if maxi(absi(x), absi(y)) == r and _astar.is_in_boundsv(q) and not _astar.is_point_solid(q) and room_at(Vector3(q.x * 0.25 - 3.0, 0, q.y * 0.25)) == room_at(p): return q
+	return i
+
+# ---------- queries ----------
+func ray(a: Vector3, b: Vector3, mask: int) -> Dictionary:
+	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, mask))
+func clear(a: Vector3, b: Vector3) -> bool: return ray(a, b, 1 | 2 | 8).is_empty()
+func muffled(p: Vector3) -> bool: return player != null and player.cam != null and not clear(player.cam.global_position, p + Vector3(0, 1.2 if p.y < 0.3 else 0.0, 0))
+func room_at(p: Vector3) -> String:
+	for k in GameAssets.level.rooms:
+		var r: Array = GameAssets.level.rooms[k].rect
+		if p.x >= r[0] and p.x <= r[2] and p.z >= r[1] and p.z <= r[3]: return k
+	return "aussen"
+func floor_at(p: Vector3) -> String:
+	var r := room_at(p); return "ground" if r == "aussen" else GameAssets.level.rooms[r].floor
+func door_near(p: Vector3, d: float) -> Door:
+	for q in doors: if Vector2(q.mid.x - p.x, q.mid.z - p.z).length() < d: return q
+	return null
+func people() -> Array:
+	var l := []
+	for e in enemies: if e.st != Enemy.S.DEAD: l.append(e)
+	for x in hostages: if not x.dead: l.append(x.node)
+	return l
+func alone(e: Enemy) -> bool:
+	for o in enemies: if o != e and o.active() and o.position.distance_to(e.position) < 7.0 and room_at(o.position) == room_at(e.position): return false
+	return true
+
+# ---------- events ----------
+func noise(p: Vector3, loud: float) -> void:
+	if loud < 0.8: return
+	for e in enemies: e.hear(p, loud)
+
+func call_out(src: Enemy) -> void:
+	for e in enemies:
+		if e != src and e.active() and e.st != Enemy.S.FIGHT and e.position.distance_to(src.position) < 9.0: e.hear(src.last_seen, 14.0)
+
+func alarm() -> void:
+	if alarm_on or over: return
+	alarm_on = true; Sfx.loop("tension", -9.0); Sfx.ui("radio", -8.0); sub("Zentrale: Sie sind gewarnt! Sie vernichten die Beweise.", true)
+
+func shout(p: Player) -> void:
+	for e in enemies:
+		if not e.active(): continue
+		var d: Vector3 = e.eye() - p.head()
+		if d.length() < T.shout_range and (clear(p.head(), e.eye()) or (d.length() < 4.0 and room_at(e.position) == room_at(p.position))):
+			e.shouted_at(p.position, p.aim_dir().angle_to(d) < 0.3)
+	noise(p.position, 8.0)
+
+func on_give_up(e: Enemy) -> void:
+	if not hud.told.has("cuff"): hud.told.cuff = true; sub("Er gibt auf. Geh hin und fessle ihn.")
+func on_down(e: Enemy) -> void:
+	if not e.lawful: sub("Zentrale: Der war unbewaffnet! Das hat ein Nachspiel.", true)
+	_blood(e.position + e.fwd() * 0.2)
+
+func sub(t: String, radio := false) -> void:
+	if hud: hud.say(t)
+	if radio: Sfx.ui("radio", -14.0, randf_range(0.95, 1.05))
+
+func bullet(o: Vector3, d: Vector3, from: Enemy) -> void:
+	var h := ray(o, o + d * 60.0, 1 | 2 | 8 | (32 if from else 0)); var lim: float = 60.0 if h.is_empty() else (h.position - o).length()
+	if from:
+		if not h.is_empty() and h.collider == player: player.shot_at(d); return
+		_impact(h, d); var miss := (player.head() - o).cross(d).length()
+		if miss < 0.8 and lim > o.distance_to(player.head()): Sfx.ui("impact", -10.0, 1.6)
+		return
+	var best: Enemy = null; var part := ""; var dm: float = T[player.cur].damage
+	for e in enemies:
+		var q := e.hit_test(o, d)
+		if not q.is_empty() and q.t > 0.0 and q.t < lim: lim = q.t; best = e; part = q.part
+	for x in hostages:
+		if x.dead: continue
+		var n: Person = x.node; var a := n.bone("hips"); var b := n.head_pos()
+		var cp := Geometry3D.get_closest_points_between_segments(o, o + d * lim, a, b)
+		if cp[0].distance_to(cp[1]) < 0.17: _kill_hostage(x, "Du hast eine Geisel getroffen."); return
+	if best: _puff(o + d * lim, Color(0.25, 0.02, 0.02)); best.damage(dm, part, d); hud.hit = 1.0
+	else: _impact(h, d)
+
+func _impact(h: Dictionary, d: Vector3) -> void:
+	if h.is_empty(): return
+	var m := _holes[_hi]; _hi = (_hi + 1) % _holes.size()
+	m.visible = h.collider is StaticBody3D
+	var n: Vector3 = h.normal; m.global_transform = Transform3D(Basis.looking_at(-n, Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT), h.position + n * 0.004); m.scale = Vector3.ONE * randf_range(0.7, 1.2)
+	Sfx.at("impact", h.position, 0.0, randf_range(0.85, 1.2)); _puff(h.position + n * 0.05, Color(0.5, 0.48, 0.44))
+
+func _puff(p: Vector3, c: Color) -> void:
+	var q := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(0.3, 0.3); q.mesh = qm; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED; m.billboard_keep_scale = true; m.albedo_texture = _soft(); m.albedo_color = Color(c, 0.5); q.material_override = m; add_child(q); q.position = p; q.scale = Vector3.ONE * 0.3
+	var t := create_tween().set_parallel(); t.tween_property(q, "scale", Vector3.ONE * 1.3, 0.45).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC); t.tween_property(m, "albedo_color:a", 0.0, 0.45); t.chain().tween_callback(q.queue_free)
+
+static var _st: GradientTexture2D
+static func _soft() -> GradientTexture2D:
+	if _st: return _st
+	_st = GradientTexture2D.new(); var g := Gradient.new(); g.set_color(0, Color(1, 1, 1, 1)); g.set_color(1, Color(1, 1, 1, 0)); _st.gradient = g; _st.fill = GradientTexture2D.FILL_RADIAL; _st.fill_from = Vector2(0.5, 0.5); _st.fill_to = Vector2(1.0, 0.5); _st.width = 64; _st.height = 64; return _st
+
+func _make_holes() -> void:
+	var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.albedo_texture = _soft(); m.albedo_color = Color(0.01, 0.01, 0.01, 0.95); m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var qm := QuadMesh.new(); qm.size = Vector2(0.055, 0.055)
+	for i in 48: var q := MeshInstance3D.new(); q.mesh = qm; q.material_override = m; q.visible = false; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(q); _holes.append(q)
+
+func _blood(p: Vector3) -> void:
+	var q := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(0.9, 0.8); q.mesh = qm; var m := StandardMaterial3D.new(); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.albedo_texture = _soft(); m.albedo_color = Color(0.09, 0.005, 0.005, 0.9); m.roughness = 0.15; q.material_override = m; add_child(q); q.position = Vector3(p.x, 0.016, p.z); q.rotation = Vector3(-PI / 2, randf() * TAU, 0); q.scale = Vector3.ONE * 0.1; create_tween().tween_property(q, "scale", Vector3.ONE, 7.0).set_ease(Tween.EASE_OUT)
+
+func muzzle_flash(p: Vector3) -> void:
+	var o := _flashes[_light_i % 3]; _light_i += 1; o.global_position = p; o.light_color = Color(1, 0.72, 0.4); o.omni_range = 7.0; o.light_energy = 1.1
+	var q := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(0.32, 0.32); q.mesh = qm; q.material_override = flash_mat(); add_child(q); q.position = p; q.rotation.z = randf() * TAU; get_tree().create_timer(0.05).timeout.connect(q.queue_free)
+
+func throw_bang(p: Vector3, v: Vector3) -> void:
+	var b := RigidBody3D.new(); b.collision_layer = 0; b.collision_mask = 1 | 2 | 8 | 16; b.mass = 0.3; b.continuous_cd = true; var c := CollisionShape3D.new(); var s := SphereShape3D.new(); s.radius = 0.04; c.shape = s; b.add_child(c)
+	var m: Node3D = (load("res://assets/models/bang.glb") as PackedScene).instantiate(); GameAssets.dress(m); GameAssets.set_probe(m, Vector3.ONE * 0.1); b.add_child(m); var pm := PhysicsMaterial.new(); pm.bounce = 0.35; pm.friction = 0.7; b.physics_material_override = pm
+	add_child(b); b.global_position = p; b.linear_velocity = v; b.angular_velocity = Vector3(7, 3, 5); b.angular_damp = 1.0; b.contact_monitor = true; b.max_contacts_reported = 1; b.body_entered.connect(func(_x): Sfx.at("bounce", b.global_position, 0.0, randf_range(0.9, 1.1)))
+	get_tree().create_timer(T.bang_fuse).timeout.connect(func(): if is_instance_valid(b): _bang(b.global_position); b.queue_free())
+
+func _bang(p: Vector3) -> void:
+	p.y = maxf(p.y, 0.15); Sfx.at("bang", p, 14.0, 1.0, muffled(p + Vector3(0, 0.3, 0)))
+	var o := _flashes[0]; o.global_position = p + Vector3(0, 0.6, 0); o.light_color = Color(1, 1, 1); o.light_energy = 30.0; o.omni_range = 14.0
+	for e in enemies:
+		var d := e.eye().distance_to(p)
+		if d < T.bang_radius and (clear(p + Vector3(0, 0.2, 0), e.eye()) or clear(p + Vector3(0, 0.2, 0), e.position + Vector3(0, 0.8, 0))): e.flashed(T.stun_time * clampf(1.3 - d / 9.0, 0.5, 1.0))
+	var pd := player.head() - p
+	if pd.length() < T.bang_radius + 2.0 and clear(p + Vector3(0, 0.2, 0), player.head()):
+		var f := player.aim_dir().angle_to(-pd); player.flash = maxf(player.flash, clampf(1.25 - pd.length() / 11.0, 0.3, 1.0) * (1.0 if f < 1.0 else 0.45)); Sfx.ui("ring", linear_to_db(player.flash) - 6.0)
+	noise(p, 26.0); alarm()
+
+func _make_rain() -> void:
+	_rain = GPUParticles3D.new(); _rain.amount = 700; _rain.lifetime = 0.7; _rain.preprocess = 0.7; _rain.visibility_aabb = AABB(Vector3(-9, -8, -9), Vector3(18, 12, 18)); _rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var pm := ParticleProcessMaterial.new(); pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX; pm.emission_box_extents = Vector3(8, 0.5, 5); pm.direction = Vector3(-0.1, -1, 0); pm.spread = 1.0; pm.initial_velocity_min = 10.0; pm.initial_velocity_max = 13.0; pm.gravity = Vector3(0, -4, 0); _rain.process_material = pm
+	var q := QuadMesh.new(); q.size = Vector2(0.006, 0.26); _rain.draw_pass_1 = q; var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y; m.albedo_color = Color(0.55, 0.65, 0.8, 0.22); m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA; m.distance_fade_min_distance = 1.2; m.distance_fade_max_distance = 3.0; q.material = m; add_child(_rain)
+
+func _kill_hostage(x: Dictionary, why: String) -> void:
+	x.dead = true; x.node.pose = "dead"; Sfx.at("pain", x.node.position + Vector3.UP, 0.0, 1.3); _blood(x.node.position); finish(false, why)
+
+# ---------- frame ----------
+func _physics_process(dt: float) -> void:
+	time += dt; shout_cd = maxf(0, shout_cd - dt)
+	for o in _flashes: o.light_energy = move_toward(o.light_energy, 0.0, dt * (45.0 if o.light_energy > 5.0 else 60.0))
+	if over: 
+		for x in hostages: x.node.apply(dt)
+		return
+	_mission_t += dt
+	_visibility(); _find_use(dt); _clocks(dt); _goals(dt)
+	for x in hostages: if x.node.visible: x.node.apply(dt)
+	_thunder -= dt
+	if _thunder <= 0.0: _thunder = randf_range(18, 40); Sfx.ui("thunder", -10.0 if cam_room == "aussen" else -17.0, randf_range(0.8, 1.1))
+	# lighting for moving people, a few per frame
+	for i in enemies.size():
+		if (Engine.get_physics_frames() + i) % 5 == 0 and enemies[i].visible: enemies[i].set_light(GameAssets.light_at(enemies[i].position + Vector3(0, 0.9, 0)) * 1.15)
+
+func _visibility() -> void:
+	var cp := player.cam.global_position; var r := room_at(cp)
+	if player.peek: r = player.peek.other(room_at(player.position))
+	if r != cam_room: cam_room = r; rooms_dirty = true; Sfx.loop("rain", -8.0 if r == "aussen" else -24.0); Sfx.loop("room", -40.0 if r == "aussen" else -16.0); _rain.emitting = r == "aussen"
+	if r == "aussen": _rain.global_position = cp + Vector3(0, 4.5, 0) - Basis(Vector3.UP, player.yaw).z * 3.0; _rain.global_position.z = maxf(_rain.global_position.z, 21.5); _rain.visible = true
+	else: _rain.visible = false
+	if rooms_dirty:
+		rooms_dirty = false; shown = {cam_room: true}; var fr := [cam_room]
+		for depth in 3:
+			var nx := []
+			for d in doors:
+				if d.see_through():
+					for k in fr:
+						if k == d.a and not shown.has(d.b): shown[d.b] = true; nx.append(d.b)
+						elif k == d.b and not shown.has(d.a): shown[d.a] = true; nx.append(d.a)
+			fr = nx
+		for n in villa.get_children(): if n is Node3D and GameAssets.level.rooms.has(String(n.name)): n.visible = shown.has(String(n.name))
+		if villa.has_node("aussen"): villa.get_node("aussen").visible = shown.has("aussen")
+	for e in enemies: e.visible = shown.has(room_at(e.position)) or door_near(e.position, 0.8) != null
+	for x in hostages: x.node.visible = shown.has(room_at(x.node.position))
+
+func _find_use(dt: float) -> void:
+	var pick := [{}, 99.0]; # an array, because lambdas copy plain variables
+	var best := {}; var bs := 0.62; var h := player.cam.global_position; var f := player.aim_dir(); door_use = null
+	var test := func(p: Vector3, reach: float, d: Dictionary):
+		var v := p - h
+		if Vector2(v.x, v.z).length() > reach: return
+		var a := Vector2(f.x, f.z).normalized().dot(Vector2(v.x, v.z).normalized())
+		if (a > bs or Vector2(v.x, v.z).length() < 0.75 and a > -0.2) and v.length() < pick[1] and clear(h, p): pick[0] = d; pick[1] = v.length()
+	for e in enemies:
+		if (e.st == Enemy.S.GIVEUP or (e.stun > 0.0 and e.active())) and not e.done(): test.call(e.bone("chest"), 1.6, {"k": "cuff", "t": "FESSELN", "o": e, "d": 1.1})
+	for x in hostages: if not x.safe and not x.dead: test.call(x.node.bone("chest"), 1.6, {"k": "free", "t": "GEISEL SICHERN", "o": x, "d": 1.2})
+	if evidence == "open": test.call(evidence_pos + Vector3(0, 0.12, 0), 1.7, {"k": "ev", "t": "BEWEISE SICHERN", "o": null, "d": 1.4})
+	best = pick[0]
+	for d in doors:
+		var v := d.mid + Vector3(0, 1.0, 0) - h; var l := Vector2(v.x, v.z).length()
+		if l < 1.65 and (l < 0.5 or Vector2(f.x, f.z).normalized().dot(Vector2(v.x, v.z).normalized()) > 0.35): door_use = d
+	if player.peek: best = {}; door_use = player.peek
+	if best.is_empty() or (not use.is_empty() and (use.k != best.k or not is_same(use.o, best.o))): use_t = 0.0
+	use = best
+	if use_held and not use.is_empty():
+		use_t += dt / float(use.d)
+		if use_t >= 1.0: use_t = 0.0; use_held = false; _do_use()
+	else: use_t = 0.0
+
+func _do_use() -> void:
+	match use.k:
+		"cuff": use.o.cuff(); sub("Verdächtiger gefesselt.")
+		"free": use.o.safe = true; use.o.node.look_yaw = 0.35; Sfx.ui("radio", -14.0); sub("%s gesichert." % use.o.name)
+		"ev": evidence = "safe"; get_node("evidence").visible = false; Sfx.ui("switch", -4.0); sub("Beweise gesichert.")
+
+func door_action(a: String) -> void:
+	var d := door_use
+	if d == null or over: return
+	match a:
+		"open": d.set_open(not d.is_open()); noise(d.mid, 2.6)
+		"ram":
+			if not d.is_open(): d.set_open(true, true); noise(d.mid, 11.0); player._kick += Vector2(0, -0.03)
+				
+func set_peek(on: bool) -> void:
+	if on and door_use and door_use.amount < 0.02 and player.hp > 0: player.peek = door_use; player.peek_yaw = 0.0; player.ads = false
+	else: player.peek = null
+
+func _clocks(dt: float) -> void:
+	if not alarm_on: return
+	if evidence == "open":
+		var burner := false
+		for e in enemies: if e.info.get("burner", false) and e.active() and e.stun <= 0.0: burner = true
+		if burner:
+			evidence_t -= dt
+			if evidence_t <= 0.0: evidence = "burnt"; get_node("evidence").visible = false; sub("Zentrale: Die Beweise sind vernichtet.", true)
+	hostage_t -= dt
+	if hostage_t <= 0.0:
+		for e in enemies:
+			if e.info.has("holds") and e.active() and e.stun <= 0.0 and not hostages[int(e.info.holds)].safe:
+				var x: Dictionary = hostages[int(e.info.holds)]; Sfx.at("ak", e.position, 6.0, 1.0, true); _kill_hostage(x, "Du warst zu langsam. Eine Geisel wurde getötet."); return
+
+func hostage_risk() -> bool:
+	for e in enemies: if e.info.has("holds") and e.active() and not hostages[int(e.info.holds)].safe: return true
+	return false
+func burn_risk() -> bool:
+	for e in enemies: if e.info.get("burner", false) and e.active(): return evidence == "open"
+	return false
+
+func goal_list() -> Array:
+	var s := hostages.filter(func(x): return x.safe).size(); var n := enemies.filter(func(e): return e.done()).size()
+	return [["Geiseln sichern", "%d/%d" % [s, hostages.size()], s == hostages.size(), false], ["Beweise sichern", {"open": "offen", "safe": "gesichert", "burnt": "vernichtet"}[evidence], evidence == "safe", evidence == "burnt"], ["Villa klären", "%d/%d" % [n, enemies.size()], n == enemies.size(), false]]
+
+func _goals(dt: float) -> void:
+	var g := goal_list()
+	if g[0][2] and (g[1][2] or g[1][3]) and g[2][2]:
+		if _end_t < 0.0: _end_t = 3.0; sub("Zentrale: Objekt gesichert. Gute Arbeit.", true)
+	if _end_t > 0.0: _end_t -= dt; if _end_t <= 0.0: finish(true, "")
+
+func finish(won: bool, why: String) -> void:
+	if over: return
+	over = true; player.fire_held = false; Sfx.loop("tension", -80.0)
+	var ar := 0; var kl := 0; var bad := 0
+	for e in enemies:
+		if e.st == Enemy.S.CUFFED: ar += 1
+		elif e.st == Enemy.S.DEAD: if e.lawful: kl += 1 
+		else: pass
+		if e.st == Enemy.S.DEAD and not e.lawful: bad += 1
+	var n := enemies.size(); var p := {}
+	p.hostages = 30 * hostages.filter(func(x): return x.safe).size() / hostages.size(); p.evidence = 20 if evidence == "safe" else 0
+	p.arrests = roundi(30.0 * (ar + kl * 0.4) / n); p.self = roundi(10.0 * (player.armor / float(T.player.armor) * 0.5 + clampf(player.hp / 100.0, 0, 1) * 0.5)); p.quiet = 0 if alarm_on else 10; p.bad = -20 * bad
+	var tot: int = clampi(p.hostages + p.evidence + p.arrests + p.self + p.quiet + p.bad, 0, 100)
+	var grade := 6 if not won else (1 if tot >= 88 else 2 if tot >= 74 else 3 if tot >= 60 else 4 if tot >= 45 else 5)
+	var rep := {"won": won, "why": why, "points": p, "total": tot, "grade": grade, "arrests": ar, "kills": kl + bad, "bad": bad, "enemies": n, "shots": shots, "time": _mission_t, "alarm": alarm_on, "evidence": evidence}
+	hud.visible = false if won else hud.visible
+	await get_tree().create_timer(1.0 if won else 2.4).timeout
+	ended.emit(rep)

@@ -1,0 +1,214 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+class_name Player
+extends CharacterBody3D
+## First-person officer: movement, weapons in hand, torch, flashbangs, door peeking.
+
+var cam: Camera3D
+var rig: Node3D
+var torch: SpotLight3D
+var torch_on := true
+var crouched := false
+var ads := false
+var ads_k := 0.0
+var armor := 3
+var hp := 100.0
+var bangs := 3
+var yaw := 0.0
+var pitch := 0.0
+var move_in := Vector2.ZERO
+var fire_held := false
+var cur := "rifle"
+var guns := {}
+var reload_t := 0.0
+var fire_t := 0.0
+var switch_t := 0.0
+var flash := 0.0             ## white-out 0..1
+var hurt := 0.0
+var hurt_dir := 0.0
+var peek: Door = null
+var peek_yaw := 0.0
+var _shape: CapsuleShape3D
+var _cs: CollisionShape3D
+var _eye := 1.64
+var _bob := 0.0
+var _step := 0.0
+var _rec := Vector3.ZERO     ## recoil spring: pitch, yaw, back
+var _recv := Vector3.ZERO
+var _kick := Vector2.ZERO
+var _sway := Vector2.ZERO
+var _block := 0.0
+var _near := 5.0
+var _fired := false
+var _models := {}
+var _hands := {}
+var _mflash: MeshInstance3D
+var _ml: OmniLight3D
+var C: Dictionary
+
+func setup(p: Array) -> void:
+	C = Game.T.player; armor = int(C.armor); hp = C.hp; bangs = int(Game.T.bangs)
+	for g in ["rifle", "pistol"]: guns[g] = {"n": int(Game.T[g].mag), "mags": int(Game.T[g].mags) - 1}
+	collision_layer = 32; collision_mask = 1 | 2 | 4 | 16
+	_cs = CollisionShape3D.new(); _shape = CapsuleShape3D.new(); _shape.radius = 0.26; _shape.height = 1.75; _cs.shape = _shape; _cs.position.y = 0.875; add_child(_cs)
+	position = Vector3(p[0], 0.02, p[1]); yaw = deg_to_rad(p[2])
+	cam = Camera3D.new(); cam.near = 0.03; cam.far = 60.0; cam.fov = 72.0; cam.cull_mask = 0xFFFFF; cam.top_level = true; add_child(cam); cam.current = true
+	torch = GameAssets.make_torch(); cam.add_child(torch); torch.position = Vector3(0.08, -0.08, -0.25)
+	rig = Node3D.new(); cam.add_child(rig)
+	for g in ["rifle", "pistol"]:
+		var n := Node3D.new(); rig.add_child(n); _models[g] = n
+		var m: Node3D = (load("res://assets/models/%s.glb" % g) as PackedScene).instantiate(); n.add_child(m); GameAssets.dress(m)
+	var h: Node3D = (load("res://assets/models/hands.glb") as PackedScene).instantiate(); GameAssets.dress(h)
+	for nm in ["hand_grip", "hand_fore"]:
+		var q := h.find_child(nm, true, false) as Node3D
+		for g in ["rifle", "pistol"]:
+			var d := q.duplicate(); _models[g].add_child(d); _hands[g + nm] = d
+	h.free()
+	_hands["riflehand_grip"].transform = _hand(Vector3(0.036, -0.062, 0.118), Vector3(-0.12, -0.16, -1), Vector3(1, 0.1, 0))
+	_hands["riflehand_fore"].transform = _hand(Vector3(-0.045, -0.052, -0.175), Vector3(0.42, 0.18, -1), Vector3(-0.35, -1, 0))
+	_hands["pistolhand_grip"].transform = _hand(Vector3(0.03, -0.045, 0.115), Vector3(-0.1, -0.12, -1), Vector3(1, 0.1, 0))
+	_hands["pistolhand_fore"].transform = _hand(Vector3(-0.045, -0.085, 0.09), Vector3(0.38, 0.1, -1), Vector3(-1, -0.4, 0))
+	for n in rig.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D; mi.layers = 2; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.extra_cull_margin = 2.0
+	_mflash = MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(0.24, 0.24); _mflash.mesh = qm; _mflash.material_override = Game.flash_mat(); _mflash.layers = 2; _mflash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; rig.add_child(_mflash); _mflash.visible = false
+	_ml = OmniLight3D.new(); _ml.light_color = Color(1, 0.75, 0.42); _ml.omni_range = 9.0; _ml.light_energy = 0.0; cam.add_child(_ml); _ml.position = Vector3(0, 0, -0.7)
+	_select("rifle")
+
+static func _hand(pos: Vector3, fingers: Vector3, back: Vector3) -> Transform3D:
+	var z := -fingers.normalized(); var y := (back - z * back.dot(z)).normalized()
+	return Transform3D(Basis(y.cross(z), y, z), pos)
+
+func head() -> Vector3: return position + Vector3(0, _eye - 0.06, 0)
+func aim_dir() -> Vector3: return Basis.from_euler(Vector3(pitch, yaw, 0)) * Vector3.FORWARD
+func moving() -> bool: return Vector2(velocity.x, velocity.z).length() > 1.0
+func gun() -> Dictionary: return guns[cur]
+
+func _select(g: String) -> void:
+	cur = g; for k in _models: _models[k].visible = k == g
+
+func look(d: Vector2) -> void:
+	var k: float = C.look * Game.sens * (lerpf(1.0, C.ads_look, ads_k))
+	if peek: peek_yaw = clampf(peek_yaw - d.x * k, -0.9, 0.9); return
+	yaw -= d.x * k; pitch = clampf(pitch - d.y * k, -1.35, 1.35); _sway = (_sway + d * 0.00045).limit_length(0.05)
+
+func act(a: String) -> void:
+	if hp <= 0.0 or Game.me.over: return
+	match a:
+		"reload":
+			var g := gun()
+			if reload_t <= 0.0 and switch_t <= 0.0 and g.mags > 0 and g.n < int(Game.T[cur].mag): reload_t = Game.T[cur].reload; ads = false; Sfx.ui("reload", -4.0, 1.9 / Game.T[cur].reload)
+		"swap": if switch_t <= 0.0: reload_t = 0.0; switch_t = 0.5; ads = false; Sfx.ui("switch", -6.0)
+		"ads": if reload_t <= 0.0: ads = not ads
+		"crouch": crouched = not crouched
+		"torch": torch_on = not torch_on; Sfx.ui("dry", -14.0)
+		"bang": _throw()
+		"shout": _shout()
+
+func _shout() -> void:
+	if Game.me.shout_cd > 0.0: return
+	Game.me.shout_cd = 1.3; Sfx.ui("shout", 0.0, randf_range(0.96, 1.03)); Game.me.sub(["Polizei! Hände hoch!", "Waffe fallen lassen!", "Auf den Boden, sofort!"][randi() % 3])
+	Game.me.shout(self)
+
+func _throw() -> void:
+	if bangs <= 0 or peek: return
+	bangs -= 1; Sfx.ui("pin", -4.0)
+	var d := aim_dir(); Game.me.throw_bang(cam.global_position + d * 0.35, (d + Vector3(0, 0.22, 0)) * 9.0 + velocity * 0.5)
+
+func shot_at(dir: Vector3) -> void:
+	## a bullet found us
+	if hp <= 0.0 or Game.me.over: return
+	hurt = 1.0; var l := Basis(Vector3.UP, -yaw) * -dir; hurt_dir = atan2(l.x, -l.z)
+	_kick += Vector2(randf_range(-0.05, 0.05), 0.05); Input.vibrate_handheld(120)
+	if armor > 0 and Game.rng.randf() < C.torso_share: armor -= 1; Sfx.ui("armor", 0.0)
+	else: hp -= C.hit_damage; Sfx.ui("hit", 2.0)
+	if hp <= 0.0: Game.me.finish(false, "Du wurdest getroffen.")
+
+func _physics_process(dt: float) -> void:
+	if Game.me == null: return
+	var alive := hp > 0.0 and not Game.me.over
+	_eye = lerpf(_eye, (C.eye_crouch if crouched else C.eye) if hp > 0.0 else 0.25, 1.0 - exp(-dt * (9.0 if hp > 0.0 else 3.0)))
+	_shape.height = _eye + 0.12; _cs.position.y = _shape.height * 0.5
+	var v: float = C.crouch if crouched else C.walk
+	if ads: v *= 0.6
+	var mv := move_in.limit_length(1.0) if alive and peek == null else Vector2.ZERO
+	var w := Basis(Vector3.UP, yaw) * Vector3(mv.x, 0, mv.y) * v
+	velocity = velocity.lerp(Vector3(w.x, 0, w.z), 1.0 - exp(-dt * 11.0)); velocity.y = -2.0
+	move_and_slide(); position.y = maxf(position.y, 0.0)
+	for q in Game.me.people(): # nobody stands inside anybody
+		var away := Vector3(position.x - q.position.x, 0, position.z - q.position.z)
+		if away.length() < 0.5: move_and_collide((away.normalized() if away.length() > 0.01 else Vector3.RIGHT) * (0.5 - away.length()))
+	var sp := Vector2(velocity.x, velocity.z).length()
+	if sp > 0.3:
+		_bob += dt * (3.4 + sp * 2.0); _step -= dt * sp
+		if _step <= 0.0:
+			_step = 0.72 if not crouched else 0.6; var loud := sp / float(C.walk) * (0.35 if crouched else 1.0)
+			var fl := Game.me.floor_at(position)
+			Sfx.ui("step_%s%d" % [fl, randi() % 4], linear_to_db(clampf(loud, 0.08, 1.0)) - 10.0, randf_range(0.94, 1.05))
+			Game.me.noise(position, loud * loud * (4.2 if fl != "carpet" else 2.2))
+	if alive: _guns(dt)
+	else: fire_held = false
+
+func _guns(dt: float) -> void:
+	fire_t -= dt
+	if switch_t > 0.0:
+		var b := switch_t; switch_t -= dt
+		if b > 0.25 and switch_t <= 0.25: _select("pistol" if cur == "rifle" else "rifle")
+		return
+	if reload_t > 0.0:
+		reload_t -= dt
+		if reload_t <= 0.0: var g := gun(); g.mags -= 1; g.n = int(Game.T[cur].mag)
+		return
+	if not fire_held: _fired = false; return
+	if fire_t > 0.0 or peek or _block > 0.6: return
+	if cur == "pistol" and _fired: return
+	_fired = true
+	var g := gun(); var t: Dictionary = Game.T[cur]
+	if g.n <= 0: Sfx.ui("dry", 0.0); fire_t = 0.35; act("reload"); return
+	g.n -= 1; fire_t = 60.0 / t.rpm
+	Sfx.ui(cur, 0.0, randf_range(0.97, 1.03)); Input.vibrate_handheld(18)
+	var sp: float = lerpf(t.spread_hip * (1.5 if moving() else 1.0), t.spread_ads, ads_k)
+	var d := aim_dir(); d = (d + Vector3(randfn(0, sp), randfn(0, sp), randfn(0, sp)) * 0.6).normalized()
+	_recv += Vector3(1.6, randf_range(-0.5, 0.5), 1.9) * (1.0 if cur == "rifle" else 1.5) * lerpf(1.0, 0.55, ads_k)
+	_kick += Vector2(randf_range(-0.35, 0.35), 1.0) * t.recoil * (0.75 if crouched else 1.0)
+	_mflash.visible = true; _mflash.rotation.z = randf() * TAU; _mflash.scale = Vector3.ONE * randf_range(0.7, 1.2); _ml.light_energy = 5.0
+	Game.me.shots += 1; Game.me.bullet(cam.global_position, d, null); Game.me.noise(position, t.noise)
+
+func _process(dt: float) -> void:
+	if cam == null: return
+	ads_k = move_toward(ads_k, 1.0 if ads and _block < 0.4 and switch_t <= 0.0 else 0.0, dt * 6.0)
+	flash = move_toward(flash, 0.0, dt * (0.12 if flash > 0.6 else 0.3)); hurt = move_toward(hurt, 0.0, dt * 0.8); _sway = _sway.lerp(Vector2.ZERO, 1.0 - exp(-dt * 9.0))
+	var k := _kick * (1.0 - exp(-dt * 16.0)); _kick -= k; pitch = clampf(pitch + k.y, -1.35, 1.35); yaw += k.x * 0.4
+	# recoil spring
+	_recv += (-_rec * 260.0 - _recv * 24.0) * dt; _rec += _recv * dt
+	var e := ads_k * ads_k * (3.0 - 2.0 * ads_k)
+	var bobk := clampf(Vector2(velocity.x, velocity.z).length() / 2.7, 0.0, 1.0)
+	var alt := Vector3(sin(_bob * 0.5) * 0.010, absf(cos(_bob * 0.5)) * 0.012, 0) * bobk
+	if peek:
+		var side := signf((position - peek.mid).dot(peek.normal)); var o := peek.mid - peek.normal * side * 0.09 + Vector3(0, 0.05, 0)
+		cam.global_position = o; var f := -peek.normal * side; cam.rotation = Vector3(0.10, atan2(-f.x, -f.z) + peek_yaw, 0); cam.fov = 82.0; rig.visible = false; torch.visible = false; return
+	rig.visible = hp > 0.0; torch.visible = torch_on
+	cam.global_position = global_position + Vector3(0, _eye, 0) + Basis(Vector3.UP, yaw) * alt * (1.0 - e * 0.7)
+	cam.rotation = Vector3(pitch + _rec.x * 0.02, yaw, sin(_bob * 0.5) * 0.003 * bobk + (0.0 if hp > 0.0 else 0.6))
+	cam.fov = lerpf(72.0, 54.0 if cur == "rifle" else 60.0, e)
+	# push the weapon back from walls
+	var hit := Game.me.ray(cam.global_position, cam.global_position + aim_dir() * 0.72, 1 | 2 | 4 | 8)
+	_block = lerpf(_block, 0.0 if hit.is_empty() else 1.0 - (hit.position - cam.global_position).length() / 0.72, 1.0 - exp(-dt * 10.0))
+	var hip := Vector3(0.105, -0.150, -0.235) if cur == "rifle" else Vector3(0.085, -0.125, -0.36)
+	var sight := Vector3(0, -0.105, -0.20) if cur == "rifle" else Vector3(0, -0.0475, -0.36)
+	var p := hip.lerp(sight, e) + Vector3(-_sway.x, _sway.y, 0) * lerpf(0.5, 0.12, e) + Vector3(sin(_bob * 0.5) * 0.008, -absf(cos(_bob * 0.5)) * 0.009, 0) * bobk * (1.0 - e * 0.85) + Vector3(0, 0, _rec.z * 0.16)
+	var r := Vector3(_rec.x * 0.20 * (1.0 - e * 0.75) + _sway.y * 0.8, _rec.y * 0.1 - _sway.x * 1.2 + (0.03 * (1.0 - e)), -_sway.x * 1.5)
+	p += Vector3(0.01, -0.05, 0.17) * _block; r.x += _block * 0.75
+	p.y += sin(Game.me.time * 1.3) * 0.0015 * (1.0 - e * 0.6)
+	if switch_t > 0.0: var s := 1.0 - absf(switch_t - 0.25) / 0.25; p.y -= 0.24 * s; r.x -= 0.7 * s
+	var lh := 0.0
+	if reload_t > 0.0:
+		var u: float = 1.0 - reload_t / Game.T[cur].reload; var s := sin(PI * clampf(u, 0, 1)); s = minf(1.0, s * 1.8); p += Vector3(-0.02, -0.045, 0.03) * s; r += Vector3(0.28, 0.12, 0.42) * s; lh = maxf(0.0, sin(PI * clampf((u - 0.08) / 0.8, 0, 1)))
+	rig.position = p; rig.rotation = r
+	# the lamp is dimmed on near surfaces, the way eyes adapt
+	var near := Game.me.ray(cam.global_position, cam.global_position + aim_dir() * 9.0, 1 | 2 | 8)
+	_near = lerpf(_near, 9.0 if near.is_empty() else (near.position - cam.global_position).length(), 1.0 - exp(-dt * 7.0)); torch.light_energy = lerpf(0.75, 8.5, clampf(_near / 9.0, 0.0, 1.0))
+	var hf: Node3D = _hands[cur + "hand_fore"]; var home := Vector3(-0.045, -0.052, -0.175) if cur == "rifle" else Vector3(-0.045, -0.085, 0.09)
+	hf.position = home + Vector3(-0.02, -0.20, 0.10) * lh
+	_mflash.position = Vector3(0, 0.027, -0.66) if cur == "rifle" else Vector3(0, 0.03, -0.2)
+	_mflash.visible = _ml.light_energy > 2.5; _ml.light_energy = move_toward(_ml.light_energy, 0.0, dt * 90.0)
+	var l := GameAssets.light_at(cam.global_position - Vector3(0, 0.3, 0)) * 0.75 + Vector3.ONE * (0.016 + (0.02 if torch_on else 0.0) + _ml.light_energy * 0.12)
+	GameAssets.set_probe(rig, l)

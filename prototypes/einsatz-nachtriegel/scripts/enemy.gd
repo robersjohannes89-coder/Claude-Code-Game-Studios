@@ -1,0 +1,266 @@
+# PROTOTYPE - NOT FOR PRODUCTION
+class_name Enemy
+extends Person
+## A suspect. Routine -> suspicious -> fight, or gives up. All numbers come from data/tuning.json.
+
+enum S { IDLE, SUSPECT, FIGHT, GIVEUP, CUFFED, DEAD }
+var st := S.IDLE
+var info := {}
+var cfg := {}
+var hp := 2.0
+var armor := 0
+var courage := 0.4
+var meter := 0.0             ## how sure they are that somebody is here
+var stun := 0.0
+var react := 0.0
+var fire_t := 0.0
+var burst := 0
+var spread_k := 1.0
+var last_seen := Vector3.ZERO
+var lost_t := 0.0
+var route: Array = []
+var ri := 0
+var wait_t := 0.0
+var path: PackedVector3Array = []
+var pi_ := 0
+var goal := Vector3.INF
+var yaw_want := 0.0
+var fake := false
+var fake_t := 0.0
+var sees := false
+var lawful := true
+var shout_cd := 0.0
+var _think := 0.0
+var _home := Vector3.ZERO
+var _home_yaw := 0.0
+var _step := 0.0
+var _strafe := 0.0
+var _look_t := 0.0
+var _heard_t := 0.0
+
+func init_enemy(d: Dictionary) -> void:
+	info = d; setup(d.kind, d.weapon); cfg = Game.T.enemies[d.kind]
+	hp = cfg.hp; armor = int(cfg.armor); courage = d.get("courage", cfg.courage); fake = d.get("fake", false); route = d.get("route", [])
+	position = Vector3(d.pos[0], 0, d.pos[1]); rotation.y = deg_to_rad(d.pos[2]); yaw_want = rotation.y; _home = position; _home_yaw = rotation.y; _think = randf() * 0.15
+
+func active() -> bool: return st in [S.IDLE, S.SUSPECT, S.FIGHT]
+func done() -> bool: return st in [S.CUFFED, S.DEAD]
+func eye() -> Vector3: return position + Vector3(0, 1.62 if pose != "cuffed" else 1.0, 0)
+func fwd() -> Vector3: return -global_transform.basis.z
+
+func _physics_process(dt: float) -> void:
+	if Game.me == null or Game.me.over: return
+	var pl := Game.me.player
+	_think -= dt; shout_cd = maxf(0, shout_cd - dt); _heard_t = maxf(0, _heard_t - dt)
+	if stun > 0.0 and st != S.DEAD and st != S.CUFFED:
+		stun -= dt; pose = "stunned"; speed = 0.0; path = []
+		if stun <= 0.0 and active(): _enter_fight(0.7, pl.position + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)))
+		elif stun <= 0.0: pose = "kneel_up"
+	else:
+		match st:
+			S.IDLE, S.SUSPECT: _calm(dt)
+			S.FIGHT: _fight(dt)
+			S.GIVEUP: _giveup(dt)
+	rotation.y = lerp_angle(rotation.y, yaw_want, 1.0 - exp(-dt * (7.0 if st == S.FIGHT else 4.0))) if st != S.DEAD else rotation.y
+	if visible or st == S.FIGHT: apply(dt)
+	if speed > 0.1:
+		_step -= dt * speed
+		if _step <= 0.0: _step = 0.75; Sfx.at("step_%s%d" % [Game.me.floor_at(position), randi() % 4], position, -5.0, 0.92, Game.me.muffled(position))
+
+# ---------- senses ----------
+func _sense() -> float:
+	## detection per second, 0 when unseen
+	var p := Game.me.player; var e := eye(); var tg := p.head()
+	var d := tg - e; var dist := d.length(); sees = false
+	if dist > 20.0: return 0.0
+	var ang := rad_to_deg(fwd().angle_to(Vector3(d.x, 0, d.z)))
+	if ang > (85.0 if st == S.FIGHT else 62.0) and dist > 1.1: return 0.0
+	if not Game.me.clear(e, tg) and not Game.me.clear(e, p.position + Vector3(0, 0.9, 0)): return 0.0
+	sees = true
+	var l := GameAssets.light_at(p.position + Vector3.UP); var lum := clampf(l.dot(Vector3(0.3, 0.6, 0.1)) * 3.2, 0.12, 1.0)
+	if p.torch_on: lum = 1.0
+	var r: float = lum * clampf(1.6 - dist / 13.0, 0.12, 1.5) * (0.6 if p.crouched else 1.0) * (1.0 if ang < 35.0 else 0.45)
+	return r * Game.T.detect_rate * (3.0 if dist < 2.5 else 1.0)
+
+func hear(pos: Vector3, loud: float) -> void:
+	if not active() or stun > 0.0 or st == S.FIGHT: return
+	var d := position.distance_to(pos) * (1.0 if Game.me.clear(eye(), pos + Vector3.UP) else 1.7)
+	if d > loud: return
+	last_seen = pos; meter = maxf(meter, 0.45); _heard_t = 6.0
+	if st == S.IDLE: Sfx.at("yell1", eye(), -12.0, randf_range(0.85, 1.0), Game.me.muffled(position))
+	st = S.SUSPECT; wait_t = 0.0; react = 0.6 + randf() * 0.5; goal = Vector3.INF; path = []
+	if loud > 18.0: Game.me.alarm()
+
+# ---------- routine ----------
+func _calm(dt: float) -> void:
+	if _think <= 0.0:
+		_think = 0.12; var r := _sense()
+		if r > 0.0:
+			meter += r * 0.12
+			if meter > 0.3: last_seen = Game.me.player.position
+		else: meter = maxf(0.0 if _heard_t <= 0.0 else 0.35, meter - 0.05)
+		if meter >= 1.0: _enter_fight(cfg.react if courage > -1.0 else 4.5, Game.me.player.position); return
+		if meter > 0.35 and st == S.IDLE: st = S.SUSPECT; react = 0.8; goal = Vector3.INF; path = []
+	if st == S.SUSPECT:
+		pose = "aim" if _heard_t > 0.0 or meter > 0.5 else "ready"
+		react -= dt
+		if react > 0.0: yaw_want = _yaw_to(last_seen); speed = 0.0; return
+		if goal == Vector3.INF and not info.has("holds"): goal = last_seen; _route_to(goal)
+		if _walk(dt, 1.35): return
+		speed = 0.0; wait_t += dt; look_yaw = sin(wait_t * 1.6) * 0.8
+		if wait_t > 5.0: st = S.IDLE; meter = 0.0; look_yaw = 0.0; path = []; goal = Vector3.INF; wait_t = 0.0
+		return
+	pose = "ready"
+	if info.get("burner", false) and Game.me.alarm_on: yaw_want = _yaw_to(Game.me.evidence_pos)
+	if route.is_empty():
+		if position.distance_to(_home) > 0.6:
+			if path.is_empty(): _route_to(_home)
+			_walk(dt, 1.2)
+		else: speed = 0.0; yaw_want = _home_yaw + sin(Game.me.time * 0.35 + _home.x) * 0.3
+		return
+	if wait_t > 0.0:
+		wait_t -= dt; speed = 0.0; _look_t += dt; look_yaw = sin(_look_t * 0.9) * 0.5; return
+	var w: Array = route[ri]
+	if path.is_empty(): _route_to(Vector3(w[0], 0, w[1]))
+	if not _walk(dt, 1.05): wait_t = w[2]; ri = (ri + 1) % route.size(); path = []
+
+func _yaw_to(p: Vector3) -> float: var d := p - position; return atan2(-d.x, -d.z)
+
+func _route_to(p: Vector3) -> void: path = Game.me.find_path(position, p); pi_ = 0
+
+func _walk(dt: float, v: float) -> bool:
+	if pi_ >= path.size(): speed = 0.0; return false
+	var t := path[pi_]; var d := Vector3(t.x - position.x, 0, t.z - position.z)
+	if d.length() < 0.16: pi_ += 1; return pi_ < path.size()
+	var dr := Game.me.door_near(position + d.normalized() * 0.5, 0.75)
+	if dr and not dr.is_open(): dr.set_open(true, st == S.FIGHT and dr.amount == 0.0 and randf() < 0.3)
+	if dr and dr.amount < 0.5: speed = 0.0; yaw_want = _yaw_to(t); return true
+	for e in Game.me.enemies: # do not walk through one another
+		if e != self and not e.done() and e.position.distance_to(position + d.normalized() * 0.35) < 0.5 and e.get_index() < get_index(): speed = 0.0; return true
+	speed = v; position += d.normalized() * v * dt
+	if st != S.FIGHT or not sees: yaw_want = _yaw_to(t); look_yaw = move_toward(look_yaw, 0.0, dt)
+	return true
+
+# ---------- fight ----------
+func _enter_fight(delay: float, at: Vector3) -> void:
+	if not active(): return
+	var fresh := st != S.FIGHT
+	st = S.FIGHT; react = delay * randf_range(0.85, 1.25); last_seen = at; meter = 1.0; path = []; spread_k = 1.8; lost_t = 0.0; look_yaw = 0.0
+	if fresh:
+		Sfx.at("yell%d" % (randi() % 2), eye(), 0.0, randf_range(0.8, 1.05), Game.me.muffled(position))
+		Game.me.call_out(self)
+
+func _fight(dt: float) -> void:
+	pose = "aim"
+	if _think <= 0.0: _think = 0.1; _sense()
+	var p := Game.me.player
+	if sees:
+		last_seen = p.position; lost_t = 0.0; yaw_want = _yaw_to(last_seen)
+		var d := p.head() - eye(); aim_pitch = clampf((d.y - 0.25) / maxf(0.5, Vector2(d.x, d.z).length()), -0.8, 0.6)
+		spread_k = maxf(0.75, spread_k - dt * 0.35); react -= dt
+		if react <= 0.0: _shoot(dt)
+		# keep distance or press forward
+		var dist := d.length()
+		if cfg.push > 0.5 and dist > 5.0 and burst == 0 and not info.has("holds"):
+			if path.is_empty() or pi_ >= path.size(): _route_to(last_seen)
+			_walk(dt, cfg.speed * 0.55)
+		else: speed = 0.0; path = []
+	else:
+		lost_t += dt; react = maxf(react, 0.3); burst = 0
+		if lost_t < 2.2 or info.has("holds") or (cfg.push < 0.5 and lost_t < 14.0): speed = 0.0; yaw_want = _yaw_to(last_seen); aim_pitch = 0.0; return
+		if goal != last_seen: goal = last_seen; _route_to(goal)
+		if not _walk(dt, cfg.speed): st = S.SUSPECT; wait_t = 0.0; react = 0.1; _heard_t = 5.0; meter = 0.6
+
+func _shoot(dt: float) -> void:
+	fire_t -= dt
+	if fire_t > 0.0: return
+	if burst <= 0: burst = int(cfg.burst)
+	burst -= 1; fire_t = cfg.rate if burst > 0 else cfg.gap * randf_range(0.8, 1.3)
+	var p := Game.me.player; var m := muzzle_pos(); var o := eye() + fwd() * 0.2
+	flinch = 0.35
+	Sfx.at("pistol" if pistol else "ak", m, 9.0, randf_range(0.94, 1.05), Game.me.muffled(position)); Game.me.muzzle_flash(m)
+	Game.me.alarm()
+	var tgt := p.position + Vector3(0, 0.95 if p.crouched else 1.3, 0)
+	var sp: float = cfg.spread * spread_k * (1.35 if p.moving() else 1.0)
+	var dir := (tgt - o).normalized(); dir = (dir + Vector3(randfn(0, sp), randfn(0, sp), randfn(0, sp)) * 0.7).normalized()
+	Game.me.bullet(o, dir, self)
+
+# ---------- giving up ----------
+func shouted_at(from: Vector3, aimed: bool) -> void:
+	if not active() or shout_cd > 0.0: return
+	shout_cd = 0.9
+	var ch := 0.78 - courage
+	if st != S.FIGHT: ch += 0.12
+	if fwd().angle_to(from - position) > 1.4: ch += 0.15
+	if stun > 0.0: ch += 0.5
+	if hp < cfg.hp: ch += 0.25
+	if aimed: ch += 0.12
+	ch -= 0.0 if Game.me.alone(self) else 0.12
+	if Game.rng.randf() < ch: give_up()
+	elif stun <= 0.0: _enter_fight(cfg.react + 0.25, from)
+
+func give_up() -> void:
+	st = S.GIVEUP; stun = 0.0; pose = "up"; speed = 0.0; path = []; react = 1.3; fake_t = Game.T.fake_delay; look_yaw = 0.0; yaw_want = _yaw_to(Game.me.player.position)
+	if fake: _hide_gun()
+	else: drop_weapon(Game.me)
+	Game.me.on_give_up(self)
+
+func _hide_gun() -> void:
+	## tucks the pistol away instead of dropping it: the tell is that no gun hits the floor
+	if weapon: weapon.visible = false
+
+func _giveup(dt: float) -> void:
+	react -= dt
+	if react <= 0.0 and pose == "up": pose = "kneel_up"
+	if fake and pose == "kneel_up":
+		var p := Game.me.player
+		var watched: bool = p.aim_dir().angle_to(eye() - Vector3(0, 0.5, 0) - p.head()) < 0.22 and Game.me.clear(p.head(), eye())
+		if not watched: fake_t -= dt
+		nod_tell()
+		if fake_t <= 0.0:
+			fake = false; if weapon: weapon.visible = true
+			st = S.FIGHT; pose = "aim"; react = 0.55; last_seen = p.position; spread_k = 1.2; Sfx.at("yell0", eye(), 0.0, 1.1); Game.me.sub("Er hat noch eine Waffe!")
+
+func nod_tell() -> void: look_yaw = sin(Game.me.time * 2.4) * 0.45
+
+func cuff() -> void:
+	st = S.CUFFED; stun = 0.0; pose = "cuffed"; fake = false; speed = 0.0; look_yaw = 0.0
+	if weapon: weapon.visible = true; drop_weapon(Game.me)
+	Sfx.at("zip", position + Vector3.UP * 0.6, 2.0)
+
+# ---------- getting hit ----------
+## nearest body part hit by a ray: {t, part} or empty
+func hit_test(o: Vector3, d: Vector3) -> Dictionary:
+	if st == S.DEAD: return {}
+	if (position + Vector3(0, 0.9, 0) - o).cross(d).length() > 1.4: return {}
+	var best := {}
+	var h := head_pos()
+	for q in [["head", h, h + Vector3(0, 0.03, 0), 0.125], ["torso", bone("hips"), bone("neck"), 0.185], ["leg", bone("upleg_L"), bone("loleg_L"), 0.1], ["leg", bone("upleg_R"), bone("loleg_R"), 0.1], ["leg", bone("loleg_L"), bone("foot_L"), 0.08], ["leg", bone("loleg_R"), bone("foot_R"), 0.08]]:
+		var cp := Geometry3D.get_closest_points_between_segments(o, o + d * 60.0, q[1], q[2])
+		if cp[0].distance_to(cp[1]) < q[3]:
+			var t: float = (cp[0] - o).dot(d) - float(q[3]) * 0.6
+			if best.is_empty() or t < best.t: best = {"t": t, "part": q[0]}
+	return best
+
+func damage(amount: float, part: String, dir: Vector3) -> void:
+	if done(): return
+	if part == "torso" and armor > 0:
+		armor -= 1; amount *= 0.15; Sfx.at("armor", position + Vector3.UP, 2.0)
+	else: Sfx.at("flesh", position + Vector3.UP, 0.0)
+	if part == "head": amount *= 2.0 / cfg.head
+	elif part == "leg": amount *= 0.6
+	hp -= amount; flinch = 1.0
+	lawful = st == S.FIGHT or (st == S.SUSPECT) or (st == S.IDLE and weapon != null)
+	if st == S.GIVEUP: lawful = false
+	if hp <= 0.0:
+		st = S.DEAD; pose = "dead"; stun = 0.0; speed = 0.0; death_dir = 1.0 if dir.dot(fwd()) < 0.0 else -1.0
+		Sfx.at("pain", eye(), -2.0, randf_range(0.85, 1.0)); Sfx.at("fall", position, -2.0)
+		if weapon: weapon.visible = true; drop_weapon(Game.me)
+		Game.me.on_down(self)
+	elif st != S.GIVEUP: _enter_fight(0.45, Game.me.player.position)
+	elif st == S.GIVEUP: Sfx.at("pain", eye(), 0.0)
+
+func flashed(t: float) -> void:
+	if done(): return
+	stun = t; if st == S.IDLE or st == S.SUSPECT: st = S.FIGHT
+	Sfx.at("pain", eye(), -4.0, 1.1)
