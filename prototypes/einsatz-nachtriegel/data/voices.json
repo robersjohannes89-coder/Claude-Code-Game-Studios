@@ -171,7 +171,14 @@
    "rear": "Ich decke deinen Rücken.",
    "open": "Die Tür ist offen.",
    "tase": "Taser bereit.",
-   "guns": "Schusswaffe bereit."
+   "guns": "Schusswaffe bereit.",
+   "quiet": "Verstanden, wir bleiben leise.",
+   "loud": "Alles klar, normal weiter.",
+   "host": "Die Geisel ist gesichert.",
+   "rep_dead0": "Zentrale, ein Verdächtiger ausgeschaltet.",
+   "rep_dead1": "Zentrale, Verdächtiger tot.",
+   "rep_safe": "Zentrale, Geisel lebt und ist gesichert.",
+   "rep_hdead": "Zentrale, eine Geisel ist tot."
   }
  }
 }

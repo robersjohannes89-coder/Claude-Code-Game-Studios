@@ -2,6 +2,7 @@
 """Gas mask, night goggles, gas grenade. Masks: origin between the eyes, looking along +z. usage: gear.py <out dir>"""
 import sys, numpy as np
 from glb import *
+fine()
 OUT=sys.argv[1]
 def mask():
     b=B(); R=.082; n=26; P=[];I=[] # shell around the face, tighter at the chin

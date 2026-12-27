@@ -5,10 +5,10 @@ Taktischer Ego-Shooter für Android, gebaut in Godot 4.7.2 (Mobile-Renderer, Vul
 
 **Hypothese:** Spähen, leise öffnen oder rammen, rufen statt schießen: Trägt das auf dem Handy mit Touch-Steuerung einen ganzen Einsatz?
 
-**Status:** in Arbeit, Version 0.6 mit acht festen Zugriffen, vier Scharfschützeneinsätzen, Zufallseinsätzen, wählbarer Ausrüstung, Kollegen und Taser. Version 0.2 lief auf dem Handy des Auftraggebers relativ flüssig, 0.6 ist auf einem Gerät noch nicht getestet.
+**Status:** in Arbeit, Version 0.7 mit acht festen Zugriffen, vier Scharfschützeneinsätzen, Zufallseinsätzen, wählbarer Ausrüstung, Kollegen und Taser. Version 0.2 lief auf dem Handy des Auftraggebers relativ flüssig, 0.7 ist auf einem Gerät noch nicht getestet.
 
 ## Starten
-- Am PC: `godot --path .` (WASD, Maus, E öffnen/halten, V spähen, B rammen, F rufen, G Blendgranate, R laden, Q Waffe, T Licht, C ducken, Z hinlegen, Umschalt rennen oder im Fernrohr Luft anhalten, 4 Taser, H Teammenü und dann 1 bis 8, J Team in den Raum schicken, X Einsatz beenden)
+- Am PC: `godot --path .` (WASD, Maus, E öffnen/halten, V spähen, B rammen, F rufen, G Blendgranate, R laden, Q Waffe, T Licht, C ducken, Z hinlegen, Umschalt halten zum Rennen oder im Fernrohr Luft anhalten, 4 Taser, H Teammenü und dann 1 bis 9, J Team in den Raum schicken, X Einsatz beenden)
 - APK: `godot --headless --path . --export-release Android build/einsatz-nachtriegel.apk`. Der Signaturschlüssel kommt über `GODOT_ANDROID_KEYSTORE_RELEASE_PATH`, `_USER` und `_PASSWORD` und gehört nicht ins Repo. Updates brauchen denselben Schlüssel.
 
 ## Aufbau
@@ -17,6 +17,7 @@ Taktischer Ego-Shooter für Android, gebaut in Godot 4.7.2 (Mobile-Renderer, Vul
 - `tools/`: erzeugt die Schauplätze samt vorberechnetem Licht (`LEVEL=villa|lager|hochhaus|flughafen|klinik python3 tools/villa.py assets`, Räume und Möbel in `tools/levels/`; Außenkarten mit `LEVEL=gehoeft|steinbruch python3 tools/field.py assets`), Texturen, Modelle, Figuren, Töne und Stimmen (`tools/voices.py`).
 - Schüsse, Schalldämpfer und Nachladen stammen aus echten Aufnahmen (`tools/guns.py`): The Free Firearm Sound Library, CC0, von Ben Jaszczak, Brian Nelson, Kevin Heras und Matthew Nanney.
 - Licht und Material: vorberechnetes Licht je Schauplatz. `shaders/pbr.gdshaderinc` rechnet dazu GGX-Spiegelungen der Lampen. Der Mobile-Renderer kann keinen volumetrischen Nebel, deshalb summieren `shaders/beam*.gdshader` den Dunst je Lichtkegel in wenigen Schritten auf.
+- Tageszeit: jeder Schauplatz ist für Regennacht und Abendsonne vorberechnet (`*_gold*`), wählbar mit dem Knopf „Zeit“ in der Einsatzauswahl. Oberflächen stammen aus Scans (`tools/photo.py`), Schichten wie Schmutz und Abrieb mischt der Shader dazu.
 - `dev/bot.gd`: automatische Durchläufe, `-- --bot=<datei.json>`.
 
 ## Erkenntnisse
@@ -27,5 +28,7 @@ Rückmeldung zu 0.3: mehr Abwechslung bei den Gegnern, kleinerer Feuerknopf rech
 Neu in 0.5: Auf den Außenkarten zählen Haltung, Licht, Gras und Bewegung für die Sichtbarkeit. Automatische Durchläufe kommen schleichend meist unentdeckt durch, rennend werden sie meist gesehen.
 
 Neu in 0.6: Temperamente von „schießt sofort“ bis „flieht“, Unbewaffnete greifen nach liegenden Waffen, Tränengas, Gasmaske, Nachtsicht, Lampen zum Ausschießen, Hochhaus, Flughafen und Klinik, Teammenü mit acht Befehlen, vier neue Hauptwaffen, Lichtkegel und Bewegungsunschärfe. „P90“ ist ein echter Produktname und sollte vor einer Veröffentlichung ersetzt werden.
+
+Neu in 0.7: gescannte Oberflächen mit Materialschichten, Abendsonne, feinere Modelle, Five-seveN, P99 und WA 2000 nach Fotos modelliert, Befehl „Leise bleiben“. Kollegen melden Gefallene und sichern Waffen und Geiseln von selbst. Gerannt wird nur mit gehaltener Sprinttaste, nur dann verwischt das Bild. In 0.6 wurden Kollegen mit dem Sichern von Waffen nie fertig, weil ihr Zeitzähler laufend zurückgesetzt wurde. Auch „Five-seveN“, „P99“ und „WA 2000“ sind echte Produktnamen und sollten vor einer Veröffentlichung ersetzt werden.
 
 Falle in GDScript: Nach `if a: x; if b: y` in einer Zeile gehört ein folgendes `else` zum inneren `if`.

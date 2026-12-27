@@ -11,13 +11,13 @@ X1=_g('X1',22); Z1=_g('Z1',16); YARD=_g('YARD',True); OPEN=_g('OPEN',[]); TD=_g(
 DW,DH=1.0,2.1
 MATS={ # name: tex, uv repeats per metre, tint, roughness mul, metallic
  'plaster_grey':('plaster',.4,(.62,.64,.64),1,0),'plaster_cream':('plaster',.4,(.92,.86,.74),1,0),'plaster_warm':('plaster',.4,(.80,.66,.50),1,0),'plaster_blue':('plaster',.4,(.50,.58,.66),1,0),
- 'plaster_green':('plaster',.4,(.42,.50,.42),1,0),'plaster_red':('plaster',.4,(.50,.24,.20),1,0),'ceiling':('plaster',.4,(.92,.91,.88),1,0),'walltile':('walltile',.83,(1,1,1),1,0),
+ 'plaster_green':('plaster',.4,(.42,.50,.42),1,0),'plaster_red':('plaster',.4,(.50,.24,.20),1,0),'ceiling':('plaster',.4,(.92,.91,.88),1,0),'walltile':('walltile',.5,(1,1,1),1,0),
  'tile_floor':('tile',.55,(1,1,1),1,0),'parquet':('parquet',.7,(1,1,1),1,0),'marble':('marble',.45,(1,1,1),1,0),'carpet_floor':('carpet',1.2,(.44,.42,.44),1,0),
- 'brick':('brick',.9,(1,1,1),1,0),'concrete':('concrete',.5,(1,1,1),1,0),'ground':('ground',.35,(.62,.55,.52),.8,0),'trim':('paint',.8,(1,1,1),1,0),'wood':('wood',.9,(1,1,1),1,0),'wood_light':('wood',.9,(1.9,1.8,1.7),1,0),
+ 'brick':('brick',.9,(1,1,1),1,0),'concrete':('concrete',.5,(1,1,1),1,0),'ground':('mud',.35,(.62,.58,.54),.9,0),'trim':('paint',.8,(1,1,1),1,0),'wood':('wood',.9,(1,1,1),1,0),'wood_light':('ply',.9,(.62,.60,.58),.8,0),
  'fabric_green':('fabric',2.2,(.30,.38,.30),1,0),'fabric_grey':('fabric',2.2,(.48,.48,.50),1,0),'fabric_red':('fabric',2.2,(.46,.10,.09),1,0),'fabric_cream':('fabric',2.2,(1.15,1.08,.95),1,0),'curtain':('fabric',1.6,(.36,.30,.26),1,0),
  'leather':('leather',2.0,(.42,.24,.14),1,0),'leather_black':('leather',2.0,(.16,.15,.15),1,0),'metal':('metal',1,(1,1,1),1,.85),'steel':('metal',1,(1.25,1.25,1.25),.8,.8),'black':('polymer',2,(.12,.12,.13),.8,0),'white':('paint',.8,(1.12,1.13,1.14),.5,0),
- 'brass':('metal',1,(1.15,.82,.42),.8,.9),'counter':('marble',.9,(.42,.42,.42),1.0,0),'books':('books',.95,(1,1,1),1,0),'art':('art',1,(1,1,1),1,0),'rug':('rug',1,(.85,.74,.55),1,0),'leaf':('ground',2,(1.1,1.7,1.1),.7,0),'pot':('concrete',2,(.75,.52,.42),1,0),
- 'box':('fabric',.7,(1.0,.72,.46),1,0),'porcelain':('paint',.8,(1.18,1.18,1.18),.25,0),'shade':('fabric',2,(1.5,1.3,1.0),1,0),'glow_warm':('paint',1,(1,.72,.42),1,0),'glow_cool':('paint',1,(.72,.86,1),1,0),'glow_tv':('paint',1,(.35,.55,1),1,0),'fire':('paint',1,(1,.42,.12),1,0),'floor_paint':('concrete',.5,(.62,.62,.64),.8,0),'brick_in':('brick',.9,(.62,.58,.55),1,0),'rust':('metal',1,(.55,.30,.18),1.5,.3),'barrel':('metal',1,(.16,.30,.42),1.1,.4),'yellow':('paint',1,(.95,.62,.10),1,0),'crate':('wood',.8,(1.7,1.45,1.15),1.4,0),'mirror':('metal',1,(.8,.85,.9),.08,1)}
+ 'brass':('metal',1,(1.15,.82,.42),.8,.9),'counter':('counter',.6,(.55,.55,.56),1.0,0),'books':('books',.95,(1,1,1),1,0),'art':('art',1,(1,1,1),1,0),'rug':('rug',1,(.85,.74,.55),1,0),'leaf':('leather',3,(.12,.24,.07),1,0),'pot':('concrete',2,(.75,.52,.42),1,0),
+ 'box':('card',.7,(1,1,1),1,0),'porcelain':('paint',.8,(1.18,1.18,1.18),.25,0),'shade':('fabric',2,(1.5,1.3,1.0),1,0),'glow_warm':('paint',1,(1,.72,.42),1,0),'glow_cool':('paint',1,(.72,.86,1),1,0),'glow_tv':('paint',1,(.35,.55,1),1,0),'fire':('paint',1,(1,.42,.12),1,0),'floor_paint':('concrete',.5,(.62,.62,.64),.8,0),'brick_in':('brick',.9,(.62,.58,.55),1,0),'rust':('rust',.6,(1,1,1),1,.2),'barrel':('sheet',.7,(.16,.30,.42),1,.2),'yellow':('paint',1,(.95,.62,.10),1,0),'crate':('ply',.8,(.80,.78,.74),1.1,0),'mirror':('metal',1,(.8,.85,.9),.08,1)}
 MATS.update(globals().get('XMATS',{}))
 GLOW={'glow_warm':3.2,'glow_cool':2.4,'glow_tv':.42,'fire':3.5,'shade':1.1}
 RECT=[]; SOLID=[]; V=B(); LAMPS=[]
@@ -233,7 +233,15 @@ for o,u,v,m in RECT: rt+=[[o,o+u,o+u+v],[o,o+u+v,o+v]]; dim.append((max(2,int(np
 rt=np.array(rt,np.float32); alltri=np.concatenate([rt,vtx[vtri]]).astype(np.float32); NR=len(rt)
 occl=np.concatenate([np.ones(NR,bool),~glowtri]) # lamps' own shells do not shadow them
 shade=np.array([VP[m].mat=='shade' for m in vmat[vtri[:,0]]]); 
-MOON=np.array([.52,.62,.60]); MOON/=np.linalg.norm(MOON); MCOL=np.array([.42,.56,.86])*1.55; SKY=np.array([.10,.14,.22])*.55
+MOON=np.array([.52,.62,.60]); MOON/=np.linalg.norm(MOON); MCOL=np.array([.42,.56,.86])*1.55; SKY=np.array([.10,.14,.22])*.55; GOLD=False
+SUN=np.array(_g('SUN',(.42,.20,.885)),float); SUN/=np.linalg.norm(SUN); SCOL=np.array([1.,.50,.19])*3.5
+def evening():
+    """the last hour of sun: low, warm, long shadows; blue light from above"""
+    global MOON,MCOL,GOLD; MOON=SUN; MCOL=SCOL; GOLD=True
+def sky(w):
+    if not GOLD: return np.where(w[:,1:2]>0,SKY,0.0)*np.ones((len(w),3))
+    y=np.clip(w[:,1:2],0,1); t=np.clip(w@SUN,0,1)[:,None]; c=np.array([.62,.44,.32])*(1-y)**2.5+np.array([.20,.27,.40])*(1-(1-y)**2.5)+np.array([1.,.52,.20])*(t**6*.9+t**40*2.)
+    return np.where(w[:,1:2]>0,c*.62,np.array([.16,.11,.07]))
 _S={}
 def scene(which):
     if which not in _S:
@@ -262,13 +270,17 @@ def gather(a):
         if full: z=1-2*u; q=np.sqrt(np.clip(1-z*z,0,1)); w=np.stack([q*np.cos(ph),z,q*np.sin(ph)],1)
         else: q=np.sqrt(u); w=T1*(q*np.cos(ph))[:,None]+T2*(q*np.sin(ph))[:,None]+N*np.sqrt(1-u)[:,None]
         h=s.run(O.astype(np.float32),w.astype(np.float32),output=True); p=h['primID']; hit=p>=0; 
-        L=np.where((w[:,1:2]>0),SKY,0.0)*np.ones((len(P),3)); L[hit]=E3[p[hit]]
+        L=sky(w); L[hit]=E3[p[hit]]
         # do not count faces seen from behind (inside of solids)
         back=np.zeros(len(P),bool); back[hit]=(TN[p[hit]]*w[hit]).sum(1)>0; L[back]=0; out+=L/ns
     return out
 e1=alltri[:,1]-alltri[:,0];e2=alltri[:,2]-alltri[:,0]; TN=np.cross(e1,e2)
 def run(ex,f,P,N,*rest):
     n=max(1,len(P)//20000); c=np.array_split(np.arange(len(P)),n); return np.concatenate(list(ex.map(f,[(P[i],N[i],k,*rest) for k,i in enumerate(c)])))
+def sunny(a):
+    P,N,seed=a; r=np.random.RandomState(seed); s=scene('occ'); v=np.zeros(len(P))
+    for k in range(8): d=SUN+r.randn(len(P),3)*.02; d/=np.linalg.norm(d,axis=1,keepdims=True); v+=(s.run((P+r.uniform(-.12,.12,P.shape)).astype(np.float32),d.astype(np.float32),dists=np.full(len(P),60,np.float32),query='OCCLUDED')<0)/8
+    return v
 def grid(i,w,h):
     o,u,v,m=RECT[i]; a=(np.arange(w)+.5)/w; b=(np.arange(h)+.5)/h; A,Bb=np.meshgrid(a,b); p=o+A.reshape(-1,1)*u+Bb.reshape(-1,1)*v; n=np.cross(u,v); n/=np.linalg.norm(n); return p,np.tile(n,(len(p),1))
 def blur(a,k=1):
@@ -299,7 +311,7 @@ def main():
         return q
     def solve(lamps,em,bounces,n1,n2,nd):
         """all light in the building with these lamps burning"""
-        with ProcessPoolExecutor(4) as ex: Ed=run(ex,direct,GP,GN,nd,lamps,True); Evd=run(ex,direct,vtx.astype(float),vn.astype(float),6,lamps,True); PD=probes(ex,pp,lamps,True)
+        with ProcessPoolExecutor(4) as ex: Ed=run(ex,direct,GP,GN,nd,lamps,True); Evd=run(ex,direct,vtx.astype(float),vn.astype(float),6,lamps,True); PD=probes(ex,pp,lamps,not GOLD)
         print('direct',round(time.time()-t),flush=True); D0=[Ed[c[i]:c[i+1]].reshape(d[1],d[0],3) for i,d in enumerate(dim)]
         def pl(Ir,Iv):
             L=[]
@@ -314,27 +326,45 @@ def main():
                 if last: PI=run(gx,g2,pp,np.tile([0,1.,0],(len(pp),1)),160,True)
             print('bounce',b,round(time.time()-t),flush=True)
         return [blur(D0[i],1)+up(Ir[i],*dim[i]) for i in range(len(RECT))],Evd+Iv,PI*.9+PD
-    on=solve(LAMPS,vem,*((2,24,24,4) if FAST else (3,48,220,10)))
-    off=solve([],vem*(vfix==0)[:,None],*((1,24,24,2) if FAST else (2,40,120,6))) # moon and sky only, for rooms whose lamps are shot
-    with ProcessPoolExecutor(4) as ex: # how much of the light at each place comes from which fitting
-        P1=pp[half:]; rk=np.array([rooms.index(k) if (k:=room_at(p[0],p[2])) else -1 for p in P1]); own=[]
-        for g in FIX+([REST] if REST else []):
-            q=np.zeros(len(P1)); ctr=np.mean([o[:3] for o in g],0); i=np.where(np.hypot(P1[:,0]-ctr[0],P1[:,2]-ctr[2])<9.5)[0]
-            if len(i): q[i]=probes(ex,P1[i],g,False,2)@[.3,.6,.1]
-            m=np.array([q[rk==k].mean() if (rk==k).any() else 0 for k in range(len(rooms))]+[0]); own.append(q+.45*m[rk])
-    nz,nx=len(zs),len(xs); own=np.array(own).reshape(-1,nz,nx) if own else np.zeros((0,nz,nx)); bad=(rk<0).reshape(nz,nx)&(np.array([-.3<p[0]<X1+.3 and p[2]<Z1+.3 for p in P1]).reshape(nz,nx))
-    good=(~bad).astype(float); sh=lambda a,y,x:np.pad(a,1)[1+y:1+y+nz,1+x:1+x+nx]; cnt=sum(sh(good,y,x) for y in(-1,0,1) for x in(-1,0,1))+1e-9
-    own=np.array([np.where(bad,sum(sh(o*good,y,x) for y in(-1,0,1) for x in(-1,0,1))/cnt,o) for o in own]); frac=own/np.maximum(own.sum(0),1e-5) if len(own) else own
-    lum=lambda E:E@[.3,.6,.1]
-    A=2048; img=np.zeros((A,A,4)); x=y=sh_=0; uv2=[None]*len(RECT)
-    for i in sorted(range(len(RECT)),key=lambda i:-dim[i][1]):
+    A=2048; uv2=[None]*len(RECT); order=sorted(range(len(RECT)),key=lambda i:-dim[i][1]); x=y=sh_=0
+    for i in order:
         w,h=dim[i]
         if x+w+4>A: x=0;y+=sh_;sh_=0
         assert y+h+4<=A,(y,h)
-        e=np.concatenate([on[0][i],lum(off[0][i])[...,None]],2); img[y:y+h+4,x:x+w+4]=np.pad(e,((2,2),(2,2),(0,0)),'edge'); uv2[i]=(x+2,y+2,w,h); x+=w+4; sh_=max(sh_,h+4)
+        uv2[i]=(x+2,y+2,w,h); x+=w+4; sh_=max(sh_,h+4)
     print('atlas used',y+sh_,'of',A)
-    enc=lambda E:np.clip(np.sqrt(np.clip(E,0,4)/4),0,1)
-    from PIL import Image; r=np.random.RandomState(0); Image.fromarray(np.clip(enc(img)*255+r.uniform(0,1,img.shape),0,255).astype(np.uint8),'RGBA').save(f'{OUT}/level/{LEVEL}_light.png')
+    from PIL import Image; import base64
+    lum=lambda E:E@[.3,.6,.1]; enc=lambda E:np.clip(np.sqrt(np.clip(E,0,4)/4),0,1); VH=int(np.ceil(len(vtx)/1024)); vuv=np.stack([(np.arange(len(vtx))%1024+.5)/1024,(np.arange(len(vtx))//1024+.5)/VH],1)
+    def bake(tag,dimmer):
+        """light with and without lamps -> two pictures (walls, vertices) and the light of the places in between"""
+        LL=[(*l[:3],l[3]*dimmer,l[4]*dimmer,l[5]*dimmer,l[6]) for l in LAMPS]
+        on=solve(LL,vem*dimmer,*((2,24,24,4) if FAST else (3,48,220,10)))
+        off=solve([],vem*(vfix==0)[:,None]*dimmer,*((1,24,24,2) if FAST else (2,40,120,6))) # moon or sun and sky only, for rooms whose lamps are shot
+        with ProcessPoolExecutor(4) as ex: # how much of the light at each place comes from which fitting
+            P1=pp[half:]; rk=np.array([rooms.index(k) if (k:=room_at(p[0],p[2])) else -1 for p in P1]); own=[]
+            for g in FIX+([REST] if REST else []):
+                q=np.zeros(len(P1)); ctr=np.mean([o[:3] for o in g],0); i=np.where(np.hypot(P1[:,0]-ctr[0],P1[:,2]-ctr[2])<9.5)[0]
+                if len(i): q[i]=probes(ex,P1[i],g,False,2)@[.3,.6,.1]
+                m=np.array([q[rk==k].mean() if (rk==k).any() else 0 for k in range(len(rooms))]+[0]); own.append(q+.45*m[rk])
+        nz,nx=len(zs),len(xs); own=np.array(own).reshape(-1,nz,nx) if own else np.zeros((0,nz,nx)); bad=(rk<0).reshape(nz,nx)&(np.array([-.3<p[0]<X1+.3 and p[2]<Z1+.3 for p in P1]).reshape(nz,nx))
+        good=(~bad).astype(float); sh=lambda a,y,x:np.pad(a,1)[1+y:1+y+nz,1+x:1+x+nx]; cnt=sum(sh(good,y,x) for y in(-1,0,1) for x in(-1,0,1))+1e-9
+        own=np.array([np.where(bad,sum(sh(o*good,y,x) for y in(-1,0,1) for x in(-1,0,1))/cnt,o) for o in own]); frac=own/np.maximum(own.sum(0),1e-5) if len(own) else own
+        img=np.zeros((A,A,4)); rr=np.random.RandomState(0)
+        for i in order:
+            x,y,w,h=uv2[i]; e=np.concatenate([on[0][i],lum(off[0][i])[...,None]],2); img[y-2:y+h+2,x-2:x+w+2]=np.pad(e,((2,2),(2,2),(0,0)),'edge')
+        Image.fromarray(np.clip(enc(img)*255+rr.uniform(0,1,img.shape),0,255).astype(np.uint8),'RGBA').save(f'{OUT}/level/{LEVEL}{tag}_light.png')
+        ve=np.concatenate([enc(on[1]),enc(lum(off[1]))[:,None]],1); q=np.zeros((VH*1024,4)); q[:len(ve)]=ve; Image.fromarray((q.reshape(VH,1024,4)*255+.5).astype(np.uint8),'RGBA').save(f'{OUT}/level/{LEVEL}{tag}_v.png')
+        lj=[]
+        for i,g in enumerate(FIX):
+            q=np.round(frac[i]*255).astype(np.uint8); q[q<3]=0; yy,xx=np.where(q>0); z0,z1,x0,x1=(yy.min(),yy.max()+1,xx.min(),xx.max()+1) if len(yy) else (0,1,0,1)
+            lj.append({'a':[round(float(v)-.04,3) for v in FBOX[i][0]],'b':[round(float(v)+.04,3) for v in FBOX[i][1]],'r':[int(x0),int(z0),int(x1-x0),int(z1-z0)],'f':base64.b64encode(q[z0:z1,x0:x1].tobytes()).decode()})
+        o=off[1]; w=np.maximum(lum(o),1e-6); mt=(o*1.0).mean(0)/w.mean()
+        J={'lamps':lj,'off_tint':[round(float(v),3) for v in mt],'probes':{'x0':-3,'z0':0,'step':.5,'nx':nx,'nz':nz,'rgb':[round(float(v),3) for v in on[2].reshape(-1)],'off':[round(float(v),4) for v in lum(off[2])]}}
+        if GOLD:
+            with ProcessPoolExecutor(4) as ex: J['sun']={'dir':[round(float(v),4) for v in SUN],'col':[float(v) for v in SCOL],'vis':[round(float(v),2) for v in run(ex,sunny,pp,pp*0)]}
+        return J
+    night=bake('',1.); evening(); gold=bake('_gold',.5)
+    json.dump(gold,open(f'{OUT}/level/{LEVEL}_gold.json','w'),separators=(',',':'))
     # chunks: one mesh per room for culling
     def key(p): 
         k=room_at(p[0],p[2]); return k or 'aussen'
@@ -342,7 +372,7 @@ def main():
     for i,(o,u,v,m) in enumerate(RECT):
         n=np.cross(u,v);n/=np.linalg.norm(n); k=key(o+u/2+v/2+n*.4) if (o+u/2+v/2)[1]<H+.3 else 'aussen'; X,Y,w,h=uv2[i]; b=M.setdefault(k,{}).setdefault(('L',m),[[],[],[],[],[],0]); p=np.array([o,o+u,o+u+v,o+v]); N=np.tile(n,(4,1)); uv=boxuv(p,N)
         l=np.array([[X,Y],[X+w,Y],[X+w,Y+h],[X,Y+h]])/A; b[0].append(p);b[1].append(N);b[2].append(uv);b[3].append(l);b[4].append(np.array([0,1,2,0,2,3])+b[5]);b[5]+=4
-    Ev=np.concatenate([enc(on[1]),enc(lum(off[1]))[:,None]],1); cen=vtx[vtri].mean(1)+vn[vtri[:,0]]*.1; ks=np.array([key(c) for c in cen])
+    cen=vtx[vtri].mean(1)+vn[vtri[:,0]]*.1; ks=np.array([key(c) for c in cen])
     # door and window frames sit in two rooms at once: own mesh, never hidden
     ct=vtx[vtri].mean(1); triv=np.array([p.mat=='trim' for p in VP])[vmat[vtri[:,0]]]; ks=ks.astype(object)
     for ax,c_,s0,hw in [(d[1],d[2],d[3],DW/2) for d in DOORS]+[(w[0],w[1],w[2],w[3]/2) for w in list(WIN)+OPEN]:
@@ -356,20 +386,15 @@ def main():
         ms[k]=[]
         for (ty,m),d in g.items():
             if ty=='L': ms[k].append(Prim('L_'+m,np.concatenate(d[0]),np.concatenate(d[4]),np.concatenate(d[1]),np.concatenate(d[2]),uv2=np.concatenate(d[3])))
-            else: q,inv,pi_=d; o=off_[pi_]; ms[k].append(Prim('V_'+m,vtx[q],inv,vn[q],VP[pi_].uv[q-o],col=Ev[q],uv2=np.stack([(vfix[q]+.5)/128,np.full(len(q),.5)],1) if m in GLOW else None))
+            else: q,inv,pi_=d; o=off_[pi_]; ms[k].append(Prim('V_'+m,vtx[q],inv,vn[q],VP[pi_].uv[q-o],col=np.repeat(((vfix[q]+.5)/128)[:,None],3,1) if m in GLOW else None,uv2=vuv[q]))
     write_glb(f'{OUT}/level/{LEVEL}.glb',ms)
     links=[]
     for ax,c_,s0,*q in list(WIN)+OPEN:
         a,b=[(room_at(p[0],p[2]) or 'aussen') for p in(P(ax,c_,s0,0,.5),P(ax,c_,s0,0,-.5))]
         if a!=b and (not YARD or 'aussen' not in(a,b)): links.append(sorted((a,b)))
-    import base64; lj=[]
-    for i,g in enumerate(FIX):
-        q=np.round(frac[i]*255).astype(np.uint8); q[q<3]=0; yy,xx=np.where(q>0); z0,z1,x0,x1=(yy.min(),yy.max()+1,xx.min(),xx.max()+1) if len(yy) else (0,1,0,1)
-        lj.append({'a':[round(float(v)-.04,3) for v in FBOX[i][0]],'b':[round(float(v)+.04,3) for v in FBOX[i][1]],'r':[int(x0),int(z0),int(x1-x0),int(z1-z0)],'f':base64.b64encode(q[z0:z1,x0:x1].tobytes()).decode()})
     LUM=_g('LUM',{}); used={p.mat for p in VP}|{r[3] for r in RECT}
-    json.dump({'rooms':{k:{'rect':r[:4],'floor':r[6],'name':r[7]} for k,r in ROOMS.items()},'doors':[dict(zip(('id','axis','c','s','a','b','swing','hinge'),d)) for d in DOORS],'solids':SOLID,'glass':GLASS,'h':H,'yard':YARD,'links':[list(l) for l in sorted({tuple(l) for l in links})],'lamps':lj,
-      'grid':[int((X1+4)/.25),int(ZM/.25)+2],'mats':{k:{'tex':v[0],'scale':v[1],'tint':v[2],'rough':v[3],'metal':v[4],'glow':GLOW.get(k,0),'lum':LUM.get(k,0)} for k,v in MATS.items() if k in used},
-      'probes':{'x0':-3,'z0':0,'step':.5,'nx':len(xs),'nz':len(zs),'rgb':[round(float(v),3) for v in on[2].reshape(-1)],'off':[round(float(v),4) for v in lum(off[2])]}},open(f'{OUT}/level/{LEVEL}.json','w'),separators=(',',':'))
+    json.dump({'rooms':{k:{'rect':r[:4],'floor':r[6],'name':r[7]} for k,r in ROOMS.items()},'doors':[dict(zip(('id','axis','c','s','a','b','swing','hinge'),d)) for d in DOORS],'solids':SOLID,'glass':GLASS,'h':H,'yard':YARD,'links':[list(l) for l in sorted({tuple(l) for l in links})],**night,
+      'grid':[int((X1+4)/.25),int(ZM/.25)+2],'mats':{k:{'tex':v[0],'scale':v[1],'tint':v[2],'rough':v[3],'metal':v[4],'glow':GLOW.get(k,0),'lum':LUM.get(k,0)} for k,v in MATS.items() if k in used}},open(f'{OUT}/level/{LEVEL}.json','w'),separators=(',',':'))
     print('done',time.time()-t)
 pw=[]
 def ginit():

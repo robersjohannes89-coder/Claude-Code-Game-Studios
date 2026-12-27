@@ -22,6 +22,7 @@ static func random_sniper(level: int, sd := 0) -> Dictionary:
 	var r := RandomNumberGenerator.new(); r.seed = sd if sd else int(Time.get_unix_time_from_system() * 1000.0); var J := _sj(); var mn: String = J.maps.keys()[r.randi() % 2]; var M: Dictionary = J.maps[mn]
 	var m := {"id": "zufall_s", "map": mn, "kind": "Zufallsauftrag", "spot": r.randi() % M.spots.size(), "start": r.randi() % M.starts.size(), "body": J.looks.keys()[r.randi() % J.looks.size()], "posts": 2 + level, "patrols": 2 + level, "civs": r.randi() % 3, "depart": 560 - level * 70 - r.randi() % 60}
 	m.title = ["Langer Atem", "Schwarzes Glas", "Eine Kugel", "Nordwind", "Kaltes Auge", "Letzter Gang", "Fadenkreuz", "Tote Stunde"][r.randi() % 8]; m.brief = [M.name + ". %d Bewaffnete, davon %d auf Streife." % [m.posts + m.patrols + 1, m.patrols], "Ort, Ziel, Streifen und Abfahrt werden jedes Mal neu gemischt."]
+	if r.randf() < 0.4: m.time = "gold"
 	return _frame(m, J)
 ## who stands and walks where tonight
 static func cast(m: Dictionary) -> Dictionary:
@@ -77,6 +78,7 @@ static func random(level: int, sd := 0) -> Dictionary:
 		for i in m.enemies.size(): if i % 3 == 1 and i < 9: m.enemies[i].torch = true
 	m.kind = "Zufallseinsatz"; m.title = ["Nachtfalter", "Kaltfront", "Roter Faden", "Blindgänger", "Eisregen", "Grauzone", "Schwarzlicht", "Endstation", "Glasfront", "Leerlauf", "Kurzschluss", "Dritte Wache"][r.randi() % 12]
 	m.brief = [M.name + ". %d Verdächtige gemeldet, die Lage ist unklar." % m.enemies.size(), "Der Strom ist ausgefallen. Einige von ihnen haben Lampen." if m.has("out") else "Jeder Zufallseinsatz ist anders: Ort, Ziele und Gegner werden neu gemischt."]
+	if not m.has("out") and r.randf() < 0.4: m.time = "gold"
 	return m
 
 ## temperaments come from two shuffled decks, so that no two in a row are alike
@@ -102,12 +104,12 @@ static func vary(m: Dictionary) -> Dictionary:
 			if e.kind == "ambusher": amb += 1; if amb > 1 or fixed: e.kind = "shooter"
 			match e.kind:
 				"rookie", "runner", "quitter": e.weapon = ["pistol", "pistol", "mp"][randi() % 3]
-				"guard": e.weapon = ["pistol", "pistol45", "mp", "ak"][randi() % 4]
+				"guard": e.weapon = ["pistol", "pistol45", "mp", "ak", "pistol57", "pistol99"][randi() % 6]
 				"shooter": e.weapon = ["ak", "mp"][randi() % 2]
 				"hothead": e.weapon = ["mp", "mp", "ak"][randi() % 3]
 				"breaker": e.weapon = "shotgun"
 				"marksman": e.weapon = "ak"
-				"ambusher": e.weapon = ["mp", "pistol45"][randi() % 2]
+				"ambusher": e.weapon = ["mp", "pistol45", "pistol99"][randi() % 3]
 				"pro": e.weapon = ["mp", "ak"][randi() % 2]
 				"unarmed": e.weapon = ""
 			if e.kind == "pro": e.weapon = ["kompakt", "bullpup", "pdw", "kampf"][randi() % 4]

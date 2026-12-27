@@ -73,7 +73,7 @@ func init_enemy(d: Dictionary) -> void:
 	var dye: Vector3 = [Vector3.ONE, Vector3(0.7, 0.82, 1.1), Vector3(1.3, 0.8, 0.65), Vector3(0.6, 0.6, 0.6), Vector3(0.82, 1.05, 0.72), Vector3(1.4, 1.35, 1.25)][randi() % 6]; if d.has("mark"): dye = Vector3.ONE; scale = Vector3.ONE
 	for m in meshes: m.set_instance_shader_parameter("dye", dye)
 	runs = int(cfg.get("flee", 0)); ammo = int(cfg.get("mag", 0)); relapse = cfg.courage > 0.1 and not fake and randf() < 0.12 + cfg.courage * 0.25
-	if d.has("torch"): _lamp()
+	if d.has("torch") and not GameAssets.gold: _lamp()
 	if cfg.has("masked"): wear("gasmask")
 	position = Game.me.free_pos(Vector3(d.pos[0], 0, d.pos[1])); voice = 3 if kind == "woman" else (2 if d.kind in ["heavy", "boss"] else Game.me.enemies.size() % 2); rotation.y = deg_to_rad(d.pos[2]); yaw_want = rotation.y; _home = position; _home_yaw = rotation.y; _think = randf() * 0.15; vip = d.get("vip", false)
 	if cfg.has("ambush"): dug = true; st = S.SUSPECT; last_seen = foe.position; meter = 0.2 # lies in wait from the start

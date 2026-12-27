@@ -325,7 +325,13 @@
   "spread": 0.05,
   "damage": 0.7,
   "darts": 1,
-  "wait": 0.85
+  "wait": 0.85,
+  "quiet_pace": 1.7,
+  "quiet_noise": 0.4,
+  "look_range": 9.0,
+  "gun_range": 8.0,
+  "free_time": 1.4,
+  "check_time": 1.0
  },
  "enemy_guns": {
   "pistol": {
@@ -363,6 +369,14 @@
   "pdw": {
    "sound": "pdw",
    "hit": 0.7
+  },
+  "pistol57": {
+   "sound": "pistol",
+   "hit": 0.95
+  },
+  "pistol99": {
+   "sound": "pistol",
+   "hit": 1.0
   }
  },
  "tase_time": 5.0,

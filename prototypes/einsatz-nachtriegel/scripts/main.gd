@@ -27,7 +27,7 @@ func _ready() -> void:
 	add_child(Sfx.new()); Game.load_tuning(); GameAssets.load_level()
 	missions = Missions.all() + Missions.snipers(); mission = missions[0]
 	var c := ConfigFile.new()
-	if c.load("user://settings.cfg") == OK: Game.sens = c.get_value("s", "sens", 1.0); quality = c.get_value("s", "quality", 1); GameAssets.bright = c.get_value("s", "bright", 1.0); Loadout.adopt(c.get_value("s", "kit", {})); level = c.get_value("s", "level", 1); Game.pace = c.get_value("s", "pace", 1.0); Game.foes = c.get_value("s", "foes", 1); fps = c.get_value("s", "fps", 3 if quality == 0 else 1); Beams.level = c.get_value("s", "beams", 2); Hud.blur = c.get_value("s", "blur", 1.0); Sfx.voice_vol = c.get_value("s", "voice", 1.0); best = c.get_value("s", "best", {})
+	if c.load("user://settings.cfg") == OK: Game.sens = c.get_value("s", "sens", 1.0); quality = c.get_value("s", "quality", 1); GameAssets.bright = c.get_value("s", "bright", 1.0); Loadout.adopt(c.get_value("s", "kit", {})); level = c.get_value("s", "level", 1); Game.pace = c.get_value("s", "pace", 1.0); Game.foes = c.get_value("s", "foes", 1); fps = c.get_value("s", "fps", 3 if quality == 0 else 1); Beams.level = c.get_value("s", "beams", 2); Hud.blur = c.get_value("s", "blur", 1.0); Game.daytime = c.get_value("s", "daytime", 0); Sfx.voice_vol = c.get_value("s", "voice", 1.0); best = c.get_value("s", "best", {})
 	_apply_quality()
 	ui = CanvasLayer.new(); ui.layer = 20; add_child(ui)
 	for a in OS.get_cmdline_user_args():
@@ -43,10 +43,11 @@ func _notification(w: int) -> void:
 
 func _apply_quality() -> void:
 	var v := get_viewport(); v.scaling_3d_scale = [0.55, 0.75, 1.0][quality]; v.msaa_3d = Viewport.MSAA_DISABLED if quality == 0 else Viewport.MSAA_2X
+	RenderingServer.global_shader_parameter_set("detail", 0.0 if quality == 0 else 1.0); get_tree().root.mesh_lod_threshold = [3.0, 1.5, 1.0][quality]
 	Engine.max_fps = [30, 60, 90, 120][fps]
 
 func _save() -> void:
-	var c := ConfigFile.new(); c.set_value("s", "sens", Game.sens); c.set_value("s", "quality", quality); c.set_value("s", "bright", GameAssets.bright); c.set_value("s", "kit", Loadout.kit); c.set_value("s", "level", level); c.set_value("s", "pace", Game.pace); c.set_value("s", "foes", Game.foes); c.set_value("s", "fps", fps); c.set_value("s", "beams", Beams.level); c.set_value("s", "blur", Hud.blur); c.set_value("s", "voice", Sfx.voice_vol); c.set_value("s", "best", best); c.save("user://settings.cfg")
+	var c := ConfigFile.new(); c.set_value("s", "sens", Game.sens); c.set_value("s", "quality", quality); c.set_value("s", "bright", GameAssets.bright); c.set_value("s", "kit", Loadout.kit); c.set_value("s", "level", level); c.set_value("s", "pace", Game.pace); c.set_value("s", "foes", Game.foes); c.set_value("s", "fps", fps); c.set_value("s", "beams", Beams.level); c.set_value("s", "blur", Hud.blur); c.set_value("s", "daytime", Game.daytime); c.set_value("s", "voice", Sfx.voice_vol); c.set_value("s", "best", best); c.save("user://settings.cfg")
 
 func _process(dt: float) -> void:
 	t += dt
@@ -55,7 +56,7 @@ func _process(dt: float) -> void:
 
 func _backdrop() -> void:
 	if bg: return
-	GameAssets.load_level("villa")
+	GameAssets.load_level("villa", Game.daytime == 2)
 	bg = Node3D.new(); add_child(bg); bg.add_child(GameAssets.make_env()); bg.add_child(GameAssets.build_villa())
 	for d in GameAssets.level.doors: if d.id == "d0": var q: Node3D = load("res://assets/models/door.glb").instantiate(); GameAssets.dress(q); q.position = Vector3(1.73, 0.014, 16); bg.add_child(q); GameAssets.set_probe(q, Vector3(0.35, 0.24, 0.16))
 	_cam = Camera3D.new(); _cam.fov = 58; bg.add_child(_cam); _cam.current = true
@@ -97,10 +98,14 @@ func title() -> void:
 
 var _long := false           ## which list of missions is open
 func select_s() -> void: _long = true; select()
+func _next_time() -> void:
+	Game.daytime = (Game.daytime + 1) % 3; _save(); if bg and GameAssets.gold != (Game.daytime == 2): bg.queue_free(); bg = null; _cam = null; _backdrop()
+	select()
 func select() -> void:
 	_clear(); _shade(0.94, 0.72); var x := _left(); var h := HBoxContainer.new(); h.position = Vector2(x, 44); h.add_theme_constant_override("separation", 40); page.add_child(h)
 	_lab(h, "Einsätze", 62)
 	for q in [[false, "Zugriff"], [true, "Scharfschütze"]]: var tb := _btn(h, q[1], func(): _long = q[0]; select(), _long == q[0], 220); tb.alignment = HORIZONTAL_ALIGNMENT_CENTER; tb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var dt := _btn(h, ["Zeit: je nach Auftrag", "Zeit: Nacht", "Zeit: Abendsonne"][Game.daytime], _next_time, false, 300); dt.alignment = HORIZONTAL_ALIGNMENT_CENTER; dt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var bk := _btn(h, "Zurück", title, false, 160); bk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var g := GridContainer.new(); g.columns = 3; g.position = Vector2(x, 146); g.add_theme_constant_override("h_separation", 16); g.add_theme_constant_override("v_separation", 16); page.add_child(g)
 	var w: float = minf(470.0, (get_viewport().get_visible_rect().size.x - x * 2.0 - 32.0) / 3.0)
@@ -159,6 +164,7 @@ func briefing() -> void:
 	_clear(); _shade(0.94, 0.55); var x := _left(); var b := _box(x, 56, 640, 12)
 	_lab(b, mission.kind, 25, AMB); _lab(b, mission.title, 62)
 	for s in mission.brief: _lab(b, s, 26, Color(INK, 0.86), FM, 640)
+	_lab(b, "Abends, tief stehende Sonne" if Game.is_gold(mission) else "Nachts, Regen", 24, AMB, FM)
 	var rnd: bool = mission.id == "zufall"
 	if rnd:
 		var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 12); b.add_child(r)
@@ -176,6 +182,7 @@ func _brief_long() -> void:
 	_clear(); _shade(0.95, 0.7); var x := _left(); var b := _box(x, 50, 640, 11); var rnd: bool = mission.id == "zufall_s"; var again := func(): mission = Missions.random_sniper(level); briefing()
 	_lab(b, mission.kind, 25, AMB); _lab(b, mission.title, 60)
 	for s in mission.brief: _lab(b, s, 26, Color(INK, 0.86), FM, 640)
+	_lab(b, "Abends, tief stehende Sonne" if Game.is_gold(mission) else "Nachts, Regen", 24, AMB, FM)
 	if rnd:
 		var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 12); b.add_child(r)
 		for i in 3: _btn(r, ["Leicht", "Normal", "Schwer"][i], func(): level = i; _save(); again.call(), level == i, 150)

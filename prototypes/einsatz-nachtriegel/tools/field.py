@@ -5,9 +5,9 @@ from concurrent.futures import ProcessPoolExecutor
 from glb import *
 HERE=os.path.dirname(os.path.abspath(__file__)); OUT=sys.argv[1]; LEVEL=os.environ['LEVEL']
 src=open(HERE+'/villa.py').read(); exec(src[src.index('MATS={'):src.index('RECT=[]')])
-MATS.update({'crate':('wood',1.2,(1.25,1.0,.72),1.1,0),'grass':('tuft',1,(.74,.74,.68),1,0),'needle':('fir',1,(1.0,1.05,1.0),1,0),'hedge':('twig',1,(1.1,1.1,.95),1,0),'core':('ground',2,(.12,.15,.08),1,0),'bark':('wood',1.5,(.42,.36,.32),1.2,0),
- 'field':('ground',.35,(1.05,1.0,.80),1,0),'gravel':('concrete',.23,(.72,.66,.58),1.2,0),'rock':('concrete',.22,(.62,.57,.52),1.2,0),'roof':('brick',.7,(.55,.42,.38),1,0),'planks':('wood',.8,(.72,.55,.42),1.2,0),'hay':('ground',1.2,(1.9,1.55,.85),1.2,0),
- 'car':('paint',.4,(.18,.20,.23),.45,.2),'yellow':('paint',.5,(1.0,.66,.10),.8,0),'blue':('paint',.4,(.20,.30,.42),.9,0),'rust':('metal',.8,(.75,.42,.26),1.3,.3),'glass':('polymer',1,(.02,.03,.04),.2,.6),'stone':('concrete',.8,(.66,.64,.60),1.2,0),'rubber':('polymer',2,(.10,.10,.10),1.2,0)})
+MATS.update({'crate':('ply',1.2,(.62,.58,.50),1.1,0),'grass':('tuft',1,(.74,.74,.68),1,0),'needle':('fir',1,(1.0,1.05,1.0),1,0),'hedge':('twig',1,(1.1,1.1,.95),1,0),'core':('ground',1,(.35,.40,.35),1,0),'bark':('bark',.9,(.75,.75,.75),1,0),
+ 'field':('ground',.35,(1.25,1.15,1.0),1,0),'gravel':('gravel',.4,(.72,.66,.58),1,0),'rock':('rock',.22,(.72,.72,.74),1,0),'roof':('roof',.45,(.75,.75,.75),1,0),'planks':('planks',.6,(.90,.86,.80),1,0),'hay':('hay',1.2,(1.25,1.12,.80),1,0),
+ 'car':('sheet',.4,(.32,.36,.41),.5,.2),'yellow':('paint',.5,(1.0,.66,.10),.8,0),'blue':('sheet',.45,(.34,.52,.72),.9,0),'rust':('rust',.4,(1,1,1),1,.2),'glass':('polymer',1,(.02,.03,.04),.2,.6),'stone':('stone',.45,(.80,.80,.80),1,0),'rubber':('polymer',2,(.10,.10,.10),1.2,0)})
 X0,X1,Z0,Z1=-3,81,0,110; NX,NZ=X1-X0+1,Z1-Z0+1
 rnd=np.random.RandomState({'gehoeft':3,'steinbruch':8}[LEVEL]); V=B(); SOLID=[]; LAMPS=[]; GRASS=[]
 def solid(a,b,k='wall'): a,b=np.minimum(a,b),np.maximum(a,b); SOLID.append([round(float(x),2) for x in(*a,*b)]+[k])
@@ -126,7 +126,12 @@ TINT={}
 for m in sorted(set(mat)): f=q[mat==m]; u,inv=np.unique(f,return_inverse=True); at=sum(len(a) for a in V.m[m][0]) if m in V.m else 0; TINT[m]=(at,GTINT[u]); V.add(m,P[u],inv.reshape(-1),GN[u],P[u][:,[0,2]])
 # ---------- light ----------
 VP=V.prims(); vtx=np.concatenate([p.pos for p in VP]); vn=np.concatenate([p.nrm for p in VP]); vm=np.concatenate([[k]*len(p.pos) for k,p in enumerate(VP)]); off=np.cumsum([0]+[len(p.pos) for p in VP]); tri=np.concatenate([p.idx.reshape(-1,3)+o for p,o in zip(VP,off)]); solidtri=np.array([VP[m].mat not in GLOW and VP[m].mat not in('grass','hedge') for m in vm[tri[:,0]]])
-MOON=np.array([.45,.62,.52]); MOON/=np.linalg.norm(MOON); MCOL=np.array([.46,.58,.86])*.62; SKY=np.array([.12,.16,.24])*.62
+MOON=np.array([.45,.62,.52]); MOON/=np.linalg.norm(MOON); MCOL=np.array([.46,.58,.86])*.62; SKY=np.array([.12,.16,.24])*.62; GOLD=False; DIM=1.
+SUN=np.array([.86,.27,-.35]); SUN/=np.linalg.norm(SUN); SCOL=np.array([1.,.50,.19])*3.5
+def evening(): global MOON,MCOL,GOLD,DIM; MOON=SUN; MCOL=SCOL; GOLD=True; DIM=.5
+def sky(w):
+    if not GOLD: return np.tile(SKY,(len(w),1))
+    y=np.clip(w[:,1:2],0,1); t=np.clip(w@SUN,0,1)[:,None]; return (np.array([.62,.44,.32])*(1-y)**2.5+np.array([.20,.27,.40])*(1-(1-y)**2.5)+np.array([1.,.52,.20])*t**6*.9)*.62
 _s=[]
 def sc():
     if not _s:
@@ -136,33 +141,43 @@ def sc():
 def occ(O,D,far): return sc().run(O.astype(np.float32),D.astype(np.float32),dists=np.broadcast_to(np.float32(far),len(O)).astype(np.float32),query='OCCLUDED')>=0
 def light(a):
     P,N,seed,ns,full=a; r=np.random.RandomState(seed); E=np.zeros((len(P),3)); O=P+N*.03
-    nd=np.clip(N@MOON,0,None) if not full else np.full(len(P),.45)
+    nd=np.clip(N@MOON,0,None) if not full else np.full(len(P),0. if GOLD else .45) # what moves gets the evening sun in the shader
     for k in range(4): d=MOON+r.randn(len(P),3)*.02; d/=np.linalg.norm(d,axis=1,keepdims=True); E+=(~occ(O,d,150))[:,None]*nd[:,None]*MCOL/4
-    A=np.zeros(len(P))
+    A=np.zeros((len(P),3))
     for k in range(ns):
-        d=r.randn(len(P),3); d/=np.linalg.norm(d,axis=1,keepdims=True); d=d+N if not full else d*[1,0,1]+[0,1,0]*np.abs(d); d/=np.linalg.norm(d,axis=1,keepdims=True)+1e-9; A+=(d[:,1]>0)*(~occ(O,d,30))/ns
-    E+=A[:,None]*SKY+SKY*.12
+        d=r.randn(len(P),3); d/=np.linalg.norm(d,axis=1,keepdims=True); d=d+N if not full else d*[1,0,1]+[0,1,0]*np.abs(d); d/=np.linalg.norm(d,axis=1,keepdims=True)+1e-9; A+=((d[:,1]>0)*(~occ(O,d,30)))[:,None]*sky(d)/ns
+    E+=A+(np.array([.20,.15,.12])*.5 if GOLD else SKY*.12)
     for L in LAMPS:
-        c=np.array(L[:3]); I=np.array(L[3:6]); v=c-P; l2=(v*v).sum(1); g=np.where(l2<34**2)[0]
+        c=np.array(L[:3]); I=np.array(L[3:6])*DIM; v=c-P; l2=(v*v).sum(1); g=np.where(l2<34**2)[0]
         if not len(g): continue
         for k in range(3):
             q=c+r.randn(len(g),3)*L[6]-O[g]; l=np.linalg.norm(q,axis=1); q/=l[:,None]; cs=np.clip((q*N[g]).sum(1),0,None) if not full else np.full(len(g),.5); cs=cs*.93+.07; fade=np.clip(1-l/34,0,1); E[g]+=((~occ(O[g],q,l-.05))*cs*fade/(l*l+.3))[:,None]*I/3
         E[g]+=(.010*np.clip(1-np.sqrt(l2[g])/20,0,1))[:,None]*I
     return E
+def sunny(P):
+    r=np.random.RandomState(1); v=np.zeros(len(P))
+    for k in range(8): d=SUN+r.randn(len(P),3)*.02; d/=np.linalg.norm(d,axis=1,keepdims=True); v+=(~occ(P+r.uniform(-.2,.2,P.shape),d,150))/8
+    return v
 def main():
     t=time.time(); print(LEVEL,'verts',len(vtx),'tris',len(tri),'solids',len(SOLID),'lamps',len(LAMPS),flush=True)
     def run(ex,P,N,ns,full): c=np.array_split(np.arange(len(P)),32); return np.concatenate(list(ex.map(light,[(P[i].astype(float),N[i].astype(float),k,ns,full) for k,i in enumerate(c)])))
     px,pz=np.meshgrid(np.arange(X0,X1+1),np.arange(Z0,Z1+1)); g=hat(px,pz); pp=np.concatenate([np.stack([px,g+y,pz],-1).reshape(-1,3) for y in(.4,1.4)])
-    with ProcessPoolExecutor(4) as ex: E=run(ex,vtx,vn,40,False); PR=run(ex,pp,np.tile([0,1.,0],(len(pp),1)),40,True)
-    for k,p in enumerate(VP):
-        if p.mat in TINT: at,tn=TINT[p.mat]; E[off[k]+at:off[k]+at+len(tn)]*=tn
-    col=np.clip(np.sqrt(np.clip(E,0,4)/4),0,1); cen=vtx[tri].mean(1); S=21; key=((cen[:,0]-X0)//S).astype(int).clip(0,3)*10+((cen[:,2]-Z0)//S).astype(int).clip(0,5); tm=vm[tri[:,0]]; ms={}
+    from PIL import Image; VH=int(np.ceil(len(vtx)/1024)); vuv=np.stack([(np.arange(len(vtx))%1024+.5)/1024,(np.arange(len(vtx))//1024+.5)/VH],1)
+    def bake(tag):
+        with ProcessPoolExecutor(4) as ex: E=run(ex,vtx,vn,40,False); PR=run(ex,pp,np.tile([0,1.,0],(len(pp),1)),40,True); vis=np.concatenate(list(ex.map(sunny,np.array_split(pp,16)))) if GOLD else None
+        for k,p in enumerate(VP):
+            if p.mat in TINT: at,tn=TINT[p.mat]; E[off[k]+at:off[k]+at+len(tn)]*=tn
+        q=np.zeros((VH*1024,4)); q[:,3]=1; q[:len(E),:3]=np.clip(np.sqrt(np.clip(E,0,4)/4),0,1); Image.fromarray((q.reshape(VH,1024,4)*255+.5).astype(np.uint8),'RGBA').save(f'{OUT}/level/{LEVEL}{tag}_v.png')
+        J={'probes':{'x0':X0,'z0':Z0,'step':1,'nx':NX,'nz':NZ,'rgb':[round(float(c),3) for c in PR.reshape(-1)]}}
+        if GOLD: J['sun']={'dir':[round(float(v),4) for v in SUN],'col':[float(v) for v in SCOL],'vis':[round(float(v),2) for v in vis]}
+        print(tag or 'night',round(time.time()-t,1),flush=True); return J
+    night=bake(''); evening(); json.dump(bake('_gold'),open(f'{OUT}/level/{LEVEL}_gold.json','w'),separators=(',',':'))
+    cen=vtx[tri].mean(1); S=21; key=((cen[:,0]-X0)//S).astype(int).clip(0,3)*10+((cen[:,2]-Z0)//S).astype(int).clip(0,5); tm=vm[tri[:,0]]; ms={}
     for k in sorted(set(key)):
         L=[]
-        for m in sorted(set(tm[key==k])): f=tri[(key==k)&(tm==m)]; u,inv=np.unique(f,return_inverse=True); L.append(Prim('V_'+VP[m].mat,vtx[u],inv.reshape(-1),vn[u],VP[m].uv[u-off[m]],col=col[u]))
+        for m in sorted(set(tm[key==k])): f=tri[(key==k)&(tm==m)]; u,inv=np.unique(f,return_inverse=True); L.append(Prim('V_'+VP[m].mat,vtx[u],inv.reshape(-1),vn[u],VP[m].uv[u-off[m]],uv2=vuv[u]))
         ms[f'feld_{k}']=L
     write_glb(f'{OUT}/level/{LEVEL}.glb',ms); used={p.mat for p in VP}
     json.dump({'rooms':{},'doors':[],'glass':[],'solids':SOLID,'grass':GRASS,'grid':[(X1-X0)*4+1,(Z1-Z0)*4+1],'height':{'x0':X0,'z0':Z0,'nx':NX,'nz':NZ,'h':[round(float(v),3) for v in g.reshape(-1)]},
-      'mats':{k:{'tex':v[0],'scale':v[1],'tint':v[2],'rough':v[3],'metal':v[4],'glow':GLOW.get(k,0),'two':int(k in('grass','needle','hedge'))} for k,v in MATS.items() if k in used},
-      'probes':{'x0':X0,'z0':Z0,'step':1,'nx':NX,'nz':NZ,'rgb':[round(float(c),3) for c in PR.reshape(-1)]}},open(f'{OUT}/level/{LEVEL}.json','w'),separators=(',',':')); print('done',round(time.time()-t,1))
+      'mats':{k:{'tex':v[0],'scale':v[1],'tint':v[2],'rough':v[3],'metal':v[4],'glow':GLOW.get(k,0),'two':int(k in('grass','needle','hedge'))} for k,v in MATS.items() if k in used},**night},open(f'{OUT}/level/{LEVEL}.json','w'),separators=(',',':')); print('done',round(time.time()-t,1))
 if __name__=='__main__': main()

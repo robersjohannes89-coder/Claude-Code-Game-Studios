@@ -52,7 +52,6 @@ var _block := 0.0
 var _near := 5.0
 var _pp := Vector3.ZERO       ## body position one physics step ago, for smooth frames in between
 var _pc := Vector3.ZERO
-var _run_t := 0.0
 var sprinting := false
 var _run_k := 0.0
 var run_key := false
@@ -65,6 +64,7 @@ var C: Dictionary
 
 func setup(p: Array) -> void:
 	C = Game.T.player; armor = int(C.armor); hp = C.hp; var gk: Array = Loadout.GAS[Loadout.kit.gren]; bangs = gk[0]; gases = gk[1]
+	if GameAssets.gold: torch_on = false
 	if Game.me.snipe or Loadout.sniper: torch_on = false; bangs = 0; gases = 0
 	for g in ["rifle", "pistol", "taser"]: W[g] = Loadout.stats(g); guns[g] = {"n": int(W[g].mag), "mags": int(W[g].mags) - 1}
 	collision_layer = 32; collision_mask = 1 | 2 | 4 | 16
@@ -122,6 +122,7 @@ func act(a: String) -> void:
 		"swap": _draw(_back if cur == "taser" else ("pistol" if cur == "rifle" else "rifle"))
 		"taser": _draw(_back if cur == "taser" else "taser")
 		"team": Game.me.hud.toggle_menu()
+		"run": run_key = true; ads = false; crouched = false; prone = false
 		"ads": if reload_t <= 0.0: ads = not ads
 		"crouch": crouched = prone or not crouched; prone = false
 		"prone": prone = not prone; crouched = prone; ads = ads and not prone
@@ -187,10 +188,9 @@ func _physics_process(dt: float) -> void:
 	v *= W[cur].move * (1.0 - 0.4 * choke) * (0.97 if Loadout.kit.head == "both" else 1.0)
 	if ads: v *= C.ads_move
 	var mv := move_in.limit_length(1.0) if alive and peek == null else Vector2.ZERO
-	# stick pushed fully forward (or Shift) runs
-	_run_t = _run_t + dt if mv.length() > 0.93 and mv.y < -0.75 and not ads and not crouched and not fire_held and reload_t <= 0.0 else 0.0
-	sprinting = _run_t > (0.0 if run_key else 0.35) and (run_key or Game.me.hud.touch or Game.me.hold_input)
-	if sprinting: v = C.sprint * W[cur].move
+	# only while the sprint button (or Shift) is held, and only forwards
+	sprinting = run_key and mv.length() > 0.5 and mv.y < -0.4 and not ads and not crouched and not fire_held and reload_t <= 0.0
+	if sprinting: v = C.sprint * W[cur].move; mv = mv.normalized()
 	var w := Basis(Vector3.UP, yaw) * Vector3(mv.x, 0, mv.y) * v * Game.pace
 	velocity = velocity.lerp(Vector3(w.x, 0, w.z), 1.0 - exp(-dt * float(C.accel))); velocity.y = -2.0
 	var was := position; move_and_slide()
@@ -244,8 +244,10 @@ func _guns(dt: float) -> void:
 	if g.n <= 0: Sfx.ui("dry", 0.0); fire_t = 0.35; act("reload"); return
 	g.n -= 1; fire_t = 60.0 / t.rpm
 	if cur == "taser": _recv += Vector3(0.5, 0, 0.8); Input.vibrate_handheld(40); Game.me.taser_shot(cam.global_position, (aim_dir() + Vector3(randfn(0, 0.004), randfn(0, 0.004), 0)).normalized(), self); return
-	Sfx.ui(Sfx.take(t.sound + ("_s" if t.suppressed else "")), 0.0, randf_range(0.97, 1.03) * (0.88 if t.mag == 8.0 and cur == "pistol" else 1.0)); if kit_is("shotgun"): Sfx.ui("pump", -5.0)
-	if kit_is("sr"): get_tree().create_timer(0.32).timeout.connect(func(): Sfx.ui("bolt", -4.0)); Game.me.snipe.fired()
+	Sfx.ui(Sfx.take(t.sound + ("_s" if t.suppressed else "")), 0.0, randf_range(0.97, 1.03) * float(t.get("pitch", 1.0))); if kit_is("shotgun"): Sfx.ui("pump", -5.0)
+	if Loadout.sniper and cur == "rifle":
+		if not t.has("semi"): get_tree().create_timer(0.32).timeout.connect(func(): Sfx.ui("bolt", -4.0))
+		if Game.me.snipe: Game.me.snipe.fired()
 	Input.vibrate_handheld(18)
 	var sp: float = lerpf(t.spread_hip * (1.5 if moving() else 1.0), t.spread_ads, ads_k) + choke * 0.06
 	_recv += Vector3(1.6, randf_range(-0.5, 0.5), 1.9) * (float(t.recoil) / 0.017 if cur == "rifle" else 1.5) * lerpf(1.0, 0.55, ads_k)
@@ -315,4 +317,4 @@ func _process(dt: float) -> void:
 	_mflash.position = W[cur].tip
 	_mflash.visible = _ml.light_energy > (0.3 if W[cur].suppressed else 2.5); _ml.light_energy = move_toward(_ml.light_energy, 0.0, dt * 90.0)
 	var l := GameAssets.light_at(cam.global_position - Vector3(0, 0.3, 0)) * 0.75 + Vector3.ONE * (0.016 + (0.02 if torch_on else 0.0) + _ml.light_energy * 0.12)
-	GameAssets.set_probe(rig, l)
+	GameAssets.set_probe(rig, l, GameAssets.sun_at(cam.global_position))

@@ -20,6 +20,15 @@
 "Motion Blur beim rennen"
 "Füge wicked engine ein"
 "Pbr Material"
+"Nutze high poly modelling"
+"Nutze layered materials"
+"Golden hours lighting"
+"Photorealisic textures"
+"Use real Material textures for the weapons. Add a fourseven pistol. And a Walther P99. Add a new Sniper rifle a Walther w 2000"
+"Make bigger Maps and mir komplex situations. Neu Orders for the Teams. Stay silent. They have to use silencers. Teammates melden  automatisch auch gefallene Gegner und sichern Waffen und Geiseln."
+"Use more realistic gun Designs from the Internet. They have to be detailled."
+"Erstelle einen Open World Modus bei dem man auch durch ein generisches Mafia Gebiet kämpft."
+"Der Spieler soll nur rennen wenn ich eine Sprinttaste drücke. Nur dann soll es den Blur durch das Rennen geben"
 
 **Pitch:** Nachts allein in eine Villa: schleichen, solange es still ist, stürmen, wenn es kippt, und die Geiseln lebend herausholen.
 
@@ -79,6 +88,12 @@ Der erste bewaffnete Gegner steht im zweiten Raum. Die Weste fängt wenige Treff
 - [x] Aufgenommene Geräusche für Schüsse, Schalldämpfer und Nachladen
 - [x] Kompaktgewehr, Bullpup, Kampfgewehr 7,62 und P90
 - [x] Sichtbare Lichtkegel, Bewegungsunschärfe beim Rennen, PBR-Spiegelungen
+- [x] Gescannte Oberflächen mit Materialschichten, feinere Modelle, Abendsonne
+- [x] Five-seveN, P99 und WA 2000, nach Fotos modelliert
+- [x] Befehl "Leise bleiben"; Kollegen melden Gefallene und sichern Waffen und Geiseln von selbst
+- [x] Rennen und Bewegungsunschärfe nur mit gehaltener Sprinttaste
+- [ ] Größere Karten und verwickeltere Lagen
+- [ ] Offene Welt: ein erfundenes Mafiaviertel
 
 ## Avoid
 - automatisches Schießen, Retro-Look, Heilung, Kontrollpunkte, Browser

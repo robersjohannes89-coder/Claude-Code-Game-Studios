@@ -49,6 +49,8 @@ static func pmat(sh: String, a: String, n := "", rough := 1.0, sss := 0.0, who :
 	m.set_shader_parameter("tex_a", load("res://assets/people/" + a))
 	if n != "": m.set_shader_parameter("tex_n", load("res://assets/people/" + n))
 	elif sh != "suit": m.set_shader_parameter("use_n", 0.0)
+	if sss > 0.0: m.set_shader_parameter("tex_b", GameAssets.tex("leather_n.png"))
+	if sh == "suit": m.set_shader_parameter("tex_m", GameAssets.tex("layers_m.png")); m.set_shader_parameter("tex_w", GameAssets.tex("fabric_n.png"))
 	m.set_shader_parameter("rough_mul", rough); m.set_shader_parameter("sss", sss)
 	_mcache[key] = m
 	return m
@@ -64,6 +66,7 @@ func setup(k: String, wpn := "") -> void:
 	for n in root.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D; meshes.append(mi)
 		mi.extra_cull_margin = 1.0
+		if n.name.begins_with("fine"): mi.lod_bias = 100.0 # thinned out, strands leave bald spots
 		for i in mi.mesh.get_surface_count():
 			var nm: String = mi.mesh.surface_get_material(i).resource_name
 			var m: Material
@@ -239,10 +242,10 @@ func muzzle_pos() -> Vector3:
 	return weapon.global_transform * muzzle if weapon else bone("hand_R")
 
 func set_light(c: Vector3) -> void:
-	_lp = c
-	for m in meshes: m.set_instance_shader_parameter("probe", c)
-	for k in worn: GameAssets.set_probe(worn[k], c)
-	if weapon: GameAssets.set_probe(weapon, c)
+	_lp = c; var s := GameAssets.sun_at(global_position + Vector3.UP) if GameAssets.gold and is_inside_tree() else 0.0
+	for m in meshes: m.set_instance_shader_parameter("probe", c); m.set_instance_shader_parameter("sunv", s)
+	for k in worn: GameAssets.set_probe(worn[k], c, s)
+	if weapon: GameAssets.set_probe(weapon, c, s)
 
 ## gear on the head: gasmask or goggles, placed by the eyes of this figure
 var worn := {}

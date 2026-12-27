@@ -266,7 +266,8 @@
    -0.085,
    0.09
   ],
-  "hands": "side"
+  "hands": "side",
+  "pitch": 0.88
  },
  "taser": {
   "name": "Taser",
@@ -601,5 +602,164 @@
    -0.075
   ],
   "hands": "smg"
+ },
+ "p57": {
+  "name": "Five-seveN",
+  "slot": "pistol",
+  "model": "pistol57",
+  "sound": "pistol",
+  "mag": 20,
+  "big": 20,
+  "mags": 3,
+  "rpm": 400,
+  "auto": false,
+  "pellets": 1,
+  "damage": 0.74,
+  "recoil": 0.0165,
+  "spread_hip": 0.018,
+  "spread_ads": 0.0028,
+  "reload": 1.6,
+  "noise": 23,
+  "move": 1.0,
+  "ads_t": 6.8,
+  "optic": [
+   0.0415,
+   0.022
+  ],
+  "muzzle": [
+   0.0292,
+   -0.1475
+  ],
+  "supp": [
+   "supp9",
+   0.135
+  ],
+  "hip": [
+   0.085,
+   -0.125,
+   -0.36
+  ],
+  "eye": -0.36,
+  "hand": [
+   0.03,
+   -0.045,
+   0.115
+  ],
+  "fore": [
+   -0.045,
+   -0.085,
+   0.09
+  ],
+  "hands": "side",
+  "pitch": 1.12
+ },
+ "p99": {
+  "name": "P99",
+  "slot": "pistol",
+  "model": "pistol99",
+  "sound": "pistol",
+  "mag": 16,
+  "big": 16,
+  "mags": 3,
+  "rpm": 380,
+  "auto": false,
+  "pellets": 1,
+  "damage": 0.8,
+  "recoil": 0.023,
+  "spread_hip": 0.018,
+  "spread_ads": 0.0037,
+  "reload": 1.45,
+  "noise": 22,
+  "move": 1.0,
+  "ads_t": 8.0,
+  "optic": [
+   0.0415,
+   0.022
+  ],
+  "muzzle": [
+   0.0292,
+   -0.131
+  ],
+  "supp": [
+   "supp9",
+   0.135
+  ],
+  "hip": [
+   0.085,
+   -0.125,
+   -0.36
+  ],
+  "eye": -0.36,
+  "hand": [
+   0.03,
+   -0.045,
+   0.115
+  ],
+  "fore": [
+   -0.045,
+   -0.085,
+   0.09
+  ],
+  "hands": "side",
+  "pitch": 1.04
+ },
+ "wa": {
+  "name": "WA 2000",
+  "slot": "rifle",
+  "model": "wa",
+  "sound": "sr",
+  "mag": 6,
+  "big": 6,
+  "mags": 3,
+  "rpm": 110,
+  "auto": false,
+  "pellets": 1,
+  "damage": 3.0,
+  "recoil": 0.04,
+  "spread_hip": 0.03,
+  "spread_ads": 0.00032,
+  "reload": 2.6,
+  "noise": 85,
+  "move": 0.97,
+  "ads_t": 4.2,
+  "optic": [
+   0.0646,
+   -0.05
+  ],
+  "laser": [
+   0.0646,
+   -0.1
+  ],
+  "grip": [
+   -0.008,
+   -0.44
+  ],
+  "muzzle": [
+   0.025,
+   -0.567
+  ],
+  "supp": [
+   "suppsr",
+   0.225
+  ],
+  "hip": [
+   0.14,
+   -0.2,
+   -0.34
+  ],
+  "eye": -0.2,
+  "hand": [
+   0.036,
+   -0.062,
+   0.126
+  ],
+  "fore": [
+   -0.05,
+   -0.058,
+   -0.2
+  ],
+  "hands": "long",
+  "pitch": 1.05,
+  "semi": true
  }
 }

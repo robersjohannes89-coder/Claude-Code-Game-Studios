@@ -14,6 +14,9 @@ var thr: Enemy = null        ## whom he is covering
 var thr_t := 0.0             ## how long already
 var job: Enemy = null        ## whom he goes to cuff
 var job_t := 0.0
+var work_t := 0.0            ## the same for guns, hostages and bodies
+var quiet := false           ## a silencer sits on his rifle
+var task := {}               ## a hostage to secure or a body to look at: {k, o, pos, kind}
 var pick := {}               ## the weapon he goes to secure
 var darts := 2
 var goal := Vector3.INF
@@ -33,8 +36,16 @@ var _seen := {}
 
 func init_mate(i: int, p: Vector3, yaw: float) -> void:
 	idx = i; call_name = ["Berg", "Wolf", "Kern"][i]; var c: Dictionary = Game.T.mates; hp = c.hp; armor = int(c.armor); darts = int(c.darts)
-	setup("officer"); arm(Loadout.issue(), false, Vector3(0, 0.027, -0.72 if Loadout.kit.muzzle == "supp" else -0.56))
+	quiet = Loadout.kit.muzzle == "supp"; setup("officer"); arm(Loadout.issue(quiet), false, _tip())
 	scale = Vector3.ONE * [1.02, 0.97, 1.0][i]; position = p; _yaw = yaw; face = yaw; rotation.y = yaw; _think = i * 0.05
+
+func _tip() -> Vector3: return Vector3(0, 0.027, -0.72 if quiet else -0.56)
+## screws the silencer on; it stays on afterwards
+func silence() -> void:
+	if quiet or not alive(): return
+	quiet = true; var w := Loadout.issue(true); Sfx.at("gun_safe", position + Vector3.UP, -10.0); _fire = maxf(_fire, 1.2)
+	if _gun.is_empty(): weapon.queue_free(); arm(w, false, _tip()); GameAssets.set_probe(w, _lp)
+	else: _gun[0].queue_free(); w.visible = false; skel.add_child(w); GameAssets.set_probe(w, _lp); _gun = [w, _tip()]
 
 var _gun: Array = []         ## [node, muzzle] while the taser is in his hands
 ## changes what he holds; the rifle hangs out of sight meanwhile
@@ -54,7 +65,7 @@ func laser() -> bool: return false
 func say(n: String, variants := 1, txt := "", db := 0.0) -> void:
 	if Game.me.team.say_t > 0.0 and txt == "": return
 	Game.me.team.say_t = 1.6; var i := str(randi() % variants) if variants > 1 else ""
-	Sfx.at("v/mate%d_%s%s" % [idx, n, i], head(), db, 1.0, Game.me.muffled(position))
+	Sfx.at("v/mate%d_%s%s" % [idx, n, i], head(), db - (9.0 if Game.me.team.hush() else 0.0), 1.0, Game.me.muffled(position))
 	if txt != "": Game.me.sub(call_name + ": " + txt)
 
 ## one of the suspects (or the officer by mistake) has hit him
@@ -90,7 +101,7 @@ func _physics_process(dt: float) -> void:
 			_step -= dt * speed
 			if _step <= 0.0:
 				_step = 0.75; var fl := Game.me.floor_at(position); Sfx.at("step_%s%d" % [fl, randi() % 4], position, -11.0, 1.0, Game.me.muffled(position))
-				Game.me.noise(position, 1.6 if speed < 2.4 or Game.me.player.crouched else 3.2)
+				Game.me.noise(position, (1.6 if speed < 2.4 or Game.me.player.crouched else 3.2) * (float(Game.T.mates.quiet_noise) if Game.me.team.quiet else 1.0))
 
 # ---------- eyes ----------
 func _scan() -> void:
@@ -142,11 +153,11 @@ func _act(dt: float) -> void:
 	# 2. undecided: hold him at gunpoint and talk, the taser before the gun
 	if thr and thr.st == Enemy.S.HOLD:
 		_stay(dt); pose = "aim"; _yaw = _to(thr.position); team.shout(self, thr)
-		if thr_t > (1.0 if team.less else 3.2) and thr.position.distance_to(position) < (7.0 if team.less else 5.5) and darts > 0 and _fire <= 0.0 and _safe(head(), thr.bone("chest")) and team.may_tase(thr): _tase()
+		if thr_t > (1.0 if team.less or team.quiet else 3.2) and thr.position.distance_to(position) < (7.0 if team.less or team.quiet else 5.5) and darts > 0 and _fire <= 0.0 and _safe(head(), thr.bone("chest")) and team.may_tase(thr): _tase()
 		return
 	# 3. knows nothing yet: only watch him, unless we are going in
 	if thr and thr.st in [Enemy.S.IDLE, Enemy.S.SUSPECT] and thr.stun <= 0.0:
-		if team.phase == "enter" or g.alarm_on: team.shout(self, thr)
+		if (team.phase == "enter" or g.alarm_on) and not team.hush(): team.shout(self, thr)
 		if thr.position.distance_to(position) < 7.0: _stay(dt); pose = "aim"; _yaw = _to(thr.position); return
 	_work(dt)
 
@@ -162,12 +173,22 @@ func _work(dt: float) -> void:
 		else: _go(dt, job.position, 2.6)
 		return
 	if not pick.is_empty() and (pick.safe or not Game.me.props.guns.any(func(q): return is_same(q, pick))): pick = {}
-	if pick.is_empty() and thr == null and Engine.get_physics_frames() % 15 == idx: pick = team.next_gun(self); job_t = 0.0
+	if pick.is_empty() and thr == null and Engine.get_physics_frames() % 15 == idx: pick = team.next_gun(self); work_t = work_t if pick.is_empty() else 0.0
 	if not pick.is_empty():
 		if Vector2(pick.pos.x - position.x, pick.pos.z - position.z).length() < 0.95:
-			_stay(dt); _yaw = _to(pick.pos); pose = "low"; job_t += dt
-			if job_t >= 0.9: Game.me.props.secure(pick); pick = {}; say("gun", 1, "Waffe gesichert.")
-		else: _go(dt, pick.pos, 2.3); job_t -= dt * 0.1; if job_t < -0.8: pick = {}
+			_stay(dt); _yaw = _to(pick.pos); pose = "low"; work_t += dt
+			if work_t >= 0.9: Game.me.props.secure(pick); pick = {}; Game.me.voice_t = maxf(Game.me.voice_t, 1.2); say("gun", 1, "Waffe gesichert.")
+		else: _go(dt, pick.pos, 2.3); work_t -= dt * 0.1; if work_t < -0.8: pick = {}
+		return
+	if not task.is_empty() and not team.open_task(task): task = {}
+	if task.is_empty() and thr == null and Engine.get_physics_frames() % 15 == (idx + 7) % 15: task = team.next_task(self); work_t = 0.0
+	if not task.is_empty():
+		var v := Vector2(task.pos.x - position.x, task.pos.z - position.z).length(); var c: Dictionary = Game.T.mates; var free: bool = task.k == "free"
+		if v < (1.2 if free else 1.5) + (0.4 if work_t > 0.0 else 0.0): # once there, small steps aside do not count
+			_stay(dt); _yaw = _to(task.pos); pose = "low" if v > 0.3 else "ready"; work_t = maxf(work_t, 0.0) + dt
+			if free and work_t >= float(c.free_time): Game.me.free_hostage(task.o); task = {}; say("host", 1, "Die Geisel ist gesichert.")
+			elif not free and work_t >= float(c.check_time) and Game.me.voice_t <= 0.0 and team.say_t <= 0.0: var t := task; task = {}; Game.me.report(t.o, t.kind, self)
+		else: _go(dt, task.pos, 2.3); work_t -= dt * 0.1; if work_t < -1.2: team.skip(self, task.o); task = {}
 		return
 	goal = team.place(self)
 	var d := Vector2(goal.x - position.x, goal.z - position.z).length(); var near := 0.3 if team.phase != "" or team.posted else 0.55
@@ -192,8 +213,9 @@ func _go(dt: float, to: Vector3, v: float) -> void:
 	if dr and dr == Game.me.team._door and Game.me.team.phase in ["flank", "ready"]: dr = null # that one stays shut for now
 	if dr and not dr.is_open():
 		if Game.me.team.phase == "stack": _stay(dt); return
-		dr.set_open(true); Game.me.noise(dr.mid, 2.0)
+		dr.set_open(true); Game.me.noise(dr.mid, 1.0 if Game.me.team.quiet else 2.0)
 	if dr and dr.amount < 0.5: speed = 0.0; vel = Vector3.ZERO; _yaw = _to(t); pose = "ready"; return
+	if Game.me.team.hush(): v = minf(v, maxf(float(Game.T.mates.quiet_pace), Game.me.player.velocity.length() * 1.05))
 	vel = vel.lerp(w * v, 1.0 - exp(-dt * 9.0)); speed = vel.length(); var n := position + vel * dt
 	if Game.me.walkable(n) or not Game.me.walkable(position): position = n
 	else: position += w * v * dt
@@ -220,7 +242,7 @@ func _apart(dt: float) -> void:
 
 # ---------- hands ----------
 func _shoot(at: Vector3) -> void:
-	var g := Game.me; var o := head(); var c: Dictionary = Game.T.mates; var quiet: bool = Loadout.kit.muzzle == "supp"
+	var g := Game.me; var o := head(); var c: Dictionary = Game.T.mates
 	var sp: float = c.spread; var d := (at - o).normalized(); d = (d + Vector3(randfn(0, sp), randfn(0, sp), randfn(0, sp)) * 0.7).normalized()
 	for x in g.hostages: # finger off the trigger when the very line of this shot passes a hostage
 		if x.dead: continue

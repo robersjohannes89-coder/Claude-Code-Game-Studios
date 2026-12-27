@@ -32,8 +32,11 @@ func setup(gm: Game) -> void:
 		var ra := g.room_at(c + inn * 0.6); var rb := g.room_at(c - inn * 0.6); var room := ra if ra != "aussen" and ra != "" else rb
 		if room == "aussen" or room == "" or (ra == rb): continue
 		if room == rb: inn = -inn
-		var wide := absf((b - a).dot(along)); var high := b.y - a.y; var d := (inn + Vector3.DOWN * 0.62 + along * 0.22).normalized(); var ln := minf(4.2, b.y / absf(d.y))
-		_add(-1, room, Transform3D(Basis(along * wide, Vector3.UP * high, -d * ln), c + d * ln * 0.5), Vector4(maxf(1.0, roundf(wide / 1.1)), 0, 0, 1), Color(0.50, 0.68, 1.0), 0.034)
+		var wide := absf((b - a).dot(along)); var high := b.y - a.y; var d := (inn + Vector3.DOWN * 0.62 + along * 0.22).normalized(); var ln := minf(4.2, b.y / absf(d.y)); var pw := 0.034; var tone := Color(0.50, 0.68, 1.0)
+		if GameAssets.gold: # the evening sun, where it reaches the window
+			d = -GameAssets.sun; if d.dot(inn) < 0.12 or GameAssets.sun_at(c + inn * 0.25) + GameAssets.sun_at(c + inn * 0.7) < 0.3: continue
+			ln = minf(9.0, b.y / absf(d.y)); pw = 0.085; tone = Color(1.0, 0.56, 0.24)
+		_add(-1, room, Transform3D(Basis(along * wide, Vector3.UP * high, -d * ln), c + d * ln * 0.5), Vector4(maxf(1.0, roundf(wide / 1.1)), 0, 0, 1), tone, pw)
 	_air = MeshInstance3D.new(); var qm := QuadMesh.new(); _air.mesh = qm; var am := ShaderMaterial.new(); am.shader = load("res://shaders/torchair.gdshader"); am.render_priority = 4; _air.material_override = am; _air.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; _air.extra_cull_margin = 100.0; add_child(_air)
 
 static func _tone(p: Vector3) -> Color:

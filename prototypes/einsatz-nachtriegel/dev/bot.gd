@@ -12,6 +12,7 @@ func _ready() -> void:
 				for i in 2: await RenderingServer.frame_post_draw
 				get_viewport().get_texture().get_image().save_png(c[1])
 			"call": m.call(c[1])
+			"time": Game.daytime = int(c[1]) # 0 as planned, 1 night, 2 evening sun
 			"mission": m.mission = m.missions[c[1]]
 			"sniper": m.mission = Missions.snipers()[c[1]]
 			"rsniper": m.mission = Missions.random_sniper(c[1], c[2])
@@ -51,7 +52,7 @@ func _ready() -> void:
 			"fight": g.enemies[int(c[1])]._enter_fight(0.2, g.player.position)
 			"giveup": g.enemies[int(c[1])].give_up()
 			"print": print("VP ", get_viewport().get_visible_rect().size, " win ", get_window().size, " pos ", g.player.position, " d0 ", g.doors[0].target); print("STATE t=%.1f room=%s hp=%s armor=%d alarm=%s use=%s door=%s en=%s goals=%s fps=%d" % [g.time, g.room_at(g.player.position), g.player.hp, g.player.armor, g.alarm_on, g.use.get("k", "-"), g.door_use.id if g.door_use else "-", str(g.enemies.map(func(e): return Enemy.S.keys()[e.st])), str(g.goal_list()), Engine.get_frames_per_second()])
-			"pstat": print("P gun=%s ads=%s reload=%.1f bangs=%d yaw=%.2f fire=%s flash=%.2f" % [g.player.guns, g.player.ads, g.player.reload_t, g.player.bangs, g.player.yaw, g.player.fire_held, g.player.flash])
+			"pstat": print("P gun=%s ads=%s reload=%.1f bangs=%d yaw=%.2f fire=%s flash=%.2f speed=%.2f run=%s blur=%s" % [g.player.guns, g.player.ads, g.player.reload_t, g.player.bangs, g.player.yaw, g.player.fire_held, g.player.flash, Vector2(g.player.velocity.x, g.player.velocity.z).length(), g.player.sprinting, g.hud.speed.visible])
 			"tac": var e := g.enemies[int(c[1])]; e.st = Enemy.S.FIGHT; e.tac = c[2]; e.tac_t = 99.0; e.process_mode = Node.PROCESS_MODE_INHERIT; e.last_seen = g.player.position; e.react = 99.0; e.shots_left = 3; e.lost_t = 0.0
 			"killh": g._kill_hostage(g.hostages[int(c[1])], "Du hast eine Geisel getroffen.")
 			"kill": g.enemies[int(c[1])].damage(9.0, "head", Vector3(0, 0, -1))
@@ -74,8 +75,16 @@ func _ready() -> void:
 			"order": print("ORDER ", g.team.order, " ", g.team.phase, " btn ", g.hud.btn.keys())
 			"norender": get_viewport().disable_3d = true # dev only: input checks without the slow software renderer
 			"crew": await _teamrun(g)
+			"hush": await _hush(g)
+			"reach": _bad = []; for q in g.enemies.map(func(e): return [e.info.kind, e.position]) + g.hostages.map(func(h): return ["host", h.node.position]) + g.objs.map(func(o): return ["obj", Vector3(o.pos.x, 0, o.pos.z)]): var w := g.find_path(g.player.position, q[1]); if w.is_empty() or w[-1].distance_to(q[1]) > 0.9: _bad.append([q[0], q[1], w[-1] if w.size() else null])
+			"reachm":
+				var M: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps.json")); M = M.get("maps", M)[g.mission.map]; _bad = []
+				for k in ["foes", "hostages", "objects"]: for q in M.get(k, []): var l: Array = q if q is Array else q.get("pos", [0, 0]); var v := Vector3(l[0], 0, l[-2] if l.size() > 2 else l[1]); var w := g.find_path(g.player.position, v); if w.is_empty() or w[-1].distance_to(v) > (1.5 if k == "objects" else 0.9): _bad.append([k, q])
+				print("REACHM ", g.mission.map, " ", _bad)
+			"reachp": print("REACH ", g.mission.map, " solid=", g.enemies.filter(func(e): return not g.walkable(e.position)).size(), " ", _bad)
 			"auto": await _auto(g, c[1])
 	get_tree().quit()
+var _bad := []
 func _t(i: int, p: Vector2, d: bool) -> void: var e := InputEventScreenTouch.new(); e.index = i; e.position = p; e.pressed = d; Input.parse_input_event(e)
 ## what one temperament does: how = see (meets the officer), dark (the lamps are shot), gas, noise (a loud shot next door)
 func _beh(g: Game, k: String, how: String, secs: float) -> void:
@@ -102,6 +111,26 @@ func _beh(g: Game, k: String, how: String, secs: float) -> void:
 	print("BEH %s/%s %s" % [k, how, out])
 
 # the officer only gives orders: the team clears room after room
+## order "stay quiet", then a body, a loose gun and a hostage nearby: the colleagues have to look after all three on their own
+func _hush(g: Game) -> void:
+	var p := g.player; p.hp = 9999.0; var was: bool = g.team.mates[0].quiet; g.team.command("less"); await get_tree().create_timer(0.3).timeout; g.team.command("quiet"); await get_tree().create_timer(0.3).timeout; g.team.command("less"); await get_tree().create_timer(0.3).timeout
+	print("HUSH silencer before=%s after=%s gun=%s vis=%s label=%s" % [was, g.team.mates.map(func(m): return m.quiet), g.team.mates.map(func(m): return m._gun.size()), g.team.mates.map(func(m): return m.weapon.visible and m.weapon.find_child("supp", true, false) != null), g.team.label(8)])
+	for i in g.hostages.size() + 1:
+		if g.over: break
+		var x = g.hostages[i] if i < g.hostages.size() else null; var e: Enemy = null
+		for q in g.enemies: if not q.done() and (x == null or g.room_at(q.position) == g.room_at(x.node.position)): e = q; break
+		if e == null and x == null: break
+		for q in g.enemies: if q != e and not q.done() and x and g.room_at(q.position) == g.room_at(x.node.position): q.damage(9.0, "head", Vector3.FORWARD)
+		p.position = g.free_pos((x.node.position if x else e.position) + Vector3(1.6, 0, 0.4)); g.team._crumbs = [p.position]
+		for m in g.team.mates: m.position = g.free_pos(p.position + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))); m._path = []
+		if e: e.damage(9.0, "head", Vector3.FORWARD)
+		var t := 0.0
+		while t < 24.0 and not g.over:
+			await get_tree().create_timer(0.1).timeout; t += 0.1
+			if fmod(t, 6.0) < 0.1: print("  HUSH ", g.team.mates.map(func(m): return [m.alive(), m.position, m.thr != null, m.job != null, m.pick.is_empty(), m.task.get("k", "-"), snappedf(m.work_t, 0.1), m.speed, m.task.get("pos"), m.pick.get("pos"), str(m.thr.st) if m.thr else "-"]), " vt=", g.voice_t, " st=", g.team.say_t, " loose=", g.props.loose().map(func(q): return q.pos), " host=", g.hostages.map(func(h): return h.node.position), " phase=", g.team.phase, " ", g.team.order)
+			if (x == null or x.safe) and g.unreported().is_empty() and g.props.loose().is_empty(): break
+		print("HUSH room=%s t=%.1f told=%d open=%d loose=%d host=%s alarm=%s over=%s" % [g.room_at(p.position), t, g._told.size(), g.unreported().size(), g.props.loose().size(), x.safe if x else "-", g.alarm_on, g.over])
+
 func _teamrun(g: Game) -> void:
 	var p := g.player; var seen := {g.room_at(p.position): true}; p.hp = 9999.0
 	for k in 12:

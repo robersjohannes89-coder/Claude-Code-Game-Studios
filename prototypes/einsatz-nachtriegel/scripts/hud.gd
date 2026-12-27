@@ -63,6 +63,7 @@ func _layout() -> void:
 		"shout": {"c": Vector2(e.x - 214, e.y - 306), "r": 46.0, "i": "shout"},
 		"bang": {"c": Vector2(e.x - 58, e.y - 306), "r": 40.0, "i": "bang", "n": str(p.bangs), "off": p.bangs == 0},
 		"swap": {"c": Vector2(e.x - 58, e.y - 408), "r": 36.0, "i": "swap"},
+		"run": {"c": Vector2(e.x - 404, e.y - 164), "r": 44.0, "i": "run", "on": p.run_key},
 		"crouch": {"c": Vector2(e.x - 400, e.y - 58), "r": 40.0, "i": "crouch", "on": p.crouched},
 		"taser": {"c": Vector2(e.x - 262, e.y - 408), "r": 36.0, "i": "taser", "on": p.cur == "taser", "n": str(p.guns.taser.n), "off": p.guns.taser.n + p.guns.taser.mags == 0},
 		"torch": {"c": Vector2(e.x - 158, e.y - 408), "r": 32.0, "i": "torch", "on": p.torch_on},
@@ -81,8 +82,8 @@ func _layout() -> void:
 	var x := s.get_center().x; var y := e.y - 132.0
 	if menu_t > 0.0 and btn.has("team"):
 		for i in Team.MENU.size():
-			var q: Array = Team.MENU[i]; var nd: bool = q[0] in ["bang", "side", "clear"] and g.team_door == null and not (q[0] == "clear" and g.team.phase == "ready"); var bx := Rect2(s.position.x + 150 + (i % 2) * 252, e.y - 468 + (i / 2) * 66, 244, 58)
-			btn["m_" + q[0]] = {"c": bx.get_center(), "r": 0.0, "i": "", "box": bx, "t": "Auf Schusswaffe umstellen" if q[0] == "less" and g.team.less else q[1], "off": nd, "on": q[0] == g.team.order and g.team.phase == "" or q[0] == "less" and g.team.less or q[0] == "flank" and g.team.phase in ["flank", "ready"]}
+			var q: Array = Team.MENU[i]; var nd: bool = q[0] in ["bang", "side", "clear"] and g.team_door == null and not (q[0] == "clear" and g.team.phase == "ready"); var bx := Rect2(s.position.x + 150 + (i % 2) * 252, e.y - 500 + (i / 2) * 66, 244, 58)
+			btn["m_" + q[0]] = {"c": bx.get_center(), "r": 0.0, "i": "", "box": bx, "t": g.team.label(i), "off": nd, "on": q[0] == g.team.order and g.team.phase == "" or q[0] == "less" and g.team.less or q[0] == "quiet" and g.team.quiet or q[0] == "flank" and g.team.phase in ["flank", "ready"]}
 	if not g.use.is_empty(): btn["use"] = {"c": Vector2(x, y), "r": 50.0, "i": "shout" if g.use.k == "rep" else "hand", "l": g.use.t, "p": g.use_t}
 	elif d and p.peek == null:
 		btn["d_open"] = {"c": Vector2(x - 118, y), "r": 46.0, "i": "door", "l": "SCHLIESSEN" if d.is_open() else "ÖFFNEN"}
@@ -101,7 +102,7 @@ func _input(ev: InputEvent) -> void:
 	elif ev is InputEventScreenDrag:
 		var r: String = fingers.get(ev.index, "")
 		if r == "stick": stick = (ev.position - stick0).limit_length(88.0) / 88.0; g.player.move_in = stick if stick.length() > 0.14 else Vector2.ZERO
-		elif r in ["look", "fire", "ads", "d_peek"]: g.player.look(ev.relative)
+		elif r in ["look", "fire", "ads", "d_peek", "run"]: g.player.look(ev.relative)
 	elif touch: return
 	elif ev is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: g.player.look(ev.relative * 0.6)
 	elif ev is InputEventMouseButton:
@@ -113,7 +114,7 @@ func _input(ev: InputEvent) -> void:
 			g.use_held = ev.pressed
 			if ev.pressed and g.use.is_empty(): g.door_action("open")
 		elif k == KEY_V: g.set_peek(ev.pressed)
-		elif ev.pressed and menu_t > 0.0 and k >= KEY_1 and k <= KEY_8: pick_order(Team.MENU[k - KEY_1][0])
+		elif ev.pressed and menu_t > 0.0 and k >= KEY_1 and k <= KEY_9: pick_order(Team.MENU[k - KEY_1][0])
 		elif ev.pressed:
 			match k:
 				KEY_R: g.player.act("reload")
@@ -165,10 +166,11 @@ func _up(i: int) -> void:
 		"fire": g.player.fire_held = fingers.values().has("fire")
 		"use": g.use_held = false
 		"breath": g.player.hold_b = false
+		"run": g.player.run_key = false
 		"d_peek": g.set_peek(false)
 
 func release_all() -> void:
-	fingers.clear(); stick = Vector2.ZERO; g.player.move_in = Vector2.ZERO; g.player.fire_held = false; g.player.hold_b = false; g.use_held = false; g.set_peek(false)
+	fingers.clear(); stick = Vector2.ZERO; g.player.move_in = Vector2.ZERO; g.player.fire_held = false; g.player.hold_b = false; g.player.run_key = false; g.use_held = false; g.set_peek(false)
 
 func _process(dt: float) -> void:
 	if g == null or g.player == null: return
@@ -179,7 +181,7 @@ func _process(dt: float) -> void:
 	_rush(dt)
 	if g.over: return
 	if not touch and g.snipe: p.hold_b = Input.is_physical_key_pressed(KEY_SHIFT) and p.ads
-	if not touch: p.run_key = Input.is_physical_key_pressed(KEY_SHIFT)
+	if not touch and not g.hold_input: p.run_key = Input.is_physical_key_pressed(KEY_SHIFT)
 	if not touch and not g.hold_input: p.move_in = Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))).limit_length(1.0)
 	_layout(); draw.queue_redraw()
 
@@ -263,7 +265,7 @@ func _paint() -> void:
 		draw.draw_rect(Rect2(c.x - w * 0.5 - 14, yy - 28, w + 28, 38), Color(0, 0, 0, 0.45 * a)); txt(Vector2(c.x, yy), subs, 27, Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER, FM)
 	if touch: _paint_touch()
 	else:
-		if menu_t > 0.0: for i in Team.MENU.size(): txt(Vector2(s.position.x, s.end.y - 250 + i * 30), "%d  %s" % [i + 1, "Auf Schusswaffe umstellen" if i == 7 and g.team.less else Team.MENU[i][1]], 24, INK)
+		if menu_t > 0.0: for i in Team.MENU.size(): txt(Vector2(s.position.x, s.end.y - 280 + i * 30), "%d  %s" % [i + 1, g.team.label(i)], 24, INK)
 		var h := ""
 		if not g.use.is_empty(): h = "E halten: " + String(g.use.t).capitalize()
 		elif g.door_use: h = "E öffnen/schließen   V spähen   B rammen"
@@ -339,6 +341,7 @@ func _icon(i: String, c: Vector2, r: float, col: Color) -> void:
 		"team":
 			for q in [[-0.52, 0.1, 0.8], [0.52, 0.1, 0.8], [0.0, 0.0, 1.0]]: var o := c + Vector2(q[0], q[1]) * r; draw.draw_circle(o - Vector2(0, 0.42) * r * q[2], r * 0.24 * q[2], col); draw.draw_arc(o + Vector2(0, 0.55) * r * q[2], r * 0.44 * q[2], PI, TAU, 20, col, w * 1.6, true)
 		"crouch": L.call([[-0.62, -0.78], [0, -0.22], [0.62, -0.78]]); L.call([[-0.62, -0.2], [0, 0.36], [0.62, -0.2]]); L.call([[-0.8, 0.82], [0.8, 0.82]])
+		"run": draw.draw_circle(c + Vector2(0.24, -0.78) * r, r * 0.2, col); L.call([[0.12, -0.5], [-0.12, 0.08], [0.3, 0.36], [0.16, 0.9]]); L.call([[-0.12, 0.08], [-0.36, 0.46], [-0.86, 0.5]]); L.call([[0.12, -0.42], [-0.42, -0.3], [-0.62, 0.06]]); L.call([[0.12, -0.42], [0.42, -0.06], [0.78, -0.2]])
 		"prone": draw.draw_circle(c + Vector2(-0.72, 0.02) * r, r * 0.22, col); L.call([[-0.42, 0.22], [0.98, 0.42]]); L.call([[-0.36, 0.24], [-0.56, 0.62], [-0.95, 0.62]]); L.call([[-1.0, 0.86], [1.0, 0.86]])
 		"breath": for q in [[-0.4, 0.75], [0.0, 1.0], [0.4, 0.75]]: L.call([[-q[1], q[0]], [q[1] * 0.55, q[0]]]); draw.draw_arc(c + Vector2(q[1] * 0.55, q[0] - 0.17) * r, r * 0.17, -PI * 0.9, PI * 0.5, 14, col, w, true)
 		"torch":

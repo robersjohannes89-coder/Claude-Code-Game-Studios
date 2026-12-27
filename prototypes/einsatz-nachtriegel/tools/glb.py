@@ -77,6 +77,35 @@ def write_glb(path, meshes, skeleton=None):
     with open(path,"wb") as f:
         f.write(struct.pack("<III",0x46546C67,2,12+8+len(js)+8+len(buf))); f.write(struct.pack("<II",len(js),0x4E4F534A)+js); f.write(struct.pack("<II",len(buf),0x004E4942)+bytes(buf))
 
+# ---------- how fine ----------
+# FINE: things held in the hand or seen up close; otherwise furniture. chord = longest straight piece on a round shape.
+class Q_: chord=.012; lo=12; hi=36; fine=False
+def fine(): Q_.chord=.0011; Q_.lo=16; Q_.hi=64; Q_.fine=True
+def nseg(r,n): return int(max(n,min(Q_.hi,max(Q_.lo,np.ceil(2*np.pi*r/Q_.chord)))))
+def bseg(bev,seg): return max(seg,(3 if bev>=.004 else 2 if bev>=.002 else 1) if Q_.fine else (2 if bev>=.02 else 1))
+def smooth_line(p,k):
+    """Catmull-Rom through the points"""
+    if len(p)<3: return p
+    q=np.concatenate([[2*p[0]-p[1]],p,[2*p[-1]-p[-2]]]); out=[]
+    for i in range(1,len(q)-2):
+        a,b,c,d=q[i-1:i+3]
+        for t in np.arange(k)/k: out.append(.5*(2*b+(c-a)*t+(2*a-5*b+4*c-d)*t*t+(3*b-a-3*c+d)*t**3))
+    return np.array(out+[p[-1]])
+def round_poly(p,r):
+    """sharp corners of an outline become small arcs; returns ring(d) = the same outline moved inwards by d, point for point, and the most it can be moved"""
+    n=len(p); e=np.roll(p,-1,0)-p; le=np.linalg.norm(e,axis=1); e=e/le[:,None]; h=np.roll(e,1,0) # sides before and after each corner
+    turn=np.arctan2(h[:,0]*e[:,1]-h[:,1]*e[:,0],(h*e).sum(1)); tn=np.tan(np.clip(turn/2,-1.3,1.3)); en=np.stack([e[:,1],-e[:,0]],1); mit=en+np.roll(en,1,0); mit/=np.maximum((mit*en).sum(1,keepdims=True),.15)
+    eat=tn+np.roll(tn,-1); most=min([.8*l/t for l,t in zip(le,eat) if t>.02],default=1e9) # a side gets shorter by eat*d
+    sharp=np.abs(turn)>=np.radians(24); d0=np.minimum(r*np.abs(tn),.42*np.minimum(le,np.roll(le,1))); k=[max(1,int(np.ceil(abs(np.degrees(t))/(20 if Q_.fine else 34)))) for t in turn]
+    def ring(d):
+        out=[]; q=p-mit*d; l2=np.maximum(le-eat*d,0)
+        for i in range(n):
+            if not sharp[i]: out.append(q[i]); continue
+            c=max(d0[i]-d*tn[i],.12*d0[i]) if tn[i]>0 else d0[i]-d*tn[i]; c=min(c,.45*min(l2[i],l2[i-1])); A=q[i]-h[i]*c; C=q[i]+e[i]*c
+            for t in np.arange(k[i]+1)/k[i]: out.append((1-t)**2*A+2*t*(1-t)*q[i]+t*t*C)
+        return np.array(out)
+    return ring,most
+
 # ---------- shape builder ----------
 class B:
     """Accumulates triangles per material. Faces are CCW outward."""
@@ -94,7 +123,7 @@ class B:
             s.add(k,p,np.concatenate(v[3]),n,np.concatenate(v[2]))
     def box(s,mat,c,size,bev=0.006,seg=1,M=None,div=None):
         """bevelled box; round normals on the bevel; div = max quad size on faces"""
-        c=np.asarray(c,float); h=np.asarray(size,float)/2; b=min(bev,h.min()*0.99)
+        c=np.asarray(c,float); h=np.asarray(size,float)/2; b=min(bev,h.min()*0.99); seg=bseg(b,seg)
         P=[];N=[];I=[]; k=0
         def coords(hh):
             inner=hh-b
@@ -129,7 +158,7 @@ class B:
         s.add(mat,P,np.array(I),N,uv); return s
     def lathe(s,mat,prof,c=(0,0,0),axis=1,n=20,M=None,smooth=35):
         """prof: [(r,h)] bottom->top, outward surface"""
-        prof=np.asarray(prof,float); P=[];N=[];I=[];U=[];k=0
+        prof=np.asarray(prof,float); n=nseg(prof[:,0].max(),n); P=[];N=[];I=[];U=[];k=0
         d=np.diff(prof,axis=0); fn=np.stack([d[:,1],-d[:,0]],1); fn/=np.linalg.norm(fn,axis=1,keepdims=True)+1e-9
         L=np.concatenate([[0],np.cumsum(np.linalg.norm(d,axis=1))])
         th=np.linspace(0,2*np.pi,n+1); cs,sn=np.cos(th),np.sin(th)
@@ -149,9 +178,10 @@ class B:
         if M is not None: P=P@M[:3,:3].T+M[:3,3]; N=N@M[:3,:3].T
         s.add(mat,P,np.concatenate(I),N,np.concatenate(U)); return s
     def cyl(s,mat,c,r,h,axis=1,n=16,bev=0.002,M=None):
-        b=min(bev,r*.5,h*.4); return s.lathe(mat,[(0,-h/2),(r-b,-h/2),(r,-h/2+b),(r,h/2-b),(r-b,h/2),(0,h/2)],c,axis,n,M)
+        b=min(bev,r*.5,h*.4); k=(4 if b>=.0015 else 2) if Q_.fine else (3 if b>=.01 else 1); a=np.linspace(0,np.pi/2,k+1)
+        lo=[(r-b+b*np.sin(t),-h/2+b-b*np.cos(t)) for t in a]; return s.lathe(mat,[(0,-h/2)]+lo+[(x,-y) for x,y in lo[::-1]]+[(0,h/2)],c,axis,n,M)
     def tube(s,mat,pts,r,n=8):
-        pts=np.asarray(pts,float); T=np.gradient(pts,axis=0); T/=np.linalg.norm(T,axis=1,keepdims=True)
+        pts=smooth_line(np.asarray(pts,float),5 if Q_.fine else 3); n=nseg(r,n); T=np.gradient(pts,axis=0); T/=np.linalg.norm(T,axis=1,keepdims=True)
         up=np.eye(3)[np.argmin(np.abs(T).max(0))]; P=[];N=[];k=0
         th=np.linspace(0,2*np.pi,n+1)
         for p,t in zip(pts,T):
@@ -159,24 +189,29 @@ class B:
             P.append(p+d*r);N.append(d)
         I=[]
         for j in range(len(pts)-1):
-            a=np.arange(n)+j*(n+1);b=a+n+1; I.append(np.stack([a,b+1,b,a,a+1,b+1],1).reshape(-1))
+            a=np.arange(n)+j*(n+1);b=a+n+1; I.append(np.stack([a,b,b+1,a,b+1,a+1],1).reshape(-1))
         s.add(mat,np.concatenate(P),np.concatenate(I),np.concatenate(N)); return s
     def prism(s,mat,poly,z0,z1,bev=0.0015,M=None):
-        """extrude a CCW polygon (x,y) along z with a small chamfer; works for concave via earclip"""
-        poly=np.asarray(poly,float); n=len(poly)
-        e=np.roll(poly,-1,0)-poly; en=np.stack([e[:,1],-e[:,0]],1); en/=np.linalg.norm(en,axis=1,keepdims=True)
-        vn=en+np.roll(en,1,0); vn/=np.maximum((vn*np.roll(en,1,0)).sum(1,keepdims=True),0.3)
-        ins=poly-vn*bev; tri=earclip(ins)
-        def ring(a,za,b,zb,sgn):
-            for j in range(n):
-                k=(j+1)%n; q=np.array([[*a[j],za],[*a[k],za],[*b[k],zb],[*b[j],zb]])
-                fn=np.cross(q[1]-q[0],q[2]-q[0]);fn/=np.linalg.norm(fn)+1e-12
-                X(q,[0,1,2,0,2,3],np.tile(fn,(4,1)))
+        """extrude a CCW polygon (x,y) along z; corners and edges are rounded with smooth normals; works for concave via earclip"""
+        poly=np.asarray(poly,float); per=np.linalg.norm(np.roll(poly,-1,0)-poly,axis=1); poly=poly[per>1e-7]; ring,most=round_poly(poly,bev*1.3); bev=min(bev,max(most,bev*.2),(z1-z0)*.49); poly=ring(0); n=len(poly)
+        e=np.roll(poly,-1,0)-poly; en=np.stack([e[:,1],-e[:,0]],1); en/=np.linalg.norm(en,axis=1,keepdims=True)+1e-12; pn=np.roll(en,1,0)
+        soft=(en*pn).sum(1)>np.cos(np.radians(42)); av=en+pn; av/=np.linalg.norm(av,axis=1,keepdims=True)+1e-12
+        k=(4 if bev>=.0025 else 3 if bev>=.0012 else 2 if bev>=.0008 else 1) if Q_.fine else 2; an=np.linspace(0,np.pi/2,k+1)
+        rings=[(bev*(1-np.sin(t)),z0+bev*(1-np.cos(t)),np.sin(t),-np.cos(t)) for t in an]+[(bev*(1-np.sin(t)),z1-bev*(1-np.cos(t)),np.sin(t),np.cos(t)) for t in an[::-1]]
+        A=np.where(soft[:,None],av,en); nx=np.roll(np.arange(n),-1); Bn=np.where(soft[nx][:,None],av[nx],en) # normals at the start and the end of every side
         def X(p,i,nn):
             p=np.asarray(p,float); u=boxuv(p,nn)
             if M is not None: p=p@M[:3,:3].T+M[:3,3]; nn=nn@M[:3,:3].T
-            s.add(mat,p,np.array(i),nn,u)
-        ring(poly,z0+bev,poly,z1-bev,1); ring(ins,z0,poly,z0+bev,1); ring(poly,z1-bev,ins,z1,1)
+            s.add(mat,p,np.asarray(i),nn,u)
+        P=[];N=[]
+        for ins,z,c,w in rings:
+            q=ring(ins); P+=[np.column_stack([q,np.full(n,z)]),np.column_stack([q[nx],np.full(n,z)])]; N+=[np.column_stack([A*c,np.full(n,w)]),np.column_stack([Bn*c,np.full(n,w)])]
+        a=np.arange(n); I=[]
+        for r_ in range(len(rings)-1): o=2*n*r_; I.append(np.stack([o+a,o+n+a,o+3*n+a,o+a,o+3*n+a,o+2*n+a],1).reshape(-1))
+        X(np.concatenate(P),np.concatenate(I),np.concatenate(N))
+        ins=ring(bev); tri=earclip(ins); t=ins[tri]; ar=lambda q:((q[:,0]*np.roll(q[:,1],-1)-np.roll(q[:,0],-1)*q[:,1]).sum()/2)
+        got=abs((t[:,1,0]-t[:,0,0])*(t[:,2,1]-t[:,0,1])-(t[:,1,1]-t[:,0,1])*(t[:,2,0]-t[:,0,0])).sum()/2
+        if abs(got-ar(ins))>.03*ar(ins)+1e-9: print('cap does not fit',mat,round(got/ar(ins),3),n)
         X(np.column_stack([ins,np.full(n,z1)]),tri.reshape(-1),np.tile([0,0,1.],(n,1)))
         X(np.column_stack([ins,np.full(n,z0)]),tri[:,::-1].reshape(-1),np.tile([0,0,-1.],(n,1))); return s
 
@@ -187,18 +222,24 @@ def boxuv(P,N,*_):
     return uv
 
 def earclip(p):
-    idx=list(range(len(p)));out=[]
+    """ears first where they are plain; tiny folds from the rounding are cut off instead of stopping the whole face"""
+    p=np.asarray(p,float); idx=list(range(len(p))); out=[]
     cr=lambda a,b,c:(b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
-    g=0
-    while len(idx)>3 and g<9999:
+    while len(idx)>3:
+        best=None; low=(1e9,0)
         for k in range(len(idx)):
-            a,b,c=idx[k-1],idx[k],idx[(k+1)%len(idx)]
-            if cr(p[a],p[b],p[c])<=1e-12: continue
-            if any(cr(p[a],p[b],p[q])>=0 and cr(p[b],p[c],p[q])>=0 and cr(p[c],p[a],p[q])>=0 for q in idx if q not in(a,b,c)): continue
-            out.append((a,b,c)); idx.pop(k); break
-        else: break
-        g+=1
-    out.append(tuple(idx[:3])); return np.array(out)
+            a,b,c=idx[k-1],idx[k],idx[(k+1)%len(idx)]; t=cr(p[a],p[b],p[c])
+            if abs(t)<low[0]: low=(abs(t),k)
+            if t<=1e-13: continue
+            q=p[[x for x in idx if x not in(a,b,c)]]; e=1e-11
+            f=lambda u,v:(v[0]-u[0])*(q[:,1]-u[1])-(v[1]-u[1])*(q[:,0]-u[0])
+            if len(q) and ((f(p[a],p[b])>e)&(f(p[b],p[c])>e)&(f(p[c],p[a])>e)).any(): continue
+            w=t/max(((p[a]-p[c])**2).sum(),1e-12) # the fattest ear
+            if best is None or w>best[0]: best=(w,k)
+        k=best[1] if best else low[1]; a,b,c=idx[k-1],idx[k],idx[(k+1)%len(idx)]
+        if best: out.append((a,b,c))
+        idx.pop(k)
+    out.append(tuple(idx)); return np.array(out)
 
 def T(t=(0,0,0),r=(0,0,0),s=1.0):
     rx,ry,rz=np.radians(r); cx,sx,cy,sy,cz,sz=np.cos(rx),np.sin(rx),np.cos(ry),np.sin(ry),np.cos(rz),np.sin(rz)

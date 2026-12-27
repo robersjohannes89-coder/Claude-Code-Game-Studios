@@ -92,8 +92,17 @@ def fit(v,mhclo):
     R=np.array([r[0] for r in refs]);w=np.array([r[1] for r in refs]);d=np.array([r[2] for r in refs])
     p=(v[R]*w[:,:,None]).sum(1)+d*sc; rw=(RW[R]*np.clip(w,0,None)[:,:,None]).sum(1)
     return p,rw,dele
-def mk(mat,v,uv,f,rw,flat=False):
+def finer(v,uv,f,rw):
+    """one step of Phong tessellation: every triangle becomes four, the new points bulge out to the curve the normals describe"""
+    n=smooth_normals(v.astype(np.float32),f[:,:,0].reshape(-1)); pj=lambda p,q:p-((p-v[q])*n[q]).sum(-1,keepdims=True)*n[q]
+    def mids(k):
+        e=np.sort(np.concatenate([f[:,(0,1),k],f[:,(1,2),k],f[:,(2,0),k]]),1); return np.unique(e,axis=0,return_inverse=True)
+    ev,iv=mids(0); eu,iu=mids(1); iv=iv.reshape(3,-1); iu=iu.reshape(3,-1); m=(v[ev[:,0]]+v[ev[:,1]])/2; m=m*.25+.75*(pj(m,ev[:,0])+pj(m,ev[:,1]))/2
+    V=np.concatenate([v,m]); U=np.concatenate([uv,(uv[eu[:,0]]+uv[eu[:,1]])/2]); R=np.concatenate([rw,(rw[ev[:,0]]+rw[ev[:,1]])/2]); ab,bc,ca=[np.stack([iv[k]+len(v),iu[k]+len(uv)],1) for k in range(3)]; A,B_,C=f[:,0],f[:,1],f[:,2]
+    return V,U,np.concatenate([np.stack(t,1) for t in((A,ab,ca),(ab,B_,bc),(ca,bc,C),(ab,bc,ca))]),R
+def mk(mat,v,uv,f,rw,fine_=False):
     """f: tri array (n,3,2)"""
+    if fine_: v,uv,f,rw=finer(v,uv,f,rw)
     key,inv=np.unique(f.reshape(-1,2),axis=0,return_inverse=True); inv=inv.reshape(-1)
     n=smooth_normals(v.astype(np.float32),f[:,:,0].reshape(-1))
     P=v[key[:,0]]*0.1; N=n[key[:,0]]; U=uv[key[:,1]].copy(); U[:,1]=1-U[:,1]
@@ -149,7 +158,7 @@ def person(out,sex,suit,shoes,hair,skin,muscle='average',weight='average',vest=F
     if helmet:
         fc=f[(hw[f[:,:,0]]>.85).all(1)]; hv=v[np.unique(fc[:,:,0])]; top=hv[:,1].max(); cy=eye[0][1]+.35; up=hv[hv[:,1]>cy]
         cx=0;cz=(up[:,2].max()+up[:,2].min())/2; rx=np.abs(up[:,0]).max()+.24; rz=(up[:,2].max()-up[:,2].min())/2+.24; hy=top-cy+.24
-        nn=28;mm=10;pp=[];ii=[]
+        nn=48;mm=18;pp=[];ii=[]
         for a in range(mm+1):
             ph=np.pi/2*a/mm*1.0
             for q in range(nn+1):
@@ -172,7 +181,7 @@ def person(out,sex,suit,shoes,hair,skin,muscle='average',weight='average',vest=F
     if police:
         for p in P:
             if p.mat in('vest','pouch','helmet','mask'): p.mat='p_'+p.mat
-    write_glb(f'{OUT}/people/{out}.glb',{'body':P},{"names":[nm(b) for b in KEEP],"parents":[kpar(b) for b in KEEP],"heads":hd})
+    write_glb(f'{OUT}/people/{out}.glb',{k:v for k,v in {'body':[p for p in P if p.mat not in('hair','brows')],'fine':[p for p in P if p.mat in('hair','brows')]}.items() if v},{"names":[nm(b) for b in KEEP],"parents":[kpar(b) for b in KEEP],"heads":hd})
     print(out,sum(len(p.idx)//3 for p in P),'tris h=',max(p.pos[:,1].max() for p in P)); return {'knuckle':hands,'hand':hf,'eye':float(eye[0][1]*.1-oy)}
 def arms():
     v0=body('male','max','average',curl_=(0,0,0)); res={}
@@ -191,7 +200,7 @@ def arms():
         a=fc[(wa[fc[:,:,0]]>.6).all(1)]; nr=smooth_normals(p.astype(np.float32),fc[:,:,0].reshape(-1))
         zc=p[a[:,:,0]][:,:,2].mean(1)
         def pr(mat,vv,ff):
-            q=mk(mat,vv,BU*np.array([5,5]),ff,RW); q.joints=q.weights=None; return q
+            q=mk(mat,vv,BU*np.array([5,5]),ff,RW,True); q.joints=q.weights=None; return q
         g=pr('glove',p+nr*.022,a[zc<.55]); sl=pr('sleeve',p+nr*(.10+.03*np.sin(p[:,2:3]*7+p[:,0:1]*3)),a[zc>.25])
         # cuff strap
         res[name]=[g,sl]

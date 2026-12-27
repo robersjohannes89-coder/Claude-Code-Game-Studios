@@ -69,7 +69,7 @@ static func flash_mat() -> ShaderMaterial:
 	_fm.shader = s; return _fm
 
 func start(m: Dictionary) -> void:
-	me = self; load_tuning(); GameAssets.load_level(m.map); mission = Missions.vary(m); m = mission; Loadout.sniper = m.has("spot"); rng.seed = int(Time.get_ticks_msec())
+	me = self; load_tuning(); GameAssets.load_level(m.map, is_gold(m)); mission = Missions.vary(m); m = mission; Loadout.sniper = m.has("spot"); rng.seed = int(Time.get_ticks_msec())
 	add_child(GameAssets.make_env()); GameAssets.night_vision(false); villa = GameAssets.build_villa(); add_child(villa)
 	_build_solids(); props = Props.new(); add_child(props); props.setup(self, m)
 	for d in GameAssets.level.doors:
@@ -127,7 +127,7 @@ static func on_ground(p: Vector3) -> Vector3: return Vector3(p.x, GameAssets.gro
 
 func free_pos(p: Vector3) -> Vector3: return on_ground(_free_pos(p))
 func _free_pos(p: Vector3) -> Vector3:
-	var i := _free(p); return p if not _astar.is_point_solid(Vector2i(roundi((p.x + 3.0) / 0.25), roundi(p.z / 0.25))) else Vector3(i.x * 0.25 - 3.0, 0, i.y * 0.25)
+	var i := _free(p); return p if walkable(p) else Vector3(i.x * 0.25 - 3.0, 0, i.y * 0.25)
 
 func find_path(a: Vector3, b: Vector3) -> PackedVector3Array:
 	var ia := _free(a); var ib := _free(b); var out := PackedVector3Array()
@@ -379,6 +379,8 @@ func _bang(p: Vector3) -> void:
 		var f := player.aim_dir().angle_to(-pd); player.flash = maxf(player.flash, clampf(1.25 - pd.length() / 11.0, 0.3, 1.0) * (1.0 if f < 1.0 else 0.45)); Sfx.ui("ring", linear_to_db(player.flash) - 6.0)
 	noise(p, 26.0, true); alarm()
 
+static var daytime := 0 ## 0 as the mission says, 1 night, 2 evening sun
+static func is_gold(m: Dictionary) -> bool: return daytime == 2 or (daytime == 0 and m.get("time", "") == "gold")
 func _make_rain() -> void:
 	_rain = GPUParticles3D.new(); _rain.amount = 700; _rain.lifetime = 0.7; _rain.preprocess = 0.7; _rain.visibility_aabb = AABB(Vector3(-9, -8, -9), Vector3(18, 12, 18)); _rain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var pm := ParticleProcessMaterial.new(); pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX; pm.emission_box_extents = Vector3(8, 0.5, 5); pm.direction = Vector3(-0.1, -1, 0); pm.spread = 1.0; pm.initial_velocity_min = 10.0; pm.initial_velocity_max = 13.0; pm.gravity = Vector3(0, -4, 0); _rain.process_material = pm
@@ -399,7 +401,7 @@ func _physics_process(dt: float) -> void:
 	if snipe: snipe.tick(dt)
 	for x in hostages: if x.node.visible: x.node.apply(dt)
 	_thunder -= dt
-	if _thunder <= 0.0: _thunder = randf_range(18, 40); Sfx.ui("thunder", -10.0 if cam_room == "aussen" else -17.0, randf_range(0.8, 1.1))
+	if _thunder <= 0.0 and not GameAssets.gold: _thunder = randf_range(18, 40); Sfx.ui("thunder", -10.0 if cam_room == "aussen" else -17.0, randf_range(0.8, 1.1))
 	# lighting for moving people, a few per frame
 	for i in enemies.size():
 		if (Engine.get_physics_frames() + i) % 5 == 0 and enemies[i].visible: enemies[i].set_light(GameAssets.light_at(enemies[i].position + Vector3(0, 0.9, 0)) * 1.15)
@@ -407,8 +409,8 @@ func _physics_process(dt: float) -> void:
 func _visibility() -> void:
 	var cp := player.cam.global_position; var r := room_at(cp)
 	if player.peek: r = player.peek.other(room_at(player.position))
-	if r != cam_room: cam_room = r; rooms_dirty = true; Sfx.loop("rain", -8.0 if r == "aussen" else -24.0); Sfx.loop("room", -40.0 if r == "aussen" else -16.0); _rain.emitting = r == "aussen"
-	if r == "aussen": _rain.global_position = cp + Vector3(0, 4.5, 0) - Basis(Vector3.UP, player.yaw).z * 3.0; _rain.global_position.z = maxf(_rain.global_position.z, 21.5 if snipe == null else 0.0); _rain.visible = GameAssets.level.get("yard", true) and (snipe == null or player.ads_k < 0.9)
+	if r != cam_room: cam_room = r; rooms_dirty = true; Sfx.loop("rain", -80.0 if GameAssets.gold else -8.0 if r == "aussen" else -24.0); Sfx.loop("room", -40.0 if r == "aussen" else -16.0); _rain.emitting = r == "aussen" and not GameAssets.gold
+	if r == "aussen" and not GameAssets.gold: _rain.global_position = cp + Vector3(0, 4.5, 0) - Basis(Vector3.UP, player.yaw).z * 3.0; _rain.global_position.z = maxf(_rain.global_position.z, 21.5 if snipe == null else 0.0); _rain.visible = GameAssets.level.get("yard", true) and (snipe == null or player.ads_k < 0.9)
 	else: _rain.visible = false
 	if rooms_dirty:
 		rooms_dirty = false; shown = {cam_room: true}; var fr := [cam_room]
@@ -472,18 +474,23 @@ func unreported() -> Array:
 	for x in hostages: if (x.dead or x.safe) and not _known(x): l.append({"who": x, "kind": "hdead" if x.dead else "safe", "pos": x.node.position})
 	return l
 const REP := {"dead0": "Zentrale, ein Verdächtiger ausgeschaltet.", "dead1": "Zentrale, Verdächtiger tot.", "safe": "Zentrale, Geisel lebt und ist gesichert.", "hdead": "Zentrale, eine Geisel ist tot."}
-func report(o, kind: String) -> void:
-	_told.append(o); var i := str(randi() % 2) if kind == "dead" else ""
-	Sfx.ui("v/rep_" + kind + i, -3.0); voice_t = 4.5; sub(REP[kind + i]); noise(player.position, 3.0)
+## by the officer himself, or by one of the colleagues
+func report(o, kind: String, m: Mate = null) -> void:
+	_told.append(o); var i := str(randi() % 2) if kind == "dead" else ""; voice_t = 4.5
+	if m: m.say("rep_" + kind + i, 1, REP[kind + i])
+	else: Sfx.ui("v/rep_" + kind + i, -3.0); sub(REP[kind + i]); noise(player.position, 3.0)
 	await get_tree().create_timer(2.5).timeout
 	if not over: hq("ack_" + kind + i)
+
+func free_hostage(x: Dictionary) -> void:
+	x.safe = true; x.node.look_yaw = 0.35; voice_t = 2.0; Sfx.at("v/host%d_thanks" % x.v, x.node.head_pos(), 2.0)
 
 func _do_use() -> void:
 	match use.k:
 		"rep": report(use.o, use.kind)
 		"gun": props.secure(use.o); sub("Waffe gesichert."); if voice_t <= 0.0: Sfx.ui("v/cop_gun", -6.0); voice_t = 1.2
 		"cuff": use.o.cuff(); voice_t = 1.5; sub("Zielperson festgenommen." if use.o.vip else "Verdächtiger gefesselt."); Sfx.ui("v/cop_vip" if use.o.vip else "v/cop_cuffed", -5.0)
-		"free": use.o.safe = true; use.o.node.look_yaw = 0.35; voice_t = 2.0; Sfx.at("v/host%d_thanks" % use.o.v, use.o.node.head_pos(), 2.0); sub("%s gesichert." % use.o.name)
+		"free": free_hostage(use.o); sub("%s gesichert." % use.o.name)
 		"obj":
 			use.o.st = "safe"; Sfx.ui("switch", -4.0)
 			if use.o.type == "evidence": use.o.node.visible = false; sub("Beweise gesichert."); Sfx.ui("v/cop_ev", -5.0); _next_evidence()

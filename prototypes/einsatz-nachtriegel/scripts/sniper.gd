@@ -34,7 +34,7 @@ static func flat(a: Vector3, b: Vector3) -> float: return Vector2(a.x - b.x, a.z
 # ---------- being seen ----------
 ## 0 = part of the landscape, 1 = in plain view; light, stance and grass
 func exposure() -> float:
-	var p := g.player; var S: Dictionary = Game.T.sniper; var l := GameAssets.light_at(p.position + Vector3(0, 0.7, 0)); var lum := clampf(l.dot(Vector3(0.3, 0.6, 0.1)) * 1.3, 0.24, 1.0)
+	var p := g.player; var S: Dictionary = Game.T.sniper; var l := GameAssets.light_at(p.position + Vector3(0, 0.7, 0)); var lum := clampf(l.dot(Vector3(0.3, 0.6, 0.1)) * (0.6 if GameAssets.gold else 1.3), 0.24, 1.0)
 	if p.torch_on: lum = 1.3
 	var k := "prone" if p.prone else ("crouch" if p.crouched else "stand"); var x: float = lum * float(S[k]) * (1.0 if p.moving() else 0.75) * (1.5 if p.sprinting else 1.0)
 	if GameAssets.in_grass(p.position): x *= float(S["grass_" + k])

@@ -45,7 +45,10 @@ func _physics_process(dt: float) -> void:
 	elif order != "hold" and Engine.get_physics_frames() % 6 == 0: _follow(r)
 
 # ---------- orders ----------
-const MENU := [["follow", "Folgen"], ["hold", "Warten"], ["flank", "Flankieren"], ["rear", "Rücken decken"], ["bang", "Tür: Blendgranate"], ["side", "Tür: seitlich öffnen"], ["clear", "Raum sichern"], ["less", "Auf Taser umstellen"]]
+const MENU := [["follow", "Folgen"], ["hold", "Warten"], ["flank", "Flankieren"], ["rear", "Rücken decken"], ["bang", "Tür: Blendgranate"], ["side", "Tür: seitlich öffnen"], ["clear", "Raum sichern"], ["less", "Auf Taser umstellen"], ["quiet", "Leise bleiben"]]
+func label(i: int) -> String: return "Auf Schusswaffe umstellen" if MENU[i][0] == "less" and less else ("Nicht mehr leise" if MENU[i][0] == "quiet" and quiet else MENU[i][1])
+var quiet := false           ## silencers on, slow steps, no calls as long as nobody knows about us
+func hush() -> bool: return quiet and not Game.me.alarm_on
 var less := false            ## taser first, the gun only when that is not enough
 
 ## one entry of the menu
@@ -53,6 +56,7 @@ func command(k: String) -> void:
 	var l := alive(); if l.is_empty(): return
 	var g := Game.me; var a: Mate = l[0]
 	match k:
+		"quiet": quiet = not quiet; if quiet: for m in l: m.silence()
 		"less": less = not less; for m in l: m.hold_taser(less)
 		"follow", "rear", "hold":
 			phase = ""; posted = false; _spots = {}; order = k
@@ -63,6 +67,7 @@ func command(k: String) -> void:
 			if g.team_door == null: g.sub("Schau eine Tür an oder stell dich davor."); return
 			clear_room(g.team_door, k); return
 	match k:
+		"quiet": a.say("quiet", 1, "Verstanden, wir bleiben leise.") if quiet else a.say("loud", 1, "Alles klar, normal weiter.")
 		"less": a.say("tase", 1, "Taser bereit.") if less else a.say("guns", 1, "Schusswaffe bereit.")
 		"hold": a.say("hold", 1, "Ich halte die Position.")
 		"rear": a.say("rear", 1, "Ich decke deinen Rücken.")
@@ -158,7 +163,7 @@ func _corners(room: String, d: Door, l: Array) -> void:
 
 func _open_up() -> void:
 	phase = "open"; _t = 0.0; var g := Game.me
-	if not _door.is_open(): _door.set_open(true); g.noise(_door.mid, 2.6)
+	if not _door.is_open(): _door.set_open(true); g.noise(_door.mid, 1.2 if quiet else 2.6)
 	if _how == "bang": var s := _side_of(_door, _room); g.get_tree().create_timer(0.7).timeout.connect(func(): if not g.over and phase == "open": g.throw_bang(_door.mid - _door.normal * s * 0.25 + Vector3(0, 1.3, 0), _door.normal * s * 5.0 + Vector3(0, 0.6, 0)))
 
 ## a step back from the frame: each sees the far corner, nobody stands in the opening
@@ -182,7 +187,7 @@ func _clearing(dt: float) -> void:
 		"open":
 			if _t > (2.4 if _how == "bang" else 0.75):
 				if _how == "side": phase = "watch"; _t = 0.0; _angles(l); l[0].say("open", 1, "Tür ist offen.")
-				else: phase = "enter"; _t = 0.0; _corners(_room, _door, l); l[0].say("go", 1, "Wir gehen rein!" if g.alarm_on or _how == "bang" else "")
+				else: phase = "enter"; _t = 0.0; _corners(_room, _door, l); if not hush() or _how == "bang": l[0].say("go", 1, "Wir gehen rein!" if g.alarm_on or _how == "bang" else "")
 		"watch": # beside the frame, looking in at an angle; they go in with the officer
 			if g.room_at(g.player.position) == _room: phase = "enter"; _t = 0.0; _quiet = 0.0; _corners(_room, _door, l)
 		"flank":
@@ -247,8 +252,9 @@ func spotted(m: Mate, e: Enemy) -> void:
 ## one of them talks at a time
 func shout(m: Mate, e: Enemy) -> void:
 	if _shout_t > 0.0 or Game.me.shout_cd > 0.4 or e.position.distance_to(m.position) > 9.0: return
-	_shout_t = 2.3; say_t = 1.5; var k := randi() % 3; Sfx.at("v/mate%d_shout%d" % [m.idx, k], m.head(), 3.0); Game.me.sub(m.call_name + ": " + ["Polizei! Waffe runter!", "Hände hoch! Sofort!", "Auf den Boden!"][k])
-	e.shouted_at(m.position, true, 0.55); Game.me.noise(m.position, 8.0)
+	if hush() and e.st in [Enemy.S.IDLE, Enemy.S.SUSPECT]: return
+	_shout_t = 2.3; say_t = 1.5; var k := randi() % 3; Sfx.at("v/mate%d_shout%d" % [m.idx, k], m.head(), -5.0 if hush() else 3.0); Game.me.sub(m.call_name + ": " + ["Polizei! Waffe runter!", "Hände hoch! Sofort!", "Auf den Boden!"][k])
+	e.shouted_at(m.position, true, 0.55); Game.me.noise(m.position, 3.0 if hush() else 8.0)
 
 func may_tase(e: Enemy) -> bool:
 	if _tased.has(e): return false
@@ -265,15 +271,32 @@ func next_cuff(m: Mate) -> Enemy:
 	return best
 
 func next_gun(m: Mate) -> Dictionary:
-	var g := Game.me; var best := {}; var bd := 6.0; if phase in ["stack", "open", "flank", "ready", "watch"] or posted and phase != "": return best
+	var g := Game.me; var best := {}; var bd: float = Game.T.mates.gun_range; if phase in ["stack", "open", "flank", "ready", "watch"] or posted and phase != "": return best
 	if mates.any(func(o): return o.alive() and o.thr != null and o.thr.st in [Enemy.S.FIGHT, Enemy.S.HOLD]): return best
 	for q in g.props.loose():
 		if g.time - q.t < 1.0 or mates.any(func(o): return is_same(o.pick, q)) or g.use_held and is_same(g.use.get("o"), q): continue
 		var d: float = q.pos.distance_to(m.position); if d < bd and g.clear(m.head(), q.pos + Vector3(0, 0.3, 0)): best = q; bd = d
 	return best
 
+## hostages and bodies nobody has looked after yet
+var _skip := {}
+func skip(m: Mate, o) -> void: _skip[[m.idx, _id(o)]] = Game.me.time + 12.0
+func _id(o) -> int: return o.get_instance_id() if o is Object else o.node.get_instance_id()
+func open_task(t: Dictionary) -> bool: return not t.o.safe and not t.o.dead if t.k == "free" else not Game.me._known(t.o)
+func next_task(m: Mate) -> Dictionary:
+	var g := Game.me; var best := {}; var bd: float = Game.T.mates.look_range if order != "hold" or phase != "" else 4.0
+	if g.snipe or phase in ["stack", "open", "flank", "ready", "watch"] or mates.any(func(o): return o.alive() and o.thr != null and o.thr.st in [Enemy.S.FIGHT, Enemy.S.HOLD]): return best
+	var l := []
+	for x in g.hostages: if not x.safe and not x.dead and not g.enemies.any(func(e): return e.active() and e.info.has("holds") and g.hostages[int(e.info.holds)].node == x.node): l.append({"k": "free", "o": x, "pos": x.node.position, "kind": ""})
+	for q in g.unreported(): l.append({"k": "rep", "o": q.who, "pos": q.pos, "kind": q.kind})
+	for q in l:
+		if mates.any(func(o): return not o.task.is_empty() and _id(o.task.o) == _id(q.o)) or _skip.get([m.idx, _id(q.o)], 0.0) > g.time: continue
+		if g.use_held and g.use.get("k", "") in ["rep", "free"] and _id(g.use.o) == _id(q.o): continue
+		var d: float = q.pos.distance_to(m.position); if d < bd and g.clear(m.head(), q.pos + Vector3(0, 0.5, 0)): best = q; bd = d
+	return best
+
 func lost(m: Mate) -> void:
 	for o in alive(): o.say("man", 1, "Kollege verletzt!", 3.0); return
 	Game.me.sub(m.call_name + " ist verletzt.")
 
-func status() -> String: return {"stack": "stellt sich auf", "open": "öffnet die Tür", "enter": "sichert den Raum", "watch": "deckt die offene Tür", "flank": "geht außen rum", "ready": "wartet am zweiten Zugang"}.get(phase, {"hold": "wartet", "rear": "deckt deinen Rücken"}.get(order, "folgt dir")) + (" (Taser)" if less else "")
+func status() -> String: return {"stack": "stellt sich auf", "open": "öffnet die Tür", "enter": "sichert den Raum", "watch": "deckt die offene Tür", "flank": "geht außen rum", "ready": "wartet am zweiten Zugang"}.get(phase, {"hold": "wartet", "rear": "deckt deinen Rücken"}.get(order, "folgt dir")) + (" (Taser)" if less else "") + (", leise" if quiet else "")

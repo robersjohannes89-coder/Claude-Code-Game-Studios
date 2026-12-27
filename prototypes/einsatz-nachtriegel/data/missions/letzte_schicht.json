@@ -3,6 +3,7 @@
  "order": 5,
  "title": "Letzte Schicht",
  "kind": "Großeinsatz",
+ "time": "gold",
  "map": "lager",
  "radio": "start2",
  "start": [
