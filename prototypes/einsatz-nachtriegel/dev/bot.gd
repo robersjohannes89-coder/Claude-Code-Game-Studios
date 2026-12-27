@@ -42,15 +42,17 @@ func _t(i: int, p: Vector2, d: bool) -> void: var e := InputEventScreenTouch.new
 # plays the whole mission through the player's own verbs: walk, open, aim, shoot, shout, cuff, secure
 func _auto(g: Game, limit: float) -> void:
 	var dbg = null; var p := g.player; g.hold_input = true; var path := PackedVector3Array(); var pi_ := 0; var re := 0.0; var t0 := g.time; var opened := 0
-	var lp := -9.0
+	var mp := p.position; var mt := g.time; var side := Vector2.ZERO; var side_t := 0.0 # caught on a corner: step aside
+	var lp := -9.0; var lp0 := -9.0; var foe_: Enemy = null
 	while not g.over and g.time - t0 < limit:
-		if g.time - lp > 6.0: lp = g.time; print("  t=%.0f pos=%s use=%s ut=%.2f door=%s foe=%s path=%d/%d mv=%s vel=%s hp=%.0f/%d en=%s" % [g.time, p.position, g.use.get("k", "-"), g.use_t, g.door_use.id if g.door_use else "-", str(dbg), pi_, path.size(), p.move_in, p.velocity, p.hp, p.armor, g.enemies.map(func(e): return str(e.st) + ("s" if e.stun > 0 else ""))])
+		if g.time - lp > 6.0: lp = g.time; if g.time > 80.0 and foe_: print("STUCK %s tac=%s sees=%s react=%.2f shots=%d lost=%.1f pose=%s vip=%s bangs=%d ads=%s stun=%.1f courage=%.2f tac_t=%.1f ang=%.3f cover=%s pos=%s hp=%.2f" % [foe_.info, foe_.tac, foe_.sees, foe_.react, foe_.shots_left, foe_.lost_t, foe_.pose, foe_.vip, p.bangs, p.ads, foe_.stun, foe_.courage, foe_.tac_t, p.aim_dir().angle_to(foe_.bone("chest") - p.cam.global_position), foe_.cover, foe_.position, foe_.hp])
+		if g.time - lp0 > 6.0: lp0 = g.time; print("  t=%.0f pos=%s use=%s ut=%.2f door=%s foe=%s path=%d/%d mv=%s vel=%s hp=%.0f/%d en=%s" % [g.time, p.position, g.use.get("k", "-"), g.use_t, g.door_use.id if g.door_use else "-", str(dbg), pi_, path.size(), p.move_in, p.velocity, p.hp, p.armor, g.enemies.map(func(e): return str(e.st) + ("s" if e.stun > 0 else ""))])
 		await get_tree().physics_frame; re -= 1.0 / 60.0
 		var foe: Enemy = null; var fd := 99.0
 		for e in g.enemies: if e.active() and (e.st == Enemy.S.FIGHT or e.position.distance_to(p.position) < 8.0) and g.clear(p.head(), e.eye()) and e.position.distance_to(p.position) < fd: foe = e; fd = e.position.distance_to(p.position)
-		p.fire_held = false; dbg = [g.enemies.find(foe), fd] if foe else null
+		foe_ = foe; p.fire_held = false; dbg = [g.enemies.find(foe), fd] if foe else null
 		if foe and foe.st != Enemy.S.GIVEUP:
-			var v: Vector3 = foe.bone("chest") - p.cam.global_position; p.yaw = lerp_angle(p.yaw, atan2(-v.x, -v.z), 0.12); p.pitch = lerpf(p.pitch, atan2(v.y, Vector2(v.x, v.z).length()), 0.12); p.ads = true; p.move_in = Vector2.ZERO
+			var v: Vector3 = (foe.bone("chest") if g.clear(p.cam.global_position, foe.bone("chest")) else foe.eye()) - p.cam.global_position; p.yaw = lerp_angle(p.yaw, atan2(-v.x, -v.z), 0.12); p.pitch = lerpf(p.pitch, atan2(v.y, Vector2(v.x, v.z).length()), 0.12); p.ads = true; p.move_in = Vector2.ZERO
 			if g.shout_cd <= 0 and fd < 8.0 and foe.st != Enemy.S.FIGHT: p.act("shout")
 			if foe.vip and fd < 6 and p.bangs > 0 and foe.stun <= 0: p.act("bang"); await get_tree().create_timer(1.6).timeout
 			if foe.vip and foe.st == Enemy.S.FIGHT: g.use_held = true; p.move_in = Vector2(0, -1) if fd > 1.2 else Vector2.ZERO
@@ -74,7 +76,10 @@ func _auto(g: Game, limit: float) -> void:
 		var to := path[pi_] if pi_ < path.size() else tg
 		var w := to - p.position; p.yaw = lerp_angle(p.yaw, atan2(-w.x, -w.z), 0.15); p.pitch = lerpf(p.pitch, -0.1, 0.1)
 		if g.door_use and not g.door_use.is_open() and absf(angle_difference(p.yaw, atan2(-w.x, -w.z))) < 0.4: g.door_action("open"); opened += 1
-		p.move_in = Vector2(0, -1) if pi_ < path.size() and absf(angle_difference(p.yaw, atan2(-w.x, -w.z))) < 0.5 else Vector2.ZERO
+		p.move_in = Vector2(0, -1.0 if w.length() > 0.8 else -0.5) if pi_ < path.size() and absf(angle_difference(p.yaw, atan2(-w.x, -w.z))) < 0.5 else Vector2.ZERO
+		if p.position.distance_to(mp) > 0.5: mp = p.position; mt = g.time
+		elif g.time - mt > 3.0: mt = g.time; side = Vector2.from_angle(randf() * TAU); side_t = 0.7
+		if side_t > 0.0: side_t -= 1.0 / 60.0; p.move_in = side
 	print("TOLD %d open %d" % [g._told.size(), g.unreported().size()]); print("AUTO over=%s time=%.0f doors=%d hp=%.0f armor=%d alarm=%s goals=%s en=%s pos=%s" % [g.over, g.time - t0, opened, p.hp, p.armor, g.alarm_on, g.goal_list(), g.enemies.map(func(e): return Enemy.S.keys()[e.st]), p.position])
 
 ## stand still after a loud shot: how many come running?

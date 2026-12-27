@@ -222,8 +222,15 @@ func _find_cover(threat: Vector3) -> bool:
 	if c.is_empty(): return false
 	cover = c.at; peek_at = c.peek; return true
 
+## finding the way he will come costs time: look it up twice a second at most
+var _th := Vector3.INF
+var _th_at := -9.0
+func _threat() -> Vector3:
+	if _th == Vector3.INF or Game.me.time > _th_at: _th = Game.me.threat_point(position, last_seen); _th_at = Game.me.time + randf_range(0.5, 0.8)
+	return _th
+
 func _dig_in(dt: float) -> void:
-	var th := Game.me.threat_point(position, last_seen)
+	var th := _threat()
 	if tac == "stand" and _find_cover(th): tac = "move"; _route_to(cover)
 	if tac == "move" and _walk(dt, cfg.speed): pose = "ready"; return
 	tac = "wait" if tac == "move" else tac
@@ -244,7 +251,7 @@ func _fight(dt: float) -> void:
 			if sees and react <= 0.0 and shots_left > 0: _shoot(dt)
 			if shots_left <= 0 or lost_t > 1.0: tac = "cover"; tac_t = 1.2
 		"cover":
-			if _find_cover(p.head() if sees else Game.me.threat_point(position, last_seen)):
+			if _find_cover(p.head() if sees else _threat()):
 				tac = "move"; _route_to(cover); burst = 0; tac_t = 5.0
 				if randf() < 0.6: say("cover", 2)
 			elif tac_t <= 0.0: # nothing to hide behind: go low and fire in short bursts
@@ -255,6 +262,7 @@ func _fight(dt: float) -> void:
 			if tac_t <= 0.0 or not _walk(dt, cfg.speed * 1.35): speed = 0.0; tac = "hide"; tac_t = randf_range(1.2, 3.0) * Game.D.nerve
 		"hide":
 			pose = "low"; speed = 0.0
+			if sees and react <= 0.3: pose = "aim" # comes up to fire, or he only hits his own cover
 			if sees and react <= 0.0: # found in the hiding place
 				if shots_left <= 0: shots_left = int(cfg.burst)
 				_shoot(dt)
