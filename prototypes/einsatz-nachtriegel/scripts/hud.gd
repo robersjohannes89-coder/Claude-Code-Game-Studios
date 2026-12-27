@@ -58,6 +58,11 @@ func _layout() -> void:
 		"taser": {"c": Vector2(e.x - 262, e.y - 408), "r": 36.0, "i": "taser", "on": p.cur == "taser", "n": str(p.guns.taser.n), "off": p.guns.taser.n + p.guns.taser.mags == 0},
 		"torch": {"c": Vector2(e.x - 158, e.y - 408), "r": 32.0, "i": "torch", "on": p.torch_on},
 		"pause": {"c": Vector2(e.x - 30, s.position.y + 32), "r": 28.0, "i": "pause"}}
+	if g.snipe: # the long rifle has other needs than a house
+		for k in ["bang", "fire2"]: btn.erase(k)
+		btn["prone"] = {"c": Vector2(e.x - 58, e.y - 306), "r": 40.0, "i": "prone", "on": p.prone}
+		if p.W[p.cur].zoom > 1.0 and p.ads_k > 0.8: btn["breath"] = {"c": Vector2(s.position.x + 96, s.position.y + 270), "r": 56.0, "i": "breath", "on": p.hold_b, "l": "LUFT ANHALTEN", "p": p.breath if p.breath < 1.0 else 0.0}
+		elif p.hold_b and not fingers.values().has("breath"): p.hold_b = false
 	if not g.team.alive().is_empty(): btn["team"] = {"c": Vector2(s.position.x + 78, s.position.y + 312), "r": 42.0, "i": "team", "on": g.team.order == "hold" or g.team.phase != "", "l": "FOLGEN" if g.team.order == "hold" or g.team.phase != "" else "HALTEN"}
 	var x := s.get_center().x; var y := e.y - 132.0
 	if g.team_door and not g.team.alive().is_empty() and g.team.phase == "" and g.use.is_empty() and p.peek == null: btn["d_team"] = {"c": Vector2(x + (236 if d else 0), y), "r": 46.0, "i": "team", "l": "TEAM REIN"}
@@ -96,6 +101,7 @@ func _input(ev: InputEvent) -> void:
 				KEY_R: g.player.act("reload")
 				KEY_F: g.player.act("shout")
 				KEY_C, KEY_CTRL: g.player.act("crouch")
+				KEY_Z: if g.snipe: g.player.act("prone")
 				KEY_G: g.player.act("bang")
 				KEY_Q: g.player.act("swap")
 				KEY_T: g.player.act("torch")
@@ -113,6 +119,7 @@ func _down(i: int, p: Vector2) -> void:
 			match k:
 				"fire", "fire2": g.player.fire_held = true; fingers[i] = "fire"
 				"use": g.use_held = true
+				"breath": g.player.hold_b = true
 				"d_open": g.door_action("open")
 				"d_team": g.team.clear_room(g.team_door)
 				"d_ram": g.door_action("ram")
@@ -131,10 +138,11 @@ func _up(i: int) -> void:
 		"stick": stick = Vector2.ZERO; g.player.move_in = Vector2.ZERO
 		"fire": g.player.fire_held = fingers.values().has("fire")
 		"use": g.use_held = false
+		"breath": g.player.hold_b = false
 		"d_peek": g.set_peek(false)
 
 func release_all() -> void:
-	fingers.clear(); stick = Vector2.ZERO; g.player.move_in = Vector2.ZERO; g.player.fire_held = false; g.use_held = false; g.set_peek(false)
+	fingers.clear(); stick = Vector2.ZERO; g.player.move_in = Vector2.ZERO; g.player.fire_held = false; g.player.hold_b = false; g.use_held = false; g.set_peek(false)
 
 func _process(dt: float) -> void:
 	if g == null or g.player == null: return
@@ -142,6 +150,7 @@ func _process(dt: float) -> void:
 	var p := g.player; var m := fx.material as ShaderMaterial
 	m.set_shader_parameter("hurt", p.hurt); m.set_shader_parameter("hurt_dir", p.hurt_dir); m.set_shader_parameter("low", (1.0 if p.hp <= 0 else 0.7 + 0.3 * sin(g.time * 5.0)) if p.hp < 60 else 0.0); m.set_shader_parameter("flash", p.flash); m.set_shader_parameter("peek", 1.0 if p.peek else 0.0)
 	if g.over: return
+	if not touch and g.snipe: p.hold_b = Input.is_physical_key_pressed(KEY_SHIFT) and p.ads
 	if not touch: p.run_key = Input.is_physical_key_pressed(KEY_SHIFT)
 	if not touch and not g.hold_input: p.move_in = Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))).limit_length(1.0)
 	_layout(); draw.queue_redraw()
@@ -158,6 +167,14 @@ func txt(pos: Vector2, t: String, sz: int, col := INK, al := HORIZONTAL_ALIGNMEN
 func _scope(c: Vector2, zoom: float) -> void:
 	var r := c.y * 0.90; var bl := Color(0, 0, 0, 1); draw.draw_arc(c, r + 1500.0, 0, TAU, 96, bl, 3000.0); draw.draw_arc(c, r - 9.0, 0, TAU, 96, Color(0, 0, 0, 0.45), 20.0, true); draw.draw_arc(c, r - 26.0, 0, TAU, 96, Color(0, 0, 0, 0.18), 22.0, true)
 	var k := Color(0, 0, 0, 0.85)
+	if zoom >= 6.0: # fine cross with mil marks, no light in it
+		for a in 4:
+			var d := Vector2.from_angle(a * PI / 2); var n := Vector2(-d.y, d.x); draw.draw_line(c + d * r * 0.62, c + d * r, k, 7.0); draw.draw_line(c + d * 7, c + d * r * 0.62, k, 1.6, true)
+			for i in range(1, 6): draw.draw_line(c + d * r * 0.1 * i - n * (8 if i % 2 else 13), c + d * r * 0.1 * i + n * (8 if i % 2 else 13), k, 1.6, true)
+		draw.draw_circle(c, 1.6, k); var p := g.player; var h := g.ray(p.cam.global_position, p.cam.global_position + p.aim_dir() * 150.0, 1 | 2 | Game.GND)
+		txt(c + Vector2(r * 0.34, r * 0.52), "%d m" % (h.position.distance_to(p.cam.global_position)) if not h.is_empty() else "– m", 24, Color(0.75, 0.95, 0.8, 0.8), HORIZONTAL_ALIGNMENT_LEFT, FM)
+		if p.breath < 0.99: draw.draw_line(c + Vector2(-90, r * 0.8), c + Vector2(90, r * 0.8), Color(0, 0, 0, 0.5), 8.0); draw.draw_line(c + Vector2(-90, r * 0.8), c + Vector2(-90 + 180 * p.breath, r * 0.8), WARN if p._spent > 0.0 else Color(0.75, 0.95, 0.8, 0.8), 5.0)
+		return
 	for a in 4: var d := Vector2.from_angle(a * PI / 2); draw.draw_line(c + d * r * 0.42, c + d * r, k, 7.0); draw.draw_line(c + d * 16, c + d * r * 0.42, k, 2.0, true)
 	for i in range(1, 5): draw.draw_line(c + Vector2(-9, i * 8.0 * zoom), c + Vector2(9, i * 8.0 * zoom), k, 2.0, true)
 	draw.draw_circle(c, 5.0, Color(1, 0.15, 0.08, 0.25)); draw.draw_circle(c, 2.4, Color(1, 0.25, 0.15))
@@ -175,6 +192,7 @@ func _paint() -> void:
 		elif w.laser_on and p.reload_t <= 0.0 and not p.sprinting: draw.draw_circle(c, 7.0, Color(1, 0.1, 0.05, 0.22)); draw.draw_circle(c, 2.8, Color(1, 0.2, 0.12))
 		elif p.ads_k < 0.4: draw.draw_circle(c, 2.6, Color(0, 0, 0, 0.35)); draw.draw_circle(c, 1.7, Color(1, 1, 1, 0.7))
 		if hit > 0.0: for a in 4: var d := Vector2.from_angle(PI / 4 + a * PI / 2); draw.draw_line(c + d * 9, c + d * 17, Color(1, 1, 1, hit), 2.0, true)
+	if g.snipe: _paint_snipe(c, s)
 	# goals
 	var y := s.position.y + 24.0
 	for q in g.goal_list():
@@ -190,7 +208,8 @@ func _paint() -> void:
 		if not g.team.alive().is_empty(): txt(Vector2(s.position.x, y), "Team " + g.team.status(), 21, DIM, HORIZONTAL_ALIGNMENT_LEFT, FM); y += 26.0
 		for m in g.team.mates: if not m.alive() or m.hp < 100.0: txt(Vector2(s.position.x, y), m.call_name + (" ausgefallen" if not m.alive() else " verletzt"), 21, WARN, HORIZONTAL_ALIGNMENT_LEFT, FM); y += 26.0
 	# clocks
-	if g.alarm_on:
+	if g.snipe: _snipe_clock(c, s)
+	elif g.alarm_on:
 		var x := c.x; txt(Vector2(x, s.position.y + 26), "ALARM", 26, WARN if fmod(g.time, 1.0) < 0.6 else Color(WARN, 0.5), HORIZONTAL_ALIGNMENT_CENTER)
 		var t := []
 		if g.burn_risk(): t.append("Beweise " + _clock(g.evidence_t))
@@ -220,6 +239,31 @@ func _paint() -> void:
 		elif g.door_use: h = "E öffnen/schließen   V spähen   B rammen"
 		if h != "": txt(c + Vector2(0, 120), h, 24, INK, HORIZONTAL_ALIGNMENT_CENTER)
 		if not g.use.is_empty() and g.use_t > 0: draw.draw_arc(c, 30, -PI / 2, -PI / 2 + TAU * g.use_t, 40, AMB, 5, true)
+
+## where to go, how visible you are, and who is about to notice
+func _paint_snipe(c: Vector2, s: Rect2) -> void:
+	var n := g.snipe; var p := g.player; var a := n.aim_point(); var cam := p.cam
+	if not a.is_empty() and p.ads_k < 0.5:
+		var w: Vector3 = a[0] + Vector3(0, 1.2, 0); var l := cam.global_transform.affine_inverse() * w; var o := cam.unproject_position(w) if l.z < -0.2 else Vector2(-1.0 if l.x < 0 else 9999.0, c.y)
+		o.x = clampf(o.x, s.position.x + 260, s.end.x - 470); o.y = clampf(o.y, s.position.y + 110, s.end.y - 260)
+		draw.draw_polyline(PackedVector2Array([o + Vector2(0, -9), o + Vector2(9, 0), o + Vector2(0, 9), o + Vector2(-9, 0), o + Vector2(0, -9)]), AMB, 2.5, true); txt(o + Vector2(0, 34), "%s %d m" % [a[1], Sniper.flat(p.position, a[0])], 22, AMB, HORIZONTAL_ALIGNMENT_CENTER, FM)
+	for e in g.enemies:
+		if not e.active() or (e.meter < 0.12 and e.st != Enemy.S.FIGHT) or e.info.has("civ") and g.alarm_on: continue
+		var f := Vector3(e.position.x - p.position.x, 0, e.position.z - p.position.z); var an := -PI / 2 - angle_difference(p.yaw, atan2(-f.x, -f.z)); var full := e.st == Enemy.S.FIGHT; var r := 168.0
+		if not full and e.sees == false and e.meter < 0.3: continue
+		var col := WARN if full or e.meter > 0.75 else (AMB if e.meter > 0.36 else Color(INK, 0.6)); draw.draw_arc(c, r, an - 0.17, an + 0.17, 14, Color(0, 0, 0, 0.45), 11.0, true); var k: float = 0.17 * (1.0 if full else clampf(e.meter, 0.12, 1.0)); draw.draw_arc(c, r, an - k, an + k, 14, col, 6.0, true)
+func _snipe_clock(c: Vector2, s: Rect2) -> void:
+	var n := g.snipe; var x := clampf(n.exposure() * 1.25, 0.0, 1.0); _vis = lerpf(_vis, x, 0.12); var o := Vector2(c.x, s.position.y + 26)
+	var col := Color(0.62, 0.86, 0.68) if _vis < 0.14 else (AMB if _vis < 0.42 else WARN)
+	if g.player.ads_k < 0.9:
+		_icon("eye", o + Vector2(-104, -7), 17.0, Color(col, 0.95)); draw.draw_rect(Rect2(o.x - 74, o.y - 12, 170, 9), Color(0, 0, 0, 0.5)); draw.draw_rect(Rect2(o.x - 74, o.y - 12, 170 * maxf(0.04, _vis), 9), col)
+		txt(Vector2(o.x + 10, o.y + 22), "Verborgen" if _vis < 0.14 else ("Schwer zu sehen" if _vis < 0.42 else "Gut zu sehen"), 21, Color(INK, 0.75), HORIZONTAL_ALIGNMENT_CENTER, FM)
+	var t := ""; var tc := INK
+	if n.killed: t = "Sie suchen dich" if g.alarm_on else ""; tc = WARN
+	elif n.leaving: t = "Das Ziel flieht"; tc = WARN
+	else: t = "Abfahrt " + _clock(n.depart); tc = WARN if n.depart < 60.0 else INK
+	if t != "": txt(Vector2(c.x + 10, s.position.y + (82 if g.player.ads_k < 0.9 else 30)), t, 26, tc, HORIZONTAL_ALIGNMENT_CENTER)
+var _vis := 0.5
 
 func _clock(t: float) -> String: t = maxf(0, t); return "%d:%02d" % [int(t) / 60, int(t) % 60]
 
@@ -261,6 +305,8 @@ func _icon(i: String, c: Vector2, r: float, col: Color) -> void:
 		"team":
 			for q in [[-0.52, 0.1, 0.8], [0.52, 0.1, 0.8], [0.0, 0.0, 1.0]]: var o := c + Vector2(q[0], q[1]) * r; draw.draw_circle(o - Vector2(0, 0.42) * r * q[2], r * 0.24 * q[2], col); draw.draw_arc(o + Vector2(0, 0.55) * r * q[2], r * 0.44 * q[2], PI, TAU, 20, col, w * 1.6, true)
 		"crouch": L.call([[-0.62, -0.78], [0, -0.22], [0.62, -0.78]]); L.call([[-0.62, -0.2], [0, 0.36], [0.62, -0.2]]); L.call([[-0.8, 0.82], [0.8, 0.82]])
+		"prone": draw.draw_circle(c + Vector2(-0.72, 0.02) * r, r * 0.22, col); L.call([[-0.42, 0.22], [0.98, 0.42]]); L.call([[-0.36, 0.24], [-0.56, 0.62], [-0.95, 0.62]]); L.call([[-1.0, 0.86], [1.0, 0.86]])
+		"breath": for q in [[-0.4, 0.75], [0.0, 1.0], [0.4, 0.75]]: L.call([[-q[1], q[0]], [q[1] * 0.55, q[0]]]); draw.draw_arc(c + Vector2(q[1] * 0.55, q[0] - 0.17) * r, r * 0.17, -PI * 0.9, PI * 0.5, 14, col, w, true)
 		"torch":
 			P.call([[-0.9, -0.2], [-0.1, -0.2], [0.18, -0.42], [0.18, 0.42], [-0.1, 0.2], [-0.9, 0.2]])
 			for k in 3: var d := Vector2.from_angle((k - 1) * 0.45); draw.draw_line(c + Vector2(0.1, 0) * r + d * r * 0.38, c + Vector2(0.1, 0) * r + d * r * 0.85, col, w, true)

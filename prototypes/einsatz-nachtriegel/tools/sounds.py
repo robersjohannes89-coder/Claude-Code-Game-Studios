@@ -52,3 +52,10 @@ save('mp',verb(shot(175,55,8500,.45),.9,.26)); save('mp_s',verb(quiet(165,.3),.4
 P=t(.62); save('pump',at(.62,(.0,filt(nz(.09),500,5000)*np.exp(-t(.09)*22),.5),(.05,click(900,.05),.8),(.27,filt(nz(.09),700,6000)*np.exp(-t(.09)*22),.5),(.33,click(1200,.05),1.0)),.5)
 # taser: gas pop, then the crackle of the pulses
 T=t(1.7); pu=(np.mod(T*19,1)<.12)*(T>.05); cr=filt(nz(1.7),1800,12000)*pu*np.exp(-np.mod(T*19,1)*22)*1.6+np.sign(np.sin(2*np.pi*95*T))*pu*.25; save('taser',verb(at(1.7,(0,filt(nz(.12),300,6000)*np.exp(-t(.12)*45),1.4),(0,cr*np.exp(-T*.5),1)),.4,.1),.7)
+# precision rifle: a hard crack with a long roll, or a heavy thump through the suppressor; the bolt; a held breath
+T=t(.9); save('sr',verb(at(.9,(0,shot(85,26,11000,.9),1.),(.0,filt(nz(.02),3000,15000)*np.exp(-t(.02)*260),1.6)),2.6,.42,2600),.97)
+save('sr_s',verb(at(.5,(0,quiet(95,.45),1.),(0,np.sin(2*np.pi*(120*np.exp(-t(.4)*20)+48)*t(.4))*np.exp(-t(.4)*16),1.1)),1.3,.2,2200),.8)
+save('bolt',verb(at(.95,(.0,click(1500,.04),.8),(.05,filt(nz(.12),700,6000)*np.hanning(int(.12*R)),.5),(.2,click(1050,.05),1.),(.30,click(3300,.05,4),.35),(.42,filt(nz(.12),600,5200)*np.hanning(int(.12*R)),.5),(.56,click(1200,.05),1.),(.70,click(800,.05),1.1)),.4,.1),.5)
+def air(d,lo,hi): return filt(nz(d),lo,hi)*np.hanning(int(d*R))**.8
+save('breath_in',air(.75,700,3200),.22); save('breath_out',air(1.1,350,2100),.26)
+for i in range(4): save(f'step_grass{i}',at(.24,(0,filt(nz(.2),900,7000)*np.exp(-t(.2)*24)*np.minimum(1,t(.2)*60),1.),(.05,filt(nz(.15),1500,9000)*np.exp(-t(.15)*30),.6*rs.uniform(.5,1.2)),(.01,step(500,50,75,.16,.6),.7)),.36)

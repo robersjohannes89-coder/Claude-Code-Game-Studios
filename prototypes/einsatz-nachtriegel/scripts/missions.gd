@@ -9,6 +9,38 @@ static func all() -> Array:
 		l.append(JSON.parse_string(FileAccess.get_file_as_string("res://data/missions/%s.json" % f)))
 	return l
 
+## precision missions: data/sniper.json holds places and people, this puts one night together
+static func _sj() -> Dictionary: return JSON.parse_string(FileAccess.get_file_as_string("res://data/sniper.json"))
+static func snipers() -> Array:
+	var J := _sj(); var l := []
+	for c in J.missions: var m: Dictionary = c.duplicate(true); m.kind = J.maps[c.map].name; l.append(_frame(m, J))
+	return l
+static func _frame(m: Dictionary, J: Dictionary) -> Dictionary:
+	var M: Dictionary = J.maps[m.map]; m.cfg = {"spot": m.spot, "start": m.start}; m.look = J.looks[m.body][0]; m.where = M.spots[m.spot][3]; m.spot = M.spots[m.spot]; m.start = M.starts[m.start]; m.car = M.car
+	m.merge({"goals": ["sniper"], "radio": "sn_start", "hostages": [], "objects": [], "enemies": []}, true); return m
+static func random_sniper(level: int, sd := 0) -> Dictionary:
+	var r := RandomNumberGenerator.new(); r.seed = sd if sd else int(Time.get_unix_time_from_system() * 1000.0); var J := _sj(); var mn: String = J.maps.keys()[r.randi() % 2]; var M: Dictionary = J.maps[mn]
+	var m := {"id": "zufall_s", "map": mn, "kind": "Zufallsauftrag", "spot": r.randi() % M.spots.size(), "start": r.randi() % M.starts.size(), "body": J.looks.keys()[r.randi() % J.looks.size()], "posts": 2 + level, "patrols": 2 + level, "civs": r.randi() % 3, "depart": 560 - level * 70 - r.randi() % 60}
+	m.title = ["Langer Atem", "Schwarzes Glas", "Eine Kugel", "Nordwind", "Kaltes Auge", "Letzter Gang", "Fadenkreuz", "Tote Stunde"][r.randi() % 8]; m.brief = [M.name + ". %d Bewaffnete, davon %d auf Streife." % [m.posts + m.patrols + 1, m.patrols], "Ort, Ziel, Streifen und Abfahrt werden jedes Mal neu gemischt."]
+	return _frame(m, J)
+## who stands and walks where tonight
+static func cast(m: Dictionary) -> Dictionary:
+	var v := m.duplicate(true); var J := _sj(); var M: Dictionary = J.maps[m.map]; var P: Array = M.posts.duplicate(); P.shuffle(); var R: Array = M.patrols.duplicate(true); R.shuffle(); var C: Array = M.civs.duplicate(); C.shuffle(); var W: Array = M.mark.duplicate(); W.shuffle()
+	var walk := W.slice(0, 3 + randi() % 2).map(func(q): return [q[0], q[1], randf_range(9, 17)])
+	v.enemies = [{"kind": "boss", "body": m.body, "weapon": J.looks[m.body][1], "pos": [walk[0][0], walk[0][1], 180], "route": walk, "vip": true, "mark": true}]
+	var looks := ["guard", "jacket", "striped", "sweater", "shooter"]; looks.erase(m.body)
+	for i in mini(int(m.posts), P.size()): v.enemies.append({"kind": ["guard", "guard", "shooter"][randi() % 3], "body": looks[randi() % looks.size()], "weapon": ["ak", "mp", "pistol"][randi() % 3], "pos": P[i]})
+	# patrols near the way in come first, so that the approach is never empty
+	var a := Vector2(m.start[0], m.start[1]); var b := Vector2(m.spot[0], m.spot[1]); var near := func(q): var c := Vector2((q[0][0] + q[1][0] + q[2][0]) / 3.0, (q[0][1] + q[1][1] + q[2][1]) / 3.0); return c.distance_to(Geometry2D.get_closest_point_to_segment(c, a, b))
+	R.sort_custom(func(x, y): return near.call(x) < near.call(y)); var first: Array = R.slice(0, 3); first.shuffle(); R = first.slice(0, 2) + first.slice(2) + R.slice(3)
+	for i in mini(int(m.patrols), R.size()):
+		var q: Array = R[i].map(func(c): return [c[0] + randf_range(-1.5, 1.5), c[1] + randf_range(-1.5, 1.5), randf_range(3, 8)]); if randf() < 0.5: q.reverse()
+		var k := randi() % 3; q = q.slice(k) + q.slice(0, k); if Vector2(q[0][0] - a.x, q[0][1] - a.y).length() < 16.0: q = q.slice(1) + q.slice(0, 1)
+		v.enemies.append({"kind": "guard", "body": looks[randi() % looks.size()], "weapon": ["ak", "mp"][randi() % 2], "pos": [q[0][0], q[0][1], 0], "route": q, "torch": true})
+	var folk := ["hostage_f", "striped", "sweater", "hostage_m"]; folk.erase(m.body)
+	for i in mini(int(m.civs), C.size()): var e := {"kind": "civ", "body": folk[i % folk.size()], "weapon": "", "pos": C[i], "civ": true}; var q: Array = C[(i + 1) % C.size()]; e.route = [[C[i][0], C[i][1], randf_range(10, 20)], [q[0] + 1.2, q[1] + 1.0, randf_range(8, 16)]]; v.enemies.append(e)
+	return v
+
 static func random(level: int, sd := 0) -> Dictionary:
 	var r := RandomNumberGenerator.new(); r.seed = sd if sd else int(Time.get_unix_time_from_system() * 1000.0)
 	var maps: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps.json"))
@@ -44,6 +76,7 @@ static func random(level: int, sd := 0) -> Dictionary:
 
 ## every start is a little different: temperaments, weapons and some of the places
 static func vary(m: Dictionary) -> Dictionary:
+	if m.has("spot"): return cast(m)
 	var v := m.duplicate(true); var maps: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps.json")); var fs: Array = maps[v.map].foes.duplicate(); fs.shuffle()
 	var used: Array = v.enemies.map(func(e): return e.pos) + v.hostages.map(func(h): return h.pos) + v.objects.map(func(o): return [o.pos[0], o.pos[2]]) + [v.start]; var amb := 0
 	for e in v.enemies:
@@ -65,6 +98,7 @@ static func vary(m: Dictionary) -> Dictionary:
 	return v
 
 static func goal_text(m: Dictionary) -> Array:
+	if m.has("spot"): return ["Unerkannt %s erreichen" % m.where, "Zielperson erkennen und ausschalten", "Zum Startpunkt zurückziehen"]
 	var h: int = m.hostages.size(); var ev: int = m.objects.filter(func(o): return o.type == "evidence").size(); var l := []
 	for g in m.goals:
 		l.append({"hostages": "Geisel lebend sichern" if h == 1 else "Alle %d Geiseln lebend sichern" % h, "evidence": "Beweise sichern" if ev == 1 else "%d Beweisstücke sichern" % ev, "bomb": "Bombe finden und entschärfen", "capture": "Zielperson lebend festnehmen", "clear": "Alle Verdächtigen festnehmen oder ausschalten"}[g])

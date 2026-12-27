@@ -13,11 +13,22 @@ func _ready() -> void:
 				get_viewport().get_texture().get_image().save_png(c[1])
 			"call": m.call(c[1])
 			"mission": m.mission = m.missions[c[1]]
+			"sniper": m.mission = Missions.snipers()[c[1]]
+			"rsniper": m.mission = Missions.random_sniper(c[1], c[2])
+			"at": var q := Vector3(c[1], c[3], c[2]) if c.size() > 3 else Game.on_ground(Vector3(c[1], 0, c[2])) + Vector3(0, 1.2, 0); var v: Vector3 = q - (g.player.position + Vector3(0, g.player._eye, 0)); g.player.yaw = atan2(-v.x, -v.z); g.player.pitch = atan2(v.y, Vector2(v.x, v.z).length())
+			"atmark": var v: Vector3 = g.snipe.mark.bone("chest") - (g.player.position + Vector3(0, g.player._eye, 0)); g.player.yaw = atan2(-v.x, -v.z); g.player.pitch = atan2(v.y, Vector2(v.x, v.z).length())
+			"sightlines": _lines(g)
+			"lamp": var e: Enemy = g.enemies.filter(func(x): return x.lamp != null)[0]; e.set_physics_process(false); e.position = Game.on_ground(Vector3(c[1], 0, c[2])); e.rotation.y = deg_to_rad(c[3]); e.set_light(GameAssets.light_at(e.position + Vector3(0, 0.9, 0)) * 1.15)
+			"sn": var n := g.snipe; print("SN prone=%s crouch=%s ads=%.1f hold=%s breath=%.2f n=%d drift=%s killed=%s seen=%s leaving=%s over=%s dep=%.0f goals=%s" % [g.player.prone, g.player.crouched, g.player.ads_k, g.player.hold_b, g.player.breath, g.player.gun().n, g.player.drift, n.killed, n.seen, n.leaving, g.over, n.depart, g.goal_list().map(func(q): return q[2])])
+			"look": m.mission = Missions._frame(Missions._sj().missions[0].duplicate(true).merged({"body": c[1], "kind": "Test"}, true), Missions._sj()); m.briefing()
+			"dep": g.snipe.depart = c[1]
+			"killkind": for e in g.enemies: if e.info.has(c[1]): e.damage(9.0, "head", Vector3(0, 0, -1)); break
+			"snipe": await _snipe(g, c[1], c[2] if c.size() > 2 else "sneak")
 			"random": m.mission = Missions.random(c[1], c[2])
 			"supp": Loadout.kit.muzzle = "supp" if c[1] else "none"; Loadout.kit.p_muzzle = Loadout.kit.muzzle
 			"kit": Loadout.adopt(c[1])
 			"play": m.play(); while m.game == null or m.page != null: await get_tree().process_frame
-			"tp": g.player.position = Vector3(c[1], 0.02, c[2]); g.player.yaw = deg_to_rad(c[3]); g.player.pitch = deg_to_rad(c[4])
+			"tp": g.player.position = Game.on_ground(Vector3(c[1], 0, c[2])) + Vector3(0, 0.02, 0); g.player.yaw = deg_to_rad(c[3]); g.player.pitch = deg_to_rad(c[4])
 			"act": g.player.act(c[1])
 			"door": for d in g.doors: if d.id == c[1]: d.set_open(c[2], c[3])
 			"freeze": for e in g.enemies: e.set_physics_process(false)
@@ -116,6 +127,79 @@ func _auto(g: Game, limit: float) -> void:
 		if side_t > 0.0: side_t -= 1.0 / 60.0; p.move_in = side
 	print("TEAM %s ff=%d lag=%.1f ahead=%.2f kinds=%s" % [g.team.mates.map(func(q): return [q.call_name, q.hp, q.armor, q.darts]), g.friendly, lag, ahead, g.enemies.map(func(q): return "%s/%s:%s:%s" % [q.info.kind, q.kind, q.info.weapon, Enemy.S.keys()[q.st]])])
 	print("TOLD %d open %d" % [g._told.size(), g.unreported().size()]); print("AUTO over=%s time=%.0f doors=%d hp=%.0f armor=%d alarm=%s goals=%s en=%s pos=%s" % [g.over, g.time - t0, opened, p.hp, p.armor, g.alarm_on, g.goal_list(), g.enemies.map(func(e): return Enemy.S.keys()[e.st]), p.position])
+
+## from each firing position: which places of the target can be seen
+func _lines(g: Game) -> void:
+	var J := Missions._sj(); var M: Dictionary = J.maps[GameAssets.level_name]
+	for q in M.spots:
+		var o := Game.on_ground(Vector3(q[0], 0, q[1])); var t := ""
+		for h in [[1.0, "hock"], [0.4, "lieg"]]:
+			t += " %s:" % h[1]
+			for w in M.mark: t += "x" if g.clear(o + Vector3(0, h[0], 0), Game.on_ground(Vector3(w[0], 0, w[1])) + Vector3(0, 1.2, 0)) else "."
+		for w in M.mark:
+			var hh := g.ray(o + Vector3(0, 1, 0), Game.on_ground(Vector3(w[0], 0, w[1])) + Vector3(0, 1.2, 0), 1 | 2 | 8 | 64)
+			if not hh.is_empty(): print("  HIDES ", w, " at ", hh.position)
+		print("LINES %s h=%.1f%s" % [q[3], o.y, t])
+	for r in M.patrols: for w in r: if not g.walkable(Vector3(w[0], 0, w[1])): print("BLOCKED ", w)
+	for w in M.mark + M.posts + M.civs + M.starts + M.spots + [M.car]: if not g.walkable(Vector3(w[0], 0, w[1])): print("BLOCKED ", w)
+	for a in M.starts: for b in M.spots: var w := g.find_path(Vector3(a[0], 0, a[1]), Vector3(b[0], 0, b[1])); print("WAY %s -> %s ends %.1f m off" % [a, b[3], Sniper.flat(w[-1], Vector3(b[0], 0, b[1]))])
+
+## sneaks (or runs) to the position, waits for a clear view, fires once, walks back
+func _snipe(g: Game, limit: float, how: String) -> void:
+	var p := g.player; var n := g.snipe; g.hold_input = true; var t0 := g.time; var path := PackedVector3Array(); var i := 0; var re := 0.0; var t_in := -1.0; var t_hit := -1.0; var worst := 0.0; var lp := 0.0; var mp := p.position; var mt := g.time; var told := false
+	while not g.over and g.time - t0 < limit:
+		await get_tree().physics_frame; re -= 1.0 / 60.0
+		var danger := 0.0; for e in g.enemies: if e.active(): danger = maxf(danger, e.meter if e.sees else 0.0)
+		if not n.killed: worst = maxf(worst, danger)
+		if n.seen and not told:
+			told = true
+			for e in g.enemies: if e.active() and e.meter > 0.5: print("SEENBY %s d=%.1f at=%s me=%s prone=%s crouch=%s x=%.2f meter=%.2f lamp=%s t=%.0f" % [e.info.get("kind", "?"), e.position.distance_to(p.position), e.position, p.position, p.prone, p.crouched, n.exposure(), e.meter, e.lamp != null, g.time - t0])
+		if g.time - lp > 20.0: lp = g.time; print("  t=%.0f pos=%s reached=%s killed=%s alarm=%s danger=%.2f x=%.2f en=%s" % [g.time - t0, p.position, n.reached, n.killed, g.alarm_on, danger, n.exposure(), g.enemies.map(func(e): return "%s%s" % ["*" if e.vip else "", Enemy.S.keys()[e.st]])])
+		if n.reached and t_in < 0.0: t_in = g.time - t0
+		if n.killed and t_hit < 0.0: t_hit = g.time - t0
+		if n.reached and not n.killed: # aim
+			p.move_in = Vector2.ZERO; if not p.prone and g.clear(p.position + Vector3(0, 0.42, 0), n.mark.bone("chest")): p.act("prone")
+			elif p.prone and not g.clear(p.position + Vector3(0, 0.42, 0), n.mark.bone("chest")): p.act("crouch")
+			if p.reload_t <= 0.0: p.ads = true
+			var v: Vector3 = n.mark.bone("chest") + n.mark.fwd() * n.mark.speed * 0.02 - p.cam.global_position; p.yaw = lerp_angle(p.yaw, atan2(-v.x, -v.z), 0.2); p.pitch = lerpf(p.pitch, atan2(v.y, Vector2(v.x, v.z).length()), 0.2); p.hold_b = p.breath > 0.3 or p.hold_b and p.breath > 0.0
+			p.fire_held = p.ads_k > 0.99 and p.aim_dir().angle_to(v) < 0.0022 and n.mark.speed < 0.1 and g.clear(p.cam.global_position, n.mark.bone("chest")) and int(g.time * 4) % 2 == 0
+			continue
+		p.fire_held = false; p.ads = false; p.hold_b = false
+		if how == "sneak" and n.killed and g.enemies.any(func(e): return e.sees and e.st == Enemy.S.FIGHT): # found: run for it
+			if p.crouched or p.prone: p.act("crouch")
+		elif how == "sneak":
+			if danger > 0.22 and not p.prone: p.act("prone")
+			elif danger <= 0.01 and p.prone and g.enemies.all(func(e): return not e.active() or not e.sees and e.position.distance_to(p.position) > 9.0): p.act("prone")
+			var close := g.enemies.any(func(e): return e.active() and e.position.distance_to(p.position) < 34.0)
+			if not p.prone and p.crouched != close: p.act("crouch")
+			if p.prone: # crawl off the line of a man who walks this way, else lie still
+				p.move_in = Vector2.ZERO
+				for e in g.enemies:
+					var r := p.position - e.position; r.y = 0
+					if e.active() and r.length() < 13.0 and e.speed > 0.2 and r.normalized().dot(e.fwd()) > 0.8:
+						var s := e.fwd().cross(Vector3.UP); if s.dot(r) < 0.0: s = -s
+						if not g.walkable(p.position + s * 1.5): s = -s
+						p.yaw = lerp_angle(p.yaw, atan2(-s.x, -s.z), 0.2); p.move_in = Vector2(0, -1); break
+				continue
+		var tg: Vector3 = n.way_out if n.killed else n.spot
+		if re <= 0.0: re = 1.0; path = _quiet(g, p.position, tg); i = 0
+		while i < path.size() and Sniper.flat(path[i], p.position) < 0.3: i += 1
+		var to: Vector3 = path[i] if i < path.size() else tg; var w := to - p.position; p.yaw = lerp_angle(p.yaw, atan2(-w.x, -w.z), 0.2); p.pitch = lerpf(p.pitch, -0.05, 0.1); p.move_in = Vector2(0, -1)
+		if p.position.distance_to(mp) > 0.4: mp = p.position; mt = g.time
+		elif g.time - mt > 3.0: mt = g.time; print("STUCK at %s to %s" % [p.position, to]); p.position = g.free_pos(p.position + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)))
+	p.move_in = Vector2.ZERO
+	print("SNIPE %s %s over=%s in=%.0f hit=%.0f end=%.0f rounds=%d reached=%s killed=%s out=%s seen=%s chased=%s worst=%.2f others=%d hp=%.0f/%d" % [g.mission.title, how, g.over, t_in, t_hit, g.time - t0, n.rounds, n.reached, n.killed, n.out, n.seen, n.chased, worst, n.others, p.hp, p.armor])
+
+## a way that keeps clear of the men who are out there right now
+func _quiet(g: Game, a: Vector3, b: Vector3) -> PackedVector3Array:
+	var w := g.find_path(a, b)
+	for e in g.enemies:
+		if not e.active() or e.position.distance_to(a) > 26.0: continue
+		var c := Geometry3D.get_closest_point_to_segment(e.position, a, w[mini(3, w.size() - 1)] if w.size() > 1 else b)
+		if c.distance_to(e.position) < 12.0:
+			var away := (a - e.position); away.y = 0; var dir := (b - a).normalized(); var side := away - dir * away.dot(dir); side = side.normalized() if side.length() > 0.2 else Vector3(-dir.z, 0, dir.x)
+			return g.find_path(a, g.free_pos(a + (side * 1.2 + dir * 0.7).normalized() * 10.0))
+	return w
 
 ## stand still after a loud shot: how many come running?
 func _siege(g: Game, secs: float) -> void:

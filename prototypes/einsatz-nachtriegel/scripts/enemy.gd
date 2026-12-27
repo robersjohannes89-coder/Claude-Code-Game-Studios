@@ -56,11 +56,13 @@ var _look_t := 0.0
 var _heard_t := 0.0
 
 func init_enemy(d: Dictionary) -> void:
-	info = d; cfg = Game.T.enemies[d.kind].duplicate(); var bodies: Array = cfg.body; setup(d.get("body", bodies[randi() % bodies.size()]), d.weapon); gunk = Game.T.enemy_guns[d.weapon]
+	info = d; cfg = Game.T.enemies[d.kind].duplicate(); var bodies: Array = cfg.body; setup(d.get("body", bodies[randi() % bodies.size()]), d.weapon); gunk = Game.T.enemy_guns.get(d.weapon, {})
 	hp = cfg.hp; armor = int(cfg.armor); fake = d.get("fake", false); route = d.get("route", []); foe = Game.me.player
 	# nobody is quite like the next one
 	courage = d.get("courage", clampf(cfg.courage + randf_range(-0.12, 0.12), 0.05, 0.95)); cfg.react *= randf_range(0.8, 1.3); cfg.spread *= randf_range(0.8, 1.3); cfg.nerve *= randf_range(0.75, 1.3); scale = Vector3.ONE * randf_range(0.955, 1.045)
-	var dye: Vector3 = [Vector3.ONE, Vector3(0.7, 0.82, 1.1), Vector3(1.3, 0.8, 0.65), Vector3(0.6, 0.6, 0.6), Vector3(0.82, 1.05, 0.72), Vector3(1.4, 1.35, 1.25)][randi() % 6]; for m in meshes: m.set_instance_shader_parameter("dye", dye)
+	var dye: Vector3 = [Vector3.ONE, Vector3(0.7, 0.82, 1.1), Vector3(1.3, 0.8, 0.65), Vector3(0.6, 0.6, 0.6), Vector3(0.82, 1.05, 0.72), Vector3(1.4, 1.35, 1.25)][randi() % 6]; if d.has("mark"): dye = Vector3.ONE; scale = Vector3.ONE
+	for m in meshes: m.set_instance_shader_parameter("dye", dye)
+	if d.has("torch"): _lamp()
 	position = Game.me.free_pos(Vector3(d.pos[0], 0, d.pos[1])); voice = 3 if kind == "woman" else (2 if d.kind in ["heavy", "boss"] else Game.me.enemies.size() % 2); rotation.y = deg_to_rad(d.pos[2]); yaw_want = rotation.y; _home = position; _home_yaw = rotation.y; _think = randf() * 0.15; vip = d.get("vip", false)
 	if cfg.has("ambush"): dug = true; st = S.SUSPECT; last_seen = foe.position; meter = 0.2 # lies in wait from the start
 
@@ -76,14 +78,33 @@ func done() -> bool: return st in [S.CUFFED, S.DEAD]
 func eye() -> Vector3: return position + Vector3(0, 1.0 if pose == "cuffed" else (1.12 if pose == "low" else 1.62), 0)
 func fwd() -> Vector3: return -global_transform.basis.z
 
+## a hand lamp: the beam for the ground, a bright point to be seen from afar
+var lamp: SpotLight3D
+func _lamp() -> void:
+	lamp = SpotLight3D.new(); lamp.light_color = Color(1.0, 0.93, 0.8); lamp.light_energy = 6.0; lamp.spot_range = 20.0; lamp.spot_angle = 17.0; lamp.spot_angle_attenuation = 1.2; lamp.spot_attenuation = 0.7; lamp.shadow_enabled = false; lamp.position = Vector3(0.16, 1.18, -0.42); lamp.rotation.x = -0.13; add_child(lamp)
+	var q := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(0.34, 0.34); q.mesh = qm; q.material_override = Game.flash_mat(); q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; lamp.add_child(q); q.position.z = -0.06; q.scale = Vector3.ONE * 0.6
+
+## on his way somewhere whatever happens: the wagon, or a safe corner
+var errand := Vector3.INF
+var errand_v := 1.4
+var arrived := false
+var cry := -1.0              ## seconds until his call reaches everybody
+func go(to: Vector3, v: float) -> void:
+	errand = to; errand_v = v; arrived = false; _route_to(to); st = S.SUSPECT; look_yaw = 0.0; meter = 0.0
+
+var _skip := 0
 func _physics_process(dt: float) -> void:
 	if Game.me == null or Game.me.over: return
+	if lamp: lamp.visible = active() and stun <= 0.0
+	if cry > 0.0 and active() and stun <= 0.0: cry -= dt; if cry <= 0.0: Game.me.alarm()
 	if not foe.alive(): foe = Game.me.player
 	_cover_cd -= dt; _say_t -= dt; _think -= dt; shout_cd = maxf(0, shout_cd - dt); _heard_t = maxf(0, _heard_t - dt)
 	if stun > 0.0 and st != S.DEAD and st != S.CUFFED:
 		stun -= dt; pose = "stunned"; speed = 0.0; path = []; if shock: flinch = randf_range(0.2, 0.9)
 		if stun <= 0.0 and active(): _after_shock() if shock else _enter_fight(0.7, foe.position + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)))
 		elif stun <= 0.0: pose = "kneel_up"
+	elif errand != Vector3.INF and active():
+		pose = "ready"; if arrived or not _walk(dt, errand_v): arrived = true; speed = 0.0; pose = "low" if info.has("civ") else "ready"
 	else:
 		match st:
 			S.IDLE, S.SUSPECT: _calm(dt)
@@ -91,7 +112,11 @@ func _physics_process(dt: float) -> void:
 			S.HOLD: _face_off(dt)
 			S.GIVEUP: _giveup(dt)
 	rotation.y = lerp_angle(rotation.y, yaw_want, 1.0 - exp(-dt * (7.0 if st == S.FIGHT else 4.0))) if st != S.DEAD else rotation.y
-	if visible or st == S.FIGHT: apply(dt)
+	if Game.me.snipe:
+		position.y = GameAssets.ground(position); _skip += 1 # far away and not in the scope: fewer poses
+		var near := position.distance_to(Game.me.player.position) < 24.0 or Game.me.player.ads_k > 0.5
+		if near or _skip % 3 == 0: apply(dt if near else dt * 3.0)
+	elif visible or st == S.FIGHT: apply(dt)
 	if speed > 0.1:
 		_step -= dt * speed
 		if _step <= 0.0: _step = 0.75; Sfx.at("step_%s%d" % [Game.me.floor_at(position), randi() % 4], position, -5.0, 0.92, Game.me.muffled(position))
@@ -108,10 +133,11 @@ func _sense() -> float:
 
 func _look_for(p: Node3D) -> float:
 	var e := eye(); var tg: Vector3 = p.head(); var d := tg - e; var dist := d.length()
-	if dist > 20.0: return 0.0
+	if dist > (20.0 if Game.me.snipe == null else float(Game.T.sniper.see)): return 0.0
 	var ang := rad_to_deg(fwd().angle_to(Vector3(d.x, 0, d.z)))
 	if ang > (85.0 if st == S.FIGHT else 62.0) and dist > 1.1: return 0.0
-	if not Game.me.clear(e, tg) and not Game.me.clear(e, p.position + Vector3(0, 0.9, 0)): return 0.0
+	if not Game.me.clear(e, tg) and not Game.me.clear(e, p.position + Vector3(0, 0.9 if p.head().y - p.position.y > 0.7 else 0.25, 0)): return 0.0
+	if Game.me.snipe: return Game.me.snipe.sight(self, dist, ang)
 	var l := GameAssets.light_at(p.position + Vector3.UP); var lum := clampf(l.dot(Vector3(0.3, 0.6, 0.1)) * 3.2, 0.12, 1.0)
 	if p.torch_on: lum = 1.0
 	var r: float = lum * clampf(1.6 - dist / 13.0, 0.12, 1.5) * (0.6 if p.crouched else 1.0) * (1.0 if ang < 35.0 else 0.45)
@@ -121,15 +147,16 @@ func hear(pos: Vector3, loud: float, gun := false) -> void:
 	if st == S.HOLD:
 		if gun and position.distance_to(pos) < loud: _break_nerve(false)
 		return
-	if not active() or stun > 0.0 or st == S.FIGHT: return
+	if not active() or stun > 0.0 or st == S.FIGHT or errand != Vector3.INF: return
 	var d := position.distance_to(pos) * (1.0 if Game.me.clear(eye(), pos + Vector3.UP) else 1.7)
 	if d > loud: return
 	if gun and cfg.has("flee") and not fled and not info.has("holds") and loud > 18.0 and _flee(): Game.me.alarm(); return
-	if (gun or loud > 18.0) and not dug: dug = true; cover = Vector3.INF; tac = "stand"; Game.me.leave_scout(self)
+	if Game.me.snipe and gun: cry = 0.5 if cry <= 0.0 else cry
+	elif (gun or loud > 18.0) and not dug: dug = true; cover = Vector3.INF; tac = "stand"; Game.me.leave_scout(self)
 	last_seen = pos; meter = maxf(meter, 0.45); _heard_t = 6.0
 	if st == S.IDLE and loud > 4.5 and not cfg.has("ambush"): say("who", 3)
 	st = S.SUSPECT; wait_t = 0.0; react = 0.6 + randf() * 0.5; goal = Vector3.INF; path = []
-	if gun and loud > 18.0: Game.me.alarm()
+	if gun and loud > 18.0 and Game.me.snipe == null: Game.me.alarm()
 
 # ---------- routine ----------
 func _calm(dt: float) -> void:
@@ -142,6 +169,7 @@ func _calm(dt: float) -> void:
 		else: meter = maxf(0.0 if _heard_t <= 0.0 else 0.35, meter - 0.05)
 		if meter >= 1.0: _notice(); return
 		var body := Game.me.body_seen(self)
+		if body and Game.me.snipe: cry = 0.9
 		if body: last_seen = body.position; meter = maxf(meter, 0.6); _heard_t = 8.0; say("who", 3, 3.0, true); st = S.SUSPECT; react = 0.9; goal = Vector3.INF; path = []
 		if meter > 0.35 and st == S.IDLE: say("who", 3); st = S.SUSPECT; react = 0.8; goal = Vector3.INF; path = []
 	if st == S.SUSPECT:
@@ -150,9 +178,9 @@ func _calm(dt: float) -> void:
 		if react > 0.0: yaw_want = _yaw_to(last_seen); speed = 0.0; return
 		if dug: _dig_in(dt); return
 		# only one of them goes to look, the others stay put and watch
-		if goal == Vector3.INF and not info.has("holds") and Game.me.take_scout(self): goal = last_seen; _route_to(goal)
+		if goal == Vector3.INF and not info.has("holds") and not info.has("civ") and not vip and Game.me.take_scout(self): goal = last_seen; _route_to(goal)
 		if goal == Vector3.INF: yaw_want = _yaw_to(last_seen)
-		if _walk(dt, 1.35): return
+		if _walk(dt, 1.35 if not (Game.me.snipe and Game.me.alarm_on) else 2.3): return
 		speed = 0.0; wait_t += dt; look_yaw = sin(wait_t * 1.6) * 0.8
 		if wait_t > 5.0: say("clear"); Game.me.leave_scout(self); st = S.IDLE; meter = 0.0; look_yaw = 0.0; path = []; goal = Vector3.INF; wait_t = 0.0
 		return
@@ -200,6 +228,10 @@ func _enter_fight(delay: float, at: Vector3) -> void:
 ## the officer has been noticed for certain: most hesitate, a few open fire at once
 func _notice() -> void:
 	last_seen = foe.position
+	if Game.me.snipe:
+		if cry <= 0.0 and not Game.me.alarm_on: cry = Game.T.sniper.cry
+		if vip or info.has("civ"): say("who", 3, 4.0, true); meter = 0.9; return
+		if position.distance_to(foe.position) > 12.0: _enter_fight(cfg.react * Game.D.react, last_seen); return
 	if cfg.has("flee") and not fled and not info.has("holds") and _flee(): return
 	if fake or randf() > courage * (0.75 if Game.me.alarm_on or dug else 0.3) * Game.D.fire: _start_hold()
 	else: _enter_fight(cfg.react * Game.D.react, last_seen)
@@ -416,7 +448,7 @@ func hit_test(o: Vector3, d: Vector3) -> Dictionary:
 	var best := {}
 	var h := head_pos()
 	for q in [["head", h, h + Vector3(0, 0.03, 0), 0.125], ["torso", bone("hips"), bone("neck"), 0.185], ["leg", bone("upleg_L"), bone("loleg_L"), 0.1], ["leg", bone("upleg_R"), bone("loleg_R"), 0.1], ["leg", bone("loleg_L"), bone("foot_L"), 0.08], ["leg", bone("loleg_R"), bone("foot_R"), 0.08]]:
-		var cp := Geometry3D.get_closest_points_between_segments(o, o + d * 60.0, q[1], q[2])
+		var cp := Geometry3D.get_closest_points_between_segments(o, o + d * 160.0, q[1], q[2])
 		if cp[0].distance_to(cp[1]) < q[3]:
 			var t: float = (cp[0] - o).dot(d) - float(q[3]) * 0.6
 			if best.is_empty() or t < best.t: best = {"t": t, "part": q[0]}
@@ -424,7 +456,7 @@ func hit_test(o: Vector3, d: Vector3) -> Dictionary:
 
 func damage(amount: float, part: String, dir: Vector3) -> void:
 	if done(): return
-	if part == "torso" and armor > 0:
+	if part == "torso" and armor > 0 and amount < 2.5:
 		armor -= 1; amount *= 0.15; Sfx.at("armor", position + Vector3.UP, 2.0)
 	else: Sfx.at("flesh", position + Vector3.UP, 0.0)
 	if part == "head": amount = 99.0 if amount >= cfg.head * 0.65 else amount * 1.5

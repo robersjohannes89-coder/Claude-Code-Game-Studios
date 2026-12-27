@@ -181,6 +181,25 @@
     "shooter"
    ],
    "ambush": 1
+  },
+  "civ": {
+   "hp": 1.0,
+   "head": 1.0,
+   "armor": 0,
+   "courage": 0.0,
+   "react": 0.85,
+   "spread": 0.075,
+   "burst": 2,
+   "gap": 1.0,
+   "rate": 0.2,
+   "speed": 2.3,
+   "push": 0.6,
+   "nerve": 9,
+   "body": [
+    "hostage_f",
+    "striped",
+    "sweater"
+   ]
   }
  },
  "detect_rate": 1.5,
@@ -251,5 +270,19 @@
   }
  },
  "tase_time": 5.0,
- "tase_range": 7.0
+ "tase_range": 7.0,
+ "sniper": {
+  "see": 50,
+  "stand": 1.0,
+  "crouch": 0.5,
+  "prone": 0.17,
+  "grass_stand": 0.75,
+  "grass_crouch": 0.3,
+  "grass_prone": 0.14,
+  "sway_stand": 0.0105,
+  "sway_crouch": 0.0044,
+  "sway_prone": 0.0019,
+  "breath": 5.0,
+  "cry": 1.7
+ }
 }

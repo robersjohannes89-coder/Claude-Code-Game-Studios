@@ -41,7 +41,14 @@
    "ack_dead1": "Verstanden. Weiter vorrücken.",
    "ack_safe": "Verstanden. Sanitäter stehen bereit.",
    "ack_hdead": "Verstanden. Bring die anderen lebend raus.",
-   "rest": "Objekt gesichert. Melde noch alle Toten und Geiseln."
+   "rest": "Objekt gesichert. Melde noch alle Toten und Geiseln.",
+   "sn_start": "Nähere dich der Stellung. Bleib unentdeckt.",
+   "sn_pos": "Stellung bezogen. Schieß, sobald du ihn sicher erkennst.",
+   "sn_kill": "Treffer bestätigt. Zieh dich zurück.",
+   "sn_seen": "Du bist entdeckt! Das Ziel haut ab.",
+   "sn_car": "Er geht zum Wagen. Letzte Chance.",
+   "sn_done": "Gute Arbeit. Du wirst abgeholt.",
+   "sn_civ": "Das war ein Unbeteiligter. Wir brechen ab."
   }
  },
  "foe": {
@@ -109,7 +116,9 @@
    "dead0": "Zentrale, ein Verdächtiger ausgeschaltet.",
    "dead1": "Zentrale, Verdächtiger tot.",
    "safe": "Zentrale, Geisel lebt und ist gesichert.",
-   "hdead": "Zentrale, eine Geisel ist tot."
+   "hdead": "Zentrale, eine Geisel ist tot.",
+   "mark": "Zentrale, Zielperson ausgeschaltet.",
+   "pos": "Zentrale, Stellung erreicht."
   }
  },
  "mate": {

@@ -11,6 +11,7 @@
 "Ich will ein Menü haben bei dem ich Waffen auswählen und ausstatten kann. Verschiedene Zielfernrohre, Schalldämpfer etc"
 "Ich will über Funk tote Gegner oder Geiseln melden."
 "Bring mehr Varianz bei den Gegnern rein. Mach den rechten Knopf zum schießen kleiner. Programmiere Teamkollegen für mich ein. Diese sollen taktisch vorgehen wie ein SWAT Spieler. Nicht so aggressiv. Baue einen Taser ein."
+"Baue noch Scharfschützenmissionen ein. In diesen Missionen muss man sich unerkannt einer Position nähern und ein Ziel ausschalten."
 
 **Pitch:** Nachts allein in eine Villa: schleichen, solange es still ist, stürmen, wenn es kippt, und die Geiseln lebend herausholen.
 
@@ -62,6 +63,7 @@ Der erste bewaffnete Gegner steht im zweiten Raum. Die Weste fängt wenige Treff
 - [x] Bis zu drei Kollegen: folgen, halten, Raum sichern, anrufen, fesseln
 - [x] Taser mit zwei Kartuschen je Ladung
 - [x] Neun Gegnertypen, sieben Aussehen, bei jedem Start neu gemischt
+- [x] Scharfschützeneinsätze: vier feste und Zufallsaufträge auf zwei Außenkarten; anschleichen, Ziel erkennen, ausschalten, zurückziehen
 
 ## Avoid
 - automatisches Schießen, Retro-Look, Heilung, Kontrollpunkte, Browser

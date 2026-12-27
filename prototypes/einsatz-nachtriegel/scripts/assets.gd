@@ -15,7 +15,17 @@ static func load_level(n := "villa") -> void:
 	for k in _mats.keys(): if String(k).left(2) in ["L_", "V_"]: _mats.erase(k)
 	level = JSON.parse_string(FileAccess.get_file_as_string("res://assets/level/%s.json" % n))
 	_p = level.probes
-	_probe = PackedFloat32Array(_p.rgb)
+	_probe = PackedFloat32Array(_p.rgb); _h = PackedFloat32Array(level.height.h) if level.has("height") else PackedFloat32Array()
+
+## Height of the terrain; indoor levels are flat.
+static var _h: PackedFloat32Array
+static func ground(p: Vector3) -> float:
+	if _h.is_empty(): return 0.0
+	var H: Dictionary = level.height; var fx := clampf(p.x - H.x0, 0, H.nx - 1.001); var fz := clampf(p.z - H.z0, 0, H.nz - 1.001); var x := int(fx); var z := int(fz); fx -= x; fz -= z; var n := int(H.nx); var i := z * n + x
+	return lerpf(lerpf(_h[i], _h[i + 1], fx), lerpf(_h[i + n], _h[i + n + 1], fx), fz)
+static func in_grass(p: Vector3) -> bool:
+	for r in level.get("grass", []): if p.x > r[0] and p.x < r[2] and p.z > r[1] and p.z < r[3]: return true
+	return false
 
 ## Baked light (linear RGB) at a point, for things that move.
 static func light_at(p: Vector3) -> Vector3:
@@ -23,7 +33,7 @@ static func light_at(p: Vector3) -> Vector3:
 	var fz := clampf((p.z - _p.z0) / _p.step, 0, _p.nz - 1.001)
 	var nx := int(_p.nx); var nz := int(_p.nz)
 	var x := int(fx); var z := int(fz); fx -= x; fz -= z
-	var lay := clampf((p.y - 0.4) / 1.0, 0, 1)
+	var lay := clampf((p.y - ground(p) - 0.4) / 1.0, 0, 1)
 	var out := Vector3.ZERO
 	for ly in 2:
 		var wl := lay if ly == 1 else 1.0 - lay
@@ -48,7 +58,7 @@ static func mat(name: String) -> Material:
 	var kind := name.left(2); var base := name.substr(2)
 	if kind == "L_" or kind == "V_":
 		var d: Dictionary = level.mats[base]
-		m.shader = load("res://shaders/lightmapped.gdshader" if kind == "L_" else "res://shaders/vertexlit.gdshader")
+		m.shader = load("res://shaders/lightmapped.gdshader" if kind == "L_" else ("res://shaders/leaves.gdshader" if d.get("two", 0) else "res://shaders/vertexlit.gdshader"))
 		_fill(m, d.tex, d.scale, Vector3(d.tint[0], d.tint[1], d.tint[2]), d.rough, d.metal)
 		m.set_shader_parameter("glow", d.glow)
 		if kind == "L_": m.set_shader_parameter("lightmap", load("res://assets/level/%s_light.png" % level_name))
@@ -61,7 +71,8 @@ static func mat(name: String) -> Material:
 	return m
 
 static func _fill(m: ShaderMaterial, t: String, s: float, c: Vector3, r: float, me: float) -> void:
-	m.set_shader_parameter("tex_a", tex(t + "_a.jpg")); m.set_shader_parameter("tex_n", tex(t + "_n.png"))
+	if t in ["fir", "tuft", "twig"]: m.set_shader_parameter("tex_a", tex(t + "_a.png")) # plants are cut-outs
+	else: m.set_shader_parameter("tex_a", tex(t + "_a.jpg")); m.set_shader_parameter("tex_n", tex(t + "_n.png"))
 	m.set_shader_parameter("uv_scale", s); m.set_shader_parameter("tint", c)
 	m.set_shader_parameter("rough_mul", r); m.set_shader_parameter("metal", me)
 
@@ -105,7 +116,7 @@ static func make_env() -> WorldEnvironment:
 	var sk := ShaderMaterial.new(); sk.shader = load("res://shaders/sky.gdshader"); var sy := Sky.new(); sy.sky_material = sk; sy.radiance_size = Sky.RADIANCE_SIZE_32; e.background_mode = Environment.BG_SKY; e.sky = sy; e.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED; e.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES; e.tonemap_exposure = 1.9 * bright; _env = e; e.tonemap_white = 6.0
 	e.glow_enabled = true; e.glow_intensity = 0.55; e.glow_bloom = 0.04; e.glow_hdr_threshold = 1.1; e.glow_strength = 0.95
-	e.fog_enabled = true; e.fog_light_color = Color(0.05, 0.07, 0.10); e.fog_density = 0.012; e.fog_sky_affect = 0.0
+	e.fog_enabled = true; e.fog_light_color = Color(0.05, 0.07, 0.10); e.fog_density = 0.0055 if level.has("height") else 0.012; e.fog_sky_affect = 0.0
 	w.environment = e
 	return w
 

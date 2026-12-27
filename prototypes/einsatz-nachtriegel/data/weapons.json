@@ -310,5 +310,61 @@
    -0.085,
    0.09
   ]
+ },
+ "sr": {
+  "name": "Präzisionsgewehr",
+  "slot": "rifle",
+  "model": "sr",
+  "sound": "sr",
+  "mag": 5,
+  "big": 5,
+  "mags": 3,
+  "rpm": 42,
+  "auto": false,
+  "pellets": 1,
+  "damage": 3.2,
+  "recoil": 0.05,
+  "spread_hip": 0.03,
+  "spread_ads": 0.00025,
+  "reload": 2.8,
+  "noise": 85,
+  "move": 0.94,
+  "ads_t": 3.6,
+  "optic": [
+   0.0646,
+   -0.05
+  ],
+  "laser": [
+   0.0646,
+   -0.1
+  ],
+  "grip": [
+   -0.021,
+   -0.4
+  ],
+  "muzzle": [
+   0.027,
+   -0.8
+  ],
+  "supp": [
+   "suppsr",
+   0.225
+  ],
+  "hip": [
+   0.14,
+   -0.2,
+   -0.34
+  ],
+  "eye": -0.2,
+  "hand": [
+   0.036,
+   -0.062,
+   0.13
+  ],
+  "fore": [
+   -0.05,
+   -0.062,
+   -0.25
+  ]
  }
 }

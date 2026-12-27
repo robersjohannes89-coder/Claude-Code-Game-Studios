@@ -22,6 +22,7 @@ var hostages: Array = []     ## {node, name, safe, dead}
 var doors: Array[Door] = []
 var hud: Hud
 var team: Team
+var snipe: Sniper = null     ## only on precision missions
 var friendly := 0            ## times a colleague was hit by the officer
 var team_door: Door = null   ## door the officer could send them through
 var villa: Node3D
@@ -67,7 +68,7 @@ static func flash_mat() -> ShaderMaterial:
 	_fm.shader = s; return _fm
 
 func start(m: Dictionary) -> void:
-	me = self; load_tuning(); GameAssets.load_level(m.map); mission = Missions.vary(m); m = mission; rng.seed = int(Time.get_ticks_msec())
+	me = self; load_tuning(); GameAssets.load_level(m.map); mission = Missions.vary(m); m = mission; Loadout.sniper = m.has("spot"); rng.seed = int(Time.get_ticks_msec())
 	add_child(GameAssets.make_env()); villa = GameAssets.build_villa(); add_child(villa)
 	_build_solids()
 	for d in GameAssets.level.doors:
@@ -77,6 +78,7 @@ func start(m: Dictionary) -> void:
 	for d in m.enemies:
 		var e := Enemy.new(); add_child(e); e.init_enemy(d); enemies.append(e)
 	for i in enemies.size(): if enemies[i].kind_heavy(): enemies[i].voice = 2
+	if m.has("spot"): snipe = Sniper.new(); add_child(snipe); snipe.setup(self, m)
 	for h in m.hostages:
 		var p := Person.new(); add_child(p); p.setup(h.kind); p.pose = "bound"; p.position = free_pos(Vector3(h.pos[0], 0, h.pos[1])); p.rotation.y = deg_to_rad(h.pos[2]); p._cur = p._want(); p.apply(0.0); p.set_light(GameAssets.light_at(p.position + Vector3(0, 0.8, 0)) * 1.15)
 		hostages.append({"node": p, "name": h.name, "safe": false, "dead": false, "v": 0 if h.kind == "hostage_f" else 1})
@@ -90,7 +92,7 @@ func start(m: Dictionary) -> void:
 	_make_rain(); _make_holes(); escape_t = T.escape_time; bomb_t = m.get("bomb_time", 300.0)
 	evidence_t = T.evidence_time; hostage_t = T.hostage_time
 	Sfx.loop("rain", -8.0); Sfx.loop("room", -40.0); Sfx.loop("tension", -80.0)
-	team.setup(int(Loadout.kit.team), player.position, player.yaw)
+	team.setup(0 if snipe else int(Loadout.kit.team), player.position, player.yaw)
 	hud = Hud.new(); add_child(hud); hud.setup(self)
 	hq(m.get("radio", "start"))
 
@@ -98,7 +100,7 @@ func _build_solids() -> void:
 	var groups := {"wall": 1, "soft": 2, "glass": 16}
 	var bodies := {}
 	for k in groups: var b := StaticBody3D.new(); b.collision_layer = groups[k]; b.collision_mask = 0; add_child(b); bodies[k] = b
-	_astar.region = Rect2i(0, 0, 104, 110); _astar.cell_size = Vector2(0.25, 0.25); _astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES; _astar.update()
+	var gs: Array = GameAssets.level.get("grid", [104, 110]); _astar.region = Rect2i(0, 0, int(gs[0]), int(gs[1])); _astar.cell_size = Vector2(0.25, 0.25); _astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES; _astar.update()
 	for s in GameAssets.level.solids:
 		var cs := CollisionShape3D.new(); var bx := BoxShape3D.new(); bx.size = Vector3(s[3] - s[0], s[4] - s[1], s[5] - s[2]); cs.shape = bx; cs.position = Vector3(s[0] + s[3], s[1] + s[4], s[2] + s[5]) * 0.5; bodies[s[6]].add_child(cs)
 		if s[1] < 1.2 and s[4] > 0.15:
@@ -106,9 +108,20 @@ func _build_solids() -> void:
 			for x in range(int(ceil((s[0] - r + 3.0) / 0.25)), int(floor((s[3] + r + 3.0) / 0.25)) + 1):
 				for z in range(int(ceil((s[2] - r) / 0.25)), int(floor((s[5] + r) / 0.25)) + 1):
 					if _astar.is_in_bounds(x, z): _astar.set_point_solid(Vector2i(x, z))
+	if GameAssets.level.has("height"): # terrain: too steep is impassable, the surface stops sight and bullets
+		var H: Dictionary = GameAssets.level.height; var hs := HeightMapShape3D.new(); hs.map_width = int(H.nx); hs.map_depth = int(H.nz); hs.map_data = GameAssets._h; var tb := StaticBody3D.new(); tb.collision_layer = GND; tb.collision_mask = 0; add_child(tb); var tc := CollisionShape3D.new(); tc.shape = hs; tb.add_child(tc); tb.position = Vector3(H.x0 + (H.nx - 1) * 0.5, 0, H.z0 + (H.nz - 1) * 0.5)
+		for x in int(gs[0]):
+			for z in int(gs[1]): if x < 4 or z < 4 or x > int(gs[0]) - 5 or z > int(gs[1]) - 5 or steep(Vector3(x * 0.25 - 3.0, 0, z * 0.25)): _astar.set_point_solid(Vector2i(x, z))
+		return
 	var f := StaticBody3D.new(); f.collision_layer = 1; add_child(f); var c := CollisionShape3D.new(); var fb := BoxShape3D.new(); fb.size = Vector3(60, 1, 60); c.shape = fb; c.position.y = -0.5; f.add_child(c)
 
-func free_pos(p: Vector3) -> Vector3:
+const GND := 64
+static func steep(p: Vector3) -> bool:
+	var a := GameAssets.ground(p + Vector3(0.4, 0, 0)) - GameAssets.ground(p - Vector3(0.4, 0, 0)); var b := GameAssets.ground(p + Vector3(0, 0, 0.4)) - GameAssets.ground(p - Vector3(0, 0, 0.4)); return Vector2(a, b).length() > 0.76
+static func on_ground(p: Vector3) -> Vector3: return Vector3(p.x, GameAssets.ground(p), p.z)
+
+func free_pos(p: Vector3) -> Vector3: return on_ground(_free_pos(p))
+func _free_pos(p: Vector3) -> Vector3:
 	var i := _free(p); return p if not _astar.is_point_solid(Vector2i(roundi((p.x + 3.0) / 0.25), roundi(p.z / 0.25))) else Vector3(i.x * 0.25 - 3.0, 0, i.y * 0.25)
 
 func find_path(a: Vector3, b: Vector3) -> PackedVector3Array:
@@ -118,10 +131,11 @@ func find_path(a: Vector3, b: Vector3) -> PackedVector3Array:
 	var s := PackedVector3Array()
 	for i in out.size():
 		if i == 0 or i == out.size() - 1 or not (out[i] - out[i - 1]).is_equal_approx(out[i + 1] - out[i]): s.append(out[i])
+	for i in s.size(): s[i].y = GameAssets.ground(s[i])
 	return s
 
 func _free(p: Vector3) -> Vector2i:
-	var i := Vector2i(roundi((p.x + 3.0) / 0.25), roundi(p.z / 0.25)).clamp(Vector2i.ZERO, Vector2i(103, 109))
+	var i := Vector2i(roundi((p.x + 3.0) / 0.25), roundi(p.z / 0.25)).clamp(Vector2i.ZERO, _astar.region.size - Vector2i.ONE)
 	if not _astar.is_point_solid(i): return i
 	for r in range(1, 9):
 		for x in range(-r, r + 1):
@@ -134,7 +148,7 @@ func _free(p: Vector3) -> Vector2i:
 func officers() -> Array: return [player] + team.alive()
 func ray(a: Vector3, b: Vector3, mask: int) -> Dictionary:
 	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, mask))
-func clear(a: Vector3, b: Vector3) -> bool: return ray(a, b, 1 | 2 | 8).is_empty()
+func clear(a: Vector3, b: Vector3) -> bool: return ray(a, b, 1 | 2 | 8 | GND).is_empty()
 func muffled(p: Vector3) -> bool: return player != null and player.cam != null and not clear(player.cam.global_position, p + Vector3(0, 1.2 if p.y < 0.3 else 0.0, 0))
 func room_at(p: Vector3) -> String:
 	for k in GameAssets.level.rooms:
@@ -142,7 +156,8 @@ func room_at(p: Vector3) -> String:
 		if p.x >= r[0] and p.x <= r[2] and p.z >= r[1] and p.z <= r[3]: return k
 	return "aussen"
 func floor_at(p: Vector3) -> String:
-	var r := room_at(p); return "ground" if r == "aussen" else GameAssets.level.rooms[r].floor
+	var r := room_at(p); if snipe and GameAssets.in_grass(p): return "grass"
+	return "ground" if r == "aussen" else GameAssets.level.rooms[r].floor
 func door_near(p: Vector3, d: float) -> Door:
 	for q in doors: if Vector2(q.mid.x - p.x, q.mid.z - p.z).length() < d: return q
 	return null
@@ -165,6 +180,7 @@ var scout: Enemy = null      ## the one who goes to look
 var pusher: Enemy = null     ## the one who advances
 var _slot := -1
 func take_scout(e: Enemy) -> bool:
+	if snipe and alarm_on: return true
 	if scout and is_instance_valid(scout) and scout != e and scout.st == Enemy.S.SUSPECT: return false
 	scout = e; return true
 func leave_scout(e: Enemy) -> void: if scout == e: scout = null
@@ -191,7 +207,7 @@ func cover_for(e: Enemy, threat: Vector3, radius: float) -> Dictionary:
 	for i in 90:
 		var c := c0 + Vector2i(randi_range(-n, n), randi_range(-n, n)) if i > 0 else c0
 		if not _astar.is_in_boundsv(c) or _astar.is_point_solid(c): continue
-		var p := Vector3(c.x * 0.25 - 3.0, 0, c.y * 0.25); var dt := Vector2(p.x - threat.x, p.z - threat.z).length(); var de := p.distance_to(e.position)
+		var p := on_ground(Vector3(c.x * 0.25 - 3.0, 0, c.y * 0.25)); var dt := Vector2(p.x - threat.x, p.z - threat.z).length(); var de := p.distance_to(e.position)
 		var s := de + (4.0 - dt) * 1.5 * float(dt < 4.0) + (0.0 if room_at(p) == room else 2.5)
 		if s >= bs or door_near(p, 0.7) or enemies.any(func(o): return o != e and o.active() and (o.position.distance_to(p) < 1.0 or (o.cover != Vector3.INF and o.cover.distance_to(p) < 1.0))): continue
 		if clear(threat, p + Vector3(0, 1.1, 0)) or clear(threat, p + Vector3(0, 0.6, 0)): continue
@@ -215,7 +231,9 @@ func call_out(src: Enemy) -> void:
 
 func alarm() -> void:
 	if alarm_on or over: return
-	alarm_on = true; Sfx.loop("tension", -9.0); hq("alarm" if burn_risk() else ("flee" if vip_risk() else "alarm2"))
+	alarm_on = true; Sfx.loop("tension", -9.0); 
+	if snipe: snipe.on_alarm(); return
+	hq("alarm" if burn_risk() else ("flee" if vip_risk() else "alarm2"))
 
 func shout(p: Player) -> void:
 	for e in enemies:
@@ -228,7 +246,8 @@ func shout(p: Player) -> void:
 func on_give_up(e: Enemy) -> void:
 	if not hud.told.has("cuff"): hud.told.cuff = true; sub("Er gibt auf. Geh hin und fessle ihn.")
 func on_down(e: Enemy) -> void:
-	if e.vip: hq("vipdead"); finish(false, "Die Zielperson ist tot. Wir brauchten sie lebend.")
+	if snipe: snipe.on_down(e)
+	elif e.vip: hq("vipdead"); finish(false, "Die Zielperson ist tot. Wir brauchten sie lebend.")
 	elif not e.lawful: hq("bad")
 	for o in enemies: # seeing a friend go down shakes them
 		if o != e and o.active() and o.position.distance_to(e.position) < 9.0 and clear(o.eye(), e.position + Vector3(0, 0.6, 0)): o.courage = maxf(0.0, o.courage - 0.12)
@@ -237,7 +256,7 @@ func on_down(e: Enemy) -> void:
 const HQ := {"start": "Zugriff frei. Rein durch den Hintereingang.", "start2": "Zugriff frei. Beide Tore sind offen.", "alarm": "Sie sind gewarnt! Sie vernichten die Beweise.", "alarm2": "Sie wissen, dass du da bist. Beeil dich!",
 	"bad": "Der war unbewaffnet! Das hat ein Nachspiel.", "burnt": "Die Beweise sind vernichtet.", "done": "Objekt gesichert. Gute Arbeit.", "bomb": "Der Zünder läuft. Finde die Bombe!", "vip": "Die Zielperson brauchen wir lebend.",
 	"flee": "Die Zielperson will fliehen. Schnell!", "gone": "Die Zielperson ist entkommen.", "vipdead": "Verdammt, die Zielperson ist tot.",
-	"ack_dead0": "Verstanden, ein Verdächtiger tot.", "ack_dead1": "Verstanden. Weiter vorrücken.", "ack_safe": "Verstanden. Sanitäter stehen bereit.", "ack_hdead": "Verstanden. Bring die anderen lebend raus.", "rest": "Objekt gesichert. Melde noch alle Toten und Geiseln."}
+	"ack_dead0": "Verstanden, ein Verdächtiger tot.", "ack_dead1": "Verstanden. Weiter vorrücken.", "ack_safe": "Verstanden. Sanitäter stehen bereit.", "ack_hdead": "Verstanden. Bring die anderen lebend raus.", "sn_start": "Nähere dich der Stellung. Bleib unentdeckt.", "sn_pos": "Stellung bezogen. Schieß, sobald du ihn sicher erkennst.", "sn_kill": "Treffer bestätigt. Zieh dich zurück.", "sn_seen": "Du bist entdeckt! Das Ziel haut ab.", "sn_car": "Er geht zum Wagen. Letzte Chance.", "sn_done": "Gute Arbeit. Du wirst abgeholt.", "sn_civ": "Das war ein Unbeteiligter. Wir brechen ab.", "rest": "Objekt gesichert. Melde noch alle Toten und Geiseln."}
 func hq(k: String) -> void: sub("Zentrale: " + HQ[k]); Sfx.ui("v/hq_" + k, -3.0)
 
 func sub(t: String) -> void:
@@ -251,7 +270,7 @@ func body_seen(by: Enemy) -> Enemy:
 
 func bullet(o: Vector3, d: Vector3, src: Person, dmg := -1.0) -> void:
 	var from := src as Enemy
-	var h := ray(o, o + d * 60.0, 1 | 2 | 8 | (32 if from else 0)); var lim: float = 60.0 if h.is_empty() else (h.position - o).length()
+	var h := ray(o, o + d * 160.0, 1 | 2 | 8 | GND | (32 if from else 0)); var lim: float = 160.0 if h.is_empty() else (h.position - o).length()
 	var mate: Mate = null
 	for m in team.mates: if m != src: var mt := m.hit_by(o, d); if mt > 0.0 and mt < lim: lim = mt; mate = m
 	if from:
@@ -273,11 +292,12 @@ func bullet(o: Vector3, d: Vector3, src: Person, dmg := -1.0) -> void:
 		_puff(o + d * lim, Color(0.25, 0.02, 0.02)); best.damage(dm, part, d); if src == null: hud.hit = 1.0
 		elif best.st == Enemy.S.DEAD: (src as Mate).say("down", 1, "Verdächtiger am Boden.")
 	elif mate: if src == null: mate.shot_at(d, 1.0, true)
-	else: _impact(h, d)
+	else:
+		_impact(h, d); if snipe and src == null and not h.is_empty(): snipe.missed(h.position)
 
 ## two darts on wires: whoever is hit in reach goes down for a few seconds
 func taser_shot(o: Vector3, d: Vector3, _by: Node3D) -> void:
-	var h := ray(o, o + d * float(T.tase_range), 1 | 2 | 8); var lim: float = T.tase_range if h.is_empty() else (h.position - o).length(); var best: Enemy = null; var hit_h := false
+	var h := ray(o, o + d * float(T.tase_range), 1 | 2 | 8 | GND); var lim: float = T.tase_range if h.is_empty() else (h.position - o).length(); var best: Enemy = null; var hit_h := false
 	for e in enemies:
 		var q := e.hit_test(o, d); if not q.is_empty() and q.t > 0.0 and q.t < lim: lim = q.t; best = e
 	for x in hostages:
@@ -315,14 +335,14 @@ func _make_holes() -> void:
 	for i in 48: var q := MeshInstance3D.new(); q.mesh = qm; q.material_override = m; q.visible = false; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(q); _holes.append(q)
 
 func _blood(p: Vector3) -> void:
-	var q := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(0.9, 0.8); q.mesh = qm; var m := StandardMaterial3D.new(); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.albedo_texture = _soft(); m.albedo_color = Color(0.09, 0.005, 0.005, 0.9); m.roughness = 0.15; q.material_override = m; add_child(q); q.position = Vector3(p.x, 0.016, p.z); q.rotation = Vector3(-PI / 2, randf() * TAU, 0); q.scale = Vector3.ONE * 0.1; create_tween().tween_property(q, "scale", Vector3.ONE, 7.0).set_ease(Tween.EASE_OUT)
+	var q := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(0.9, 0.8); q.mesh = qm; var m := StandardMaterial3D.new(); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.albedo_texture = _soft(); m.albedo_color = Color(0.09, 0.005, 0.005, 0.9); m.roughness = 0.15; q.material_override = m; add_child(q); q.position = on_ground(p) + Vector3(0, 0.016, 0); if GameAssets.level.has("height"): var hx := GameAssets.ground(p + Vector3(0.3, 0, 0)) - GameAssets.ground(p - Vector3(0.3, 0, 0)); var hz := GameAssets.ground(p + Vector3(0, 0, 0.3)) - GameAssets.ground(p - Vector3(0, 0, 0.3)); q.rotation = Vector3(atan(-hz / 0.6), 0, atan(hx / 0.6)); q.position.y += 0.03; q.rotation = Vector3(-PI / 2, randf() * TAU, 0); q.scale = Vector3.ONE * 0.1; create_tween().tween_property(q, "scale", Vector3.ONE, 7.0).set_ease(Tween.EASE_OUT)
 
 func muzzle_flash(p: Vector3) -> void:
 	var o := _flashes[_light_i % 3]; _light_i += 1; o.global_position = p; o.light_color = Color(1, 0.72, 0.4); o.omni_range = 7.0; o.light_energy = 1.1
 	var q := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(0.32, 0.32); q.mesh = qm; q.material_override = flash_mat(); add_child(q); q.position = p; q.rotation.z = randf() * TAU; get_tree().create_timer(0.05).timeout.connect(q.queue_free)
 
 func throw_bang(p: Vector3, v: Vector3) -> void:
-	var b := RigidBody3D.new(); b.collision_layer = 0; b.collision_mask = 1 | 2 | 8 | 16; b.mass = 0.3; b.continuous_cd = true; var c := CollisionShape3D.new(); var s := SphereShape3D.new(); s.radius = 0.04; c.shape = s; b.add_child(c)
+	var b := RigidBody3D.new(); b.collision_layer = 0; b.collision_mask = 1 | 2 | 8 | 16 | GND; b.mass = 0.3; b.continuous_cd = true; var c := CollisionShape3D.new(); var s := SphereShape3D.new(); s.radius = 0.04; c.shape = s; b.add_child(c)
 	var m: Node3D = (load("res://assets/models/bang.glb") as PackedScene).instantiate(); GameAssets.dress(m); GameAssets.set_probe(m, Vector3.ONE * 0.1); b.add_child(m); var pm := PhysicsMaterial.new(); pm.bounce = 0.35; pm.friction = 0.7; b.physics_material_override = pm
 	add_child(b); b.global_position = p; b.linear_velocity = v; b.angular_velocity = Vector3(7, 3, 5); b.angular_damp = 1.0; b.contact_monitor = true; b.max_contacts_reported = 1; b.body_entered.connect(func(_x): Sfx.at("bounce", b.global_position, 0.0, randf_range(0.9, 1.1)))
 	get_tree().create_timer(T.bang_fuse).timeout.connect(func(): if is_instance_valid(b): _bang(b.global_position); b.queue_free())
@@ -355,6 +375,7 @@ func _physics_process(dt: float) -> void:
 		return
 	_mission_t += dt
 	_visibility(); _find_use(dt); _clocks(dt); _goals(dt)
+	if snipe: snipe.tick(dt)
 	for x in hostages: if x.node.visible: x.node.apply(dt)
 	_thunder -= dt
 	if _thunder <= 0.0: _thunder = randf_range(18, 40); Sfx.ui("thunder", -10.0 if cam_room == "aussen" else -17.0, randf_range(0.8, 1.1))
@@ -366,7 +387,7 @@ func _visibility() -> void:
 	var cp := player.cam.global_position; var r := room_at(cp)
 	if player.peek: r = player.peek.other(room_at(player.position))
 	if r != cam_room: cam_room = r; rooms_dirty = true; Sfx.loop("rain", -8.0 if r == "aussen" else -24.0); Sfx.loop("room", -40.0 if r == "aussen" else -16.0); _rain.emitting = r == "aussen"
-	if r == "aussen": _rain.global_position = cp + Vector3(0, 4.5, 0) - Basis(Vector3.UP, player.yaw).z * 3.0; _rain.global_position.z = maxf(_rain.global_position.z, 21.5); _rain.visible = true
+	if r == "aussen": _rain.global_position = cp + Vector3(0, 4.5, 0) - Basis(Vector3.UP, player.yaw).z * 3.0; _rain.global_position.z = maxf(_rain.global_position.z, 21.5 if snipe == null else 0.0); _rain.visible = snipe == null or player.ads_k < 0.9
 	else: _rain.visible = false
 	if rooms_dirty:
 		rooms_dirty = false; shown = {cam_room: true}; var fr := [cam_room]
@@ -422,6 +443,7 @@ var _told := []
 func _known(o) -> bool: return _told.any(func(q): return is_same(q, o))
 func unreported() -> Array:
 	var l := []
+	if snipe: return l
 	for e in enemies: if e.st == Enemy.S.DEAD and not _known(e): l.append({"who": e, "kind": "dead", "pos": e.position})
 	for x in hostages: if (x.dead or x.safe) and not _known(x): l.append({"who": x, "kind": "hdead" if x.dead else "safe", "pos": x.node.position})
 	return l
@@ -490,6 +512,7 @@ func vip_risk() -> bool: return mission.goals.has("capture") and enemies.any(fun
 ## [text, state, done, failed]
 func goal_list() -> Array:
 	var l := []
+	if snipe: return snipe.goal_list()
 	for g in mission.goals:
 		match g:
 			"hostages": var s := hostages.filter(func(x): return x.safe).size(); l.append(["Geiseln sichern", "%d/%d" % [s, hostages.size()], s == hostages.size(), hostages.any(func(x): return x.dead) and hostages.all(func(x): return x.dead or x.safe)])
@@ -502,6 +525,7 @@ func goal_list() -> Array:
 	return l
 
 func _goals(dt: float) -> void:
+	if snipe: return
 	if goal_list().all(func(q): return q[2] or q[3]):
 		if not goals_met: goals_met = true; if not unreported().is_empty(): hq("rest")
 		if _end_t < 0.0 and unreported().is_empty() and voice_t <= 0.0: end_mission()
@@ -531,9 +555,11 @@ func finish(won: bool, why: String) -> void:
 	p.goals = roundi(40.0 * got / gl.size()); p.arrests = roundi(30.0 * (ar + kl * 0.4) / met); p.self = roundi(10.0 * (player.armor / float(T.player.armor) * 0.5 + clampf(player.hp / 100.0, 0, 1) * 0.5)); p.quiet = 0 if alarm_on else 10; p.bad = -20 * bad
 	var lost := team.mates.filter(func(q): return not q.alive()).size(); p.team = -8 * lost - 4 * friendly
 	var left_open := unreported().size(); var all := _told.size() + left_open; p.report = roundi(10.0 * _told.size() / maxf(1.0, all)) if all > 0 else 10
+	if snipe: snipe.score(p)
 	var tot: int = clampi(p.team + p.report + p.goals + p.arrests + p.self + p.quiet + p.bad, 0, 100)
 	var grade := 6 if not won else (1 if tot >= 88 else 2 if tot >= 74 else 3 if tot >= 60 else 4 if tot >= 45 else 5)
 	var rep := {"won": won, "why": why, "points": p, "total": tot, "grade": grade, "arrests": ar, "kills": kl + bad, "bad": bad, "enemies": n, "shots": shots, "time": _mission_t, "alarm": alarm_on, "goals": gl, "reported": _told.size(), "to_report": all, "mates": team.mates.size(), "lost": lost}
+	if snipe: snipe.brief(rep)
 	hud.visible = false if won else hud.visible
 	await get_tree().create_timer(1.0 if won else 2.4).timeout
 	ended.emit(rep)
