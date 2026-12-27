@@ -29,6 +29,15 @@ static func s(n: String) -> AudioStream:
 	if not me._lib.has(n): me._lib[n] = load(("res://assets/voices/%s.wav" % n.substr(2)) if n.begins_with("v/") else ("res://assets/sounds/%s.wav" % n))
 	return me._lib[n]
 
+## guns were recorded several times: name, name1, name2; no two shots in a row are the same take
+const TAKES := {"rifle": 2, "heavy": 2, "ak": 2, "mp": 2, "pdw": 2, "pistol": 2, "rifle_s": 3, "mp_s": 3, "pistol_s": 3}
+const SAME := {"heavy_s": "sr_s", "pdw_s": "mp_s"}
+static var _last := {}
+static func take(n: String) -> String:
+	n = SAME.get(n, n)
+	if not TAKES.has(n): return n
+	var k: int = (int(_last.get(n, 0)) + 1 + randi() % maxi(1, TAKES[n] - 1)) % int(TAKES[n]); _last[n] = k; return n if k == 0 else n + str(k)
+
 static var voice_vol := 1.0    ## spoken lines, from the settings
 static func _vv(n: String) -> float: return linear_to_db(maxf(voice_vol, 0.001)) if n.begins_with("v/") else 0.0
 

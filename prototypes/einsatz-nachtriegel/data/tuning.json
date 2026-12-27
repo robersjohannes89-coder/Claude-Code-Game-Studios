@@ -14,7 +14,6 @@
   "accel": 17.0,
   "ads_move": 0.7
  },
- "bangs": 3,
  "bang_fuse": 1.5,
  "bang_radius": 7.5,
  "stun_time": 5.5,
@@ -113,13 +112,13 @@
    "hp": 1.2,
    "head": 1.0,
    "armor": 0,
-   "courage": 0.28,
+   "courage": 0.2,
    "react": 1.0,
    "spread": 0.075,
    "burst": 2,
    "gap": 1.0,
    "rate": 0.2,
-   "speed": 3.1,
+   "speed": 3.3,
    "push": 0,
    "nerve": 2.4,
    "body": [
@@ -127,7 +126,7 @@
     "woman",
     "sweater"
    ],
-   "flee": 1
+   "flee": 3
   },
   "breaker": {
    "hp": 1.5,
@@ -200,6 +199,87 @@
     "striped",
     "sweater"
    ]
+  },
+  "hothead": {
+   "hp": 1.2,
+   "head": 1.0,
+   "armor": 0,
+   "courage": 0.92,
+   "react": 0.32,
+   "spread": 0.17,
+   "burst": 9,
+   "gap": 0.45,
+   "rate": 0.13,
+   "speed": 2.6,
+   "push": 1.0,
+   "nerve": 0.6,
+   "body": [
+    "striped",
+    "jacket",
+    "shooter"
+   ],
+   "hot": 1,
+   "mag": 18
+  },
+  "quitter": {
+   "hp": 1.2,
+   "head": 1.0,
+   "armor": 0,
+   "courage": 0.02,
+   "react": 1.2,
+   "spread": 0.12,
+   "burst": 2,
+   "gap": 1.0,
+   "rate": 0.2,
+   "speed": 2.3,
+   "push": 0,
+   "nerve": 9,
+   "body": [
+    "sweater",
+    "woman",
+    "striped"
+   ],
+   "quit": 1
+  },
+  "unarmed": {
+   "hp": 1.2,
+   "head": 1.0,
+   "armor": 0,
+   "courage": 0.4,
+   "react": 0.9,
+   "spread": 0.1,
+   "burst": 2,
+   "gap": 1.0,
+   "rate": 0.2,
+   "speed": 2.3,
+   "push": 0,
+   "nerve": 5,
+   "body": [
+    "jacket",
+    "sweater",
+    "woman"
+   ],
+   "unarmed": 1,
+   "flee": 1
+  },
+  "pro": {
+   "hp": 1.4,
+   "head": 1.2,
+   "armor": 2,
+   "courage": 0.8,
+   "react": 0.6,
+   "spread": 0.045,
+   "burst": 3,
+   "gap": 1.1,
+   "rate": 0.11,
+   "speed": 2.1,
+   "push": 0.2,
+   "nerve": 1.6,
+   "body": [
+    "heavy",
+    "shooter"
+   ],
+   "masked": 1
   }
  },
  "detect_rate": 1.5,
@@ -267,6 +347,22 @@
   "shotgun": {
    "sound": "shotgun",
    "hit": 1.5
+  },
+  "kompakt": {
+   "sound": "rifle",
+   "hit": 0.95
+  },
+  "bullpup": {
+   "sound": "rifle",
+   "hit": 1.0
+  },
+  "kampf": {
+   "sound": "heavy",
+   "hit": 1.35
+  },
+  "pdw": {
+   "sound": "pdw",
+   "hit": 0.7
   }
  },
  "tase_time": 5.0,
@@ -284,5 +380,9 @@
   "sway_prone": 0.0019,
   "breath": 5.0,
   "cry": 1.7
+ },
+ "gas": {
+  "radius": 4.2,
+  "time": 22
  }
 }

@@ -4,13 +4,13 @@ extends RefCounted
 ## What the player carries: numbers for the game and a finished model for hands and menu.
 
 static var DATA := {}
-static var kit := {"rifle": "rifle", "optic": "dot", "muzzle": "supp", "grip": "none", "laser": "none", "mag": "std", "pistol": "p9", "p_optic": "iron", "p_muzzle": "supp", "team": "2", "s_optic": "x10", "s_muzzle": "supp", "s_pod": "bipod"}
+static var kit := {"rifle": "rifle", "optic": "dot", "muzzle": "supp", "grip": "none", "laser": "none", "mag": "std", "pistol": "p9", "p_optic": "iron", "p_muzzle": "supp", "team": "2", "s_optic": "x10", "s_muzzle": "supp", "s_pod": "bipod", "gren": "mix", "head": "both"}
 static var sniper := false   ## on a precision mission the long rifle replaces the main weapon
 static func now() -> Dictionary:
 	if not sniper: return kit
 	var k := kit.duplicate(); k.merge({"rifle": "sr", "optic": kit.s_optic, "muzzle": kit.s_muzzle, "grip": kit.s_pod, "laser": "none", "mag": "std"}, true); return k
 ## [key, label, [[id, name, what it does]]]
-const MAIN := [["rifle", "Waffe", [["rifle", "Sturmgewehr", "Ausgewogen, auch auf Distanz präzise"], ["mp", "MP", "Wenig Rückstoß und wendig, dafür weniger Wucht"], ["shotgun", "Flinte", "Verheerend auf kurze Distanz, lädt langsam"]]],
+const MAIN := [["rifle", "Waffe", [["rifle", "Sturmgewehr", "Ausgewogen, auch auf Distanz präzise"], ["kompakt", "Kompakt", "Kurzes Sturmgewehr, schnell im Anschlag, stößt stärker"], ["bullpup", "Bullpup", "Magazin hinter dem Griff: kurz und ruhig, lädt langsamer"], ["kampf", "7,62", "Kampfgewehr mit 20 Schuss, geht eher durch Westen, schwer und laut"], ["mp", "MP", "Wenig Rückstoß und wendig, dafür weniger Wucht"], ["pdw", "P90", "50 Schuss, sehr kurz und wendig, wenig Wucht je Treffer"], ["shotgun", "Flinte", "Verheerend auf kurze Distanz, lädt langsam"]]],
 	["optic", "Visier", [["iron", "Kimme", "Offenes Visier, freie Sicht zur Seite"], ["dot", "Rotpunkt", "Schnell am Ziel"], ["holo", "Holo", "Großes Sichtfenster mit Ring"], ["x2", "2-fach", "Leichte Vergrößerung"], ["x4", "4-fach", "Für lange Flure, zielt langsamer an"]]],
 	["muzzle", "Mündung", [["none", "Ohne", "Laut, volle Wucht"], ["supp", "Schalldämpfer", "Leise Schüsse, etwas weniger Wucht"], ["comp", "Kompensator", "Ein Drittel weniger Rückstoß, lauter"]]],
 	["grip", "Griff", [["none", "Ohne", ""], ["vert", "Senkrecht", "Weniger Rückstoß"], ["angle", "Schräg", "Zielt schneller an"]]],
@@ -25,12 +25,18 @@ const LONG := [["s_optic", "Fernrohr", [["x6", "6-fach", "Mehr Überblick, wirkt
 	["s_pod", "Auflage", [["none", "Ohne", "Schneller im Anschlag"], ["bipod", "Zweibein", "Ruhig im Hocken und Liegen"]]]]
 const TEAM := [["team", "Kollegen", [["0", "Allein", "Du gehst allein rein"], ["1", "Einer", "Ein Kollege deckt dich"], ["2", "Zwei", "Zwei Kollegen, einer sichert nach hinten"], ["3", "Drei", "Volles Team, in engen Räumen wird es eng"]]]]
 
+const GEAR := [["gren", "Granaten", [["mix", "Gemischt", "2 Blendgranaten und 2 Tränengas"], ["bang", "Blend", "4 Blendgranaten"], ["gas", "Tränengas", "4 Gasgranaten"]]],
+	["head", "Kopf", [["nv", "Nachtsicht", "Sehen im Dunkeln, aber kein Schutz vor Gas"], ["mask", "Gasmaske", "Schutz vor Gas, aber keine Nachtsicht"], ["both", "Beides", "Etwas schwerer, dafür für alles bereit"]]]]
+const GAS := {"mix": [2, 2], "bang": [4, 0], "gas": [0, 4]} ## flashbangs, tear gas
+static func has_nv() -> bool: return kit.head != "mask"
+static func has_mask() -> bool: return kit.head != "nv" and not sniper
+
 static func data() -> Dictionary:
 	if DATA.is_empty(): DATA = JSON.parse_string(FileAccess.get_file_as_string("res://data/weapons.json"))
 	return DATA
 
 static func adopt(k: Dictionary) -> void:
-	for list in [MAIN, SIDE, TEAM, LONG]: for row in list: if k.has(row[0]) and row[2].any(func(o): return o[0] == k[row[0]]): kit[row[0]] = k[row[0]]
+	for list in [MAIN, SIDE, TEAM, LONG, GEAR]: for row in list: if k.has(row[0]) and row[2].any(func(o): return o[0] == k[row[0]]): kit[row[0]] = k[row[0]]
 
 static func label(key: String) -> String:
 	for list in [MAIN, SIDE, LONG]: for row in list: if row[0] == key: for o in row[2]: if o[0] == kit[key]: return o[1]

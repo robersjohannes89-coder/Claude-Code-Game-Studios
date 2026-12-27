@@ -1,0 +1,162 @@
+{
+ "id": "hochhaus",
+ "order": 6,
+ "title": "Vierzehnter Stock",
+ "kind": "Geiseln und Beweise",
+ "map": "hochhaus",
+ "radio": "start3",
+ "start": [
+  8.0,
+  11.4,
+  0
+ ],
+ "brief": [
+  "Bewaffnete halten eine Etage in einem Büroturm besetzt. Im Großraumbüro sieht man weit und wird weit gesehen.",
+  "Zwei Angestellte sind noch oben. Auf dem Rechner im Chefbüro liegen die Beweise."
+ ],
+ "goals": [
+  "hostages",
+  "evidence"
+ ],
+ "hostages": [
+  {
+   "kind": "hostage_f",
+   "pos": [
+    8.0,
+    3.4,
+    -90
+   ],
+   "name": "Frau Sommer"
+  },
+  {
+   "kind": "hostage_m",
+   "pos": [
+    25.0,
+    4.6,
+    200
+   ],
+   "name": "Herr Aydin"
+  }
+ ],
+ "objects": [
+  {
+   "type": "evidence",
+   "pos": [
+    3.0,
+    0.79,
+    2.15,
+    180
+   ]
+  }
+ ],
+ "enemies": [
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    2.0,
+    17.4,
+    90
+   ],
+   "route": [
+    [
+     2.0,
+     17.4,
+     4
+    ],
+    [
+     13.4,
+     17.4,
+     5
+    ]
+   ]
+  },
+  {
+   "kind": "shooter",
+   "weapon": "ak",
+   "pos": [
+    24.6,
+    17.4,
+    -90
+   ]
+  },
+  {
+   "kind": "shooter",
+   "weapon": "mp",
+   "pos": [
+    13.8,
+    21.4,
+    0
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    27.0,
+    14.6,
+    90
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "mp",
+   "pos": [
+    20.4,
+    8.0,
+    90
+   ],
+   "route": [
+    [
+     20.4,
+     8,
+     4
+    ],
+    [
+     3.0,
+     8,
+     4
+    ]
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "ak",
+   "pos": [
+    3.4,
+    5.4,
+    180
+   ],
+   "burner": true
+  },
+  {
+   "kind": "heavy",
+   "weapon": "ak",
+   "pos": [
+    14.8,
+    1.2,
+    90
+   ],
+   "holds": 0
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    24.6,
+    5.6,
+    180
+   ],
+   "holds": 1
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    19.8,
+    12.2,
+    0
+   ]
+  }
+ ]
+}

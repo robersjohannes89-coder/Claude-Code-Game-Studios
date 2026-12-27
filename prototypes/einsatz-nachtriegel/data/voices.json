@@ -15,7 +15,8 @@
    "vip": "Zielperson festgenommen.",
    "shout3": "Hände hoch! Polizei!",
    "shout4": "Keine Bewegung!",
-   "shout5": "Lass die Waffe fallen! Letzte Warnung!"
+   "shout5": "Lass die Waffe fallen! Letzte Warnung!",
+   "gun": "Waffe gesichert."
   }
  },
  "hq": {
@@ -48,7 +49,10 @@
    "sn_seen": "Du bist entdeckt! Das Ziel haut ab.",
    "sn_car": "Er geht zum Wagen. Letzte Chance.",
    "sn_done": "Gute Arbeit. Du wirst abgeholt.",
-   "sn_civ": "Das war ein Unbeteiligter. Wir brechen ab."
+   "sn_civ": "Das war ein Unbeteiligter. Wir brechen ab.",
+   "start3": "Zugriff frei. Du bist im Gebäude.",
+   "dark": "Der Strom ist aus. Nutze die Nachtsicht.",
+   "guns": "Objekt gesichert. Sichere noch die Waffen."
   }
  },
  "foe": {
@@ -83,7 +87,16 @@
    "taunt0": "Komm doch rein!",
    "taunt1": "Ich weiß, dass du da bist!",
    "flee0": "Ich bin weg hier!",
-   "flee1": "Los, weg! Lauf!"
+   "flee1": "Los, weg! Lauf!",
+   "dark0": "Das Licht! Ich seh nichts mehr!",
+   "dark1": "Wer ist da im Dunkeln?",
+   "rage0": "Ich mach euch alle fertig!",
+   "rage1": "Kommt doch her, ihr Schweine!",
+   "empty": "Verdammt, das Magazin ist leer!",
+   "grab": "Die Waffe! Schnell!",
+   "quit0": "Bitte nicht schießen! Ich komme raus!",
+   "quit1": "Ich hab nichts gemacht! Bitte!",
+   "gas": "Gas! Ich krieg keine Luft!"
   }
  },
  "host0": {
@@ -147,7 +160,18 @@
    "down": "Verdächtiger am Boden.",
    "hit": "Ich bin getroffen!",
    "man": "Kollege verletzt!",
-   "ff": "Nicht schießen! Ich bin's!"
+   "ff": "Nicht schießen! Ich bin's!",
+   "gun": "Waffe gesichert.",
+   "gas": "Gas! Masken auf!",
+   "dark": "Licht ist aus. Nachtsicht an.",
+   "flank": "Wir gehen außen rum.",
+   "flank2": "Ich gehe zur Seite.",
+   "set": "Wir sind in Position.",
+   "noway": "Es gibt keinen zweiten Weg.",
+   "rear": "Ich decke deinen Rücken.",
+   "open": "Die Tür ist offen.",
+   "tase": "Taser bereit.",
+   "guns": "Schusswaffe bereit."
   }
  }
 }

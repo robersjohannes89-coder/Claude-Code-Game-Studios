@@ -20,7 +20,18 @@ func _ready() -> void:
 			"sightlines": _lines(g)
 			"lamp": var e: Enemy = g.enemies.filter(func(x): return x.lamp != null)[0]; e.set_physics_process(false); e.position = Game.on_ground(Vector3(c[1], 0, c[2])); e.rotation.y = deg_to_rad(c[3]); e.set_light(GameAssets.light_at(e.position + Vector3(0, 0.9, 0)) * 1.15)
 			"sn": var n := g.snipe; print("SN prone=%s crouch=%s ads=%.1f hold=%s breath=%.2f n=%d drift=%s killed=%s seen=%s leaving=%s over=%s dep=%.0f goals=%s" % [g.player.prone, g.player.crouched, g.player.ads_k, g.player.hold_b, g.player.breath, g.player.gun().n, g.player.drift, n.killed, n.seen, n.leaving, g.over, n.depart, g.goal_list().map(func(q): return q[2])])
+			"orders": await _orders(g, c[1])
+			"menu": m.call(c[1])
+			"run": g.hold_input = true; g.player.move_in = Vector2(0, -1); g.player.run_key = true
 			"look": m.mission = Missions._frame(Missions._sj().missions[0].duplicate(true).merged({"body": c[1], "kind": "Test"}, true), Missions._sj()); m.briefing()
+			"cmd": g.props.call(c[1], Vector3(c[2], c[3], c[4]))
+			"lampout": for i in g.props.lamp_on.size(): if g.props.lamp_on[i] and Vector2(GameAssets.level.lamps[i].a[0] - c[1], GameAssets.level.lamps[i].a[2] - c[2]).length() < c[3]: var a: Array = GameAssets.level.lamps[i].a; g.props.break_lamp(i, Vector3(a[0], a[1], a[2]))
+			"spawn": var e := Enemy.new(); g.add_child(e); g.enemies.append(e); e.init_enemy({"kind": c[1], "weapon": c[2], "pos": [c[3], c[4], c[5]]}); e.set_light(GameAssets.light_at(e.position + Vector3(0, 0.9, 0)) * 1.15)
+			"alone":
+				for e in g.enemies: e.queue_free()
+				g.enemies.clear()
+			"tally": print("KINDS ", g.mission.map, " ", g.enemies.map(func(e): return "%s:%s:%s" % [e.info.kind, Enemy.S.keys()[e.st], e.tac if e.st == Enemy.S.FIGHT else "-"]), " guns ", g.props.guns.size(), " loose ", g.props.loose().size(), " choke ", snappedf(g.player.choke, 0.01), " mask ", g.player.masked, " nv ", g.player.nv, " lamps ", g.props.lamp_on.count(true), "/", g.props.lamp_on.size())
+			"beh": await _beh(g, c[1], c[2], c[3])
 			"dep": g.snipe.depart = c[1]
 			"killkind": for e in g.enemies: if e.info.has(c[1]): e.damage(9.0, "head", Vector3(0, 0, -1)); break
 			"snipe": await _snipe(g, c[1], c[2] if c.size() > 2 else "sneak")
@@ -66,6 +77,30 @@ func _ready() -> void:
 			"auto": await _auto(g, c[1])
 	get_tree().quit()
 func _t(i: int, p: Vector2, d: bool) -> void: var e := InputEventScreenTouch.new(); e.index = i; e.position = p; e.pressed = d; Input.parse_input_event(e)
+## what one temperament does: how = see (meets the officer), dark (the lamps are shot), gas, noise (a loud shot next door)
+func _beh(g: Game, k: String, how: String, secs: float) -> void:
+	var p := g.player; p.hp = 9999.0; g.hold_input = true; var at := Vector3(3.0, 0, 9.8); var out := {}
+	for n in 12:
+		for e in g.enemies: e.queue_free()
+		g.enemies.clear(); for q in g.props.guns: q.node.queue_free()
+		g.props.guns.clear(); for c in g.props.clouds: c.t = 99.0
+		for i in g.props.lamp_on.size(): g.props.lamp_on[i] = true
+		GameAssets.light_lamps(g.props.lamp_on); g.alarm_on = false; p.position = at if how == "see" else Vector3(1.0, 0, 20.0); p.yaw = PI * 0.5; p.torch_on = false; for i in 10: await get_tree().physics_frame
+		var e := Enemy.new(); g.add_child(e); g.enemies.append(e); e.init_enemy({"kind": k, "weapon": "" if k == "unarmed" else "mp", "pos": [8.0, 9.8, 90]}); if k == "unarmed": g.props.lay("pistol", g.free_pos(e.position + Vector3(2.5, 0, 0)))
+		for i in 20: await get_tree().physics_frame
+		if how == "see": e._notice()
+		elif how == "dark": for i in g.props.lamp_on.size(): g.props.break_lamp(i, Vector3(8, 2.5, 9.8))
+		elif how == "gas": g.props.gas(e.position)
+		else: e.hear(e.position + Vector3(5, 0, 0), 26.0, true)
+		var t0 := g.time; var tr := []; var last := ""; var rounds := 0; var fw := 0.0
+		while g.time - t0 < secs and not g.over:
+			await get_tree().physics_frame; var s: String = Enemy.S.keys()[e.st] + ("/" + e.tac if e.st == Enemy.S.FIGHT else "") + ("~" if e.stun > 0 else "")
+			if e.fire_t > fw + 0.001 and e.fire_t > 0.05: rounds += 1
+			fw = e.fire_t; if s != last: last = s; tr.append("%s@%.1f" % [s, g.time - t0])
+		out[last] = out.get(last, 0) + 1; if n < 2: print("  BEH %s/%s shots=%d %s" % [k, how, rounds, " ".join(tr)])
+		out["rounds"] = out.get("rounds", 0) + rounds
+	print("BEH %s/%s %s" % [k, how, out])
+
 # the officer only gives orders: the team clears room after room
 func _teamrun(g: Game) -> void:
 	var p := g.player; var seen := {g.room_at(p.position): true}; p.hp = 9999.0
@@ -112,6 +147,7 @@ func _auto(g: Game, limit: float) -> void:
 			for o in g.objs: if o.st == "open": c.append(Vector3(o.pos.x, 0, o.pos.z))
 			for e in g.enemies: if not e.done() and (g.mission.goals.has("clear") or e.vip): c.append(e.position)
 			for q in g.unreported(): c.append(q.pos)
+			if g.goals_met: for q in g.props.loose(): c.append(q.pos)
 			for q in c: if q.distance_to(p.position) < bd: bd = q.distance_to(p.position); tg = q
 		if tg == Vector3.INF: p.move_in = Vector2.ZERO; continue
 		if not g.use.is_empty(): g.use_held = true; p.move_in = Vector2.ZERO; continue
@@ -223,3 +259,21 @@ func _duel(g: Game, i: int, dist: float, aim: bool, call_: bool) -> void:
 		if e.st == Enemy.S.FIGHT: tacs[e.tac] = true
 		if e.fire_t > 0.0 and sh < 0.0: sh = g.time - t0
 	print("DUEL %s aim=%s shout=%s end=%s t=%.1f shot_at=%.1f tacs=%s" % [e.info.kind, aim, call_, Enemy.S.keys()[e.st], g.time - t0, sh, tacs.keys()])
+
+## every door of the level, one order each: where does it end?
+func _orders(g: Game, k: String) -> void:
+	var n := 0
+	for d in g.doors:
+		if n >= 4 or g.over: break
+		if d.a == "aussen" or d.b == "aussen" or d.see_through(): continue
+		n += 1; g.player.hp = 100.0; var s := 1.0 if n % 2 else -1.0; var at: Vector3 = g.free_pos(d.mid + d.normal * s * 1.6); g.player.position = at; g.player.yaw = atan2((d.normal * s).x, (d.normal * s).z)
+		for m in g.team.mates: m.position = g.free_pos(at + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1))); m._path = []
+		g.team.phase = ""; g.team.order = "follow"; await get_tree().create_timer(0.8).timeout
+		var seen := []; var opened := false; var enter := false; var t := 0.0; g.team_door = d; g.team.command(k); var room := d.other(g.room_at(at))
+		while t < 26.0:
+			await get_tree().create_timer(0.1).timeout; t += 0.1; opened = opened or d.see_through()
+			if seen.is_empty() or seen[-1] != g.team.phase: seen.append(g.team.phase)
+			if k == "side" and g.team.phase == "watch" and not enter and t > 3.0: enter = true; g.player.position = g.free_pos(d.mid - d.normal * s * 1.3)
+			if k == "flank" and g.team.phase == "ready" and not enter: enter = true; g.player.position = g.free_pos(d.mid - d.normal * s * 1.3)
+			if g.team.phase == "" and t > 1.5: break
+		print("ORDERS ", k, " ", d.a, ">", d.b, " ", seen, " offen=", opened, " t=", snappedf(t, 0.1), " order=", g.team.order, " in=", g.team.mates.filter(func(m): return g.room_at(m.position) == room).size(), " lebend=", g.team.alive().size(), " sub=", g.hud.sub_text if "sub_text" in g.hud else "")

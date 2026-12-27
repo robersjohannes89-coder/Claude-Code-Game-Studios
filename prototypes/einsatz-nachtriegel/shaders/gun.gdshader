@@ -30,6 +30,7 @@ void fragment() {
 	float soft = mix(0.10, 0.75, r);
 	float env = 0.18 + 1.5 * smoothstep(0.62 - soft, 0.80 + soft * 0.4, wr.y) + 0.5 * smoothstep(0.25 + soft, 0.0, abs(wr.y - 0.12)) * step(0.0, wr.x);
 	float f = 0.05 + 0.10 * metal + 0.65 * pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 5.0) + edge * 0.25;
-	vec3 pb = probe * 1.5 + vec3(0.012, 0.013, 0.015);
-	EMISSION = (a * pb * max(hemi, 0.12) * 1.3 + pb * env * f * (1.0 - r * 0.75)) * ao + tint * glow;
+	vec3 pb = probe * 1.9 + vec3(0.012, 0.013, 0.015);
+	vec2 bd = env_brdf(r, clamp(dot(NORMAL, VIEW), 0.0, 1.0)); vec3 real = lamps_in((INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz, wr, r) * (mix(vec3(0.04), max(a, vec3(0.16)), metal) * bd.x + bd.y) * clamp(length(probe) * 6.0, 0.0, 1.0);
+	EMISSION = real * ao + (a * pb * max(hemi, 0.12) * 1.3 + pb * env * f * (1.0 - r * 0.75)) * ao + tint * glow + ir(a, NORMAL, VIEW, VERTEX) * ao * 0.7;
 }

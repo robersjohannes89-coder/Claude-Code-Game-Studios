@@ -5,7 +5,7 @@ extends RefCounted
 
 static func all() -> Array:
 	var l := []
-	for f in ["nachtriegel", "stille_post", "hafenlicht", "zeitzuender", "letzte_schicht"]:
+	for f in ["nachtriegel", "stille_post", "hafenlicht", "zeitzuender", "letzte_schicht", "hochhaus", "flughafen", "klinik"]:
 		l.append(JSON.parse_string(FileAccess.get_file_as_string("res://data/missions/%s.json" % f)))
 	return l
 
@@ -41,12 +41,14 @@ static func cast(m: Dictionary) -> Dictionary:
 	for i in mini(int(m.civs), C.size()): var e := {"kind": "civ", "body": folk[i % folk.size()], "weapon": "", "pos": C[i], "civ": true}; var q: Array = C[(i + 1) % C.size()]; e.route = [[C[i][0], C[i][1], randf_range(10, 20)], [q[0] + 1.2, q[1] + 1.0, randf_range(8, 16)]]; v.enemies.append(e)
 	return v
 
+static var _last := ""
 static func random(level: int, sd := 0) -> Dictionary:
 	var r := RandomNumberGenerator.new(); r.seed = sd if sd else int(Time.get_unix_time_from_system() * 1000.0)
 	var maps: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps.json"))
-	var mn: String = maps.keys()[r.randi() % maps.size()]; var M: Dictionary = maps[mn]
+	var names: Array = maps.keys(); if sd == 0: names.erase(_last) # never the same place twice in a row
+	var mn: String = names[r.randi() % names.size()]; _last = mn; var M: Dictionary = maps[mn]
 	var goals: Array = [["hostages", "clear"], ["evidence", "clear"], ["capture", "evidence"], ["bomb", "hostages"], ["bomb", "clear"], ["capture", "clear"], ["hostages", "evidence"]][r.randi() % 7]
-	var m := {"id": "zufall", "map": mn, "seed": r.seed, "goals": goals, "radio": "start2" if mn == "lager" else "start", "bomb_time": 330 - level * 40, "hostages": [], "objects": [], "enemies": [], "start": M.starts[r.randi() % M.starts.size()]}
+	var m := {"id": "zufall", "map": mn, "seed": r.seed, "goals": goals, "radio": M.radio, "bomb_time": 330 - level * 40, "hostages": [], "objects": [], "enemies": [], "start": M.starts[r.randi() % M.starts.size()]}
 	var pick := func(l: Array) -> Array: return l.pop_at(r.randi() % l.size())
 	var hs: Array = M.hostages.duplicate(); var obs: Array = M.objects.duplicate(); var fl: Array = M.floor.duplicate(); var fs: Array = M.foes.duplicate()
 	if goals.has("hostages"):
@@ -70,31 +72,52 @@ static func random(level: int, sd := 0) -> Dictionary:
 		if r.randf() < 0.14 and k == "guard": e.fake = true; e.courage = 0.0; e.weapon = "pistol"
 		m.enemies.append(e)
 	if goals.has("evidence"): m.enemies[-1].burner = true
-	m.kind = "Zufallseinsatz"; m.title = ["Nachtfalter", "Kaltfront", "Roter Faden", "Blindgänger", "Eisregen", "Grauzone", "Schwarzlicht", "Endstation"][r.randi() % 8]
-	m.brief = [M.name + ". %d Verdächtige gemeldet, die Lage ist unklar." % m.enemies.size(), "Jeder Zufallseinsatz ist anders: Ort, Ziele und Gegner werden neu gemischt."]
+	if r.randf() < 0.22: # power cut: nobody sees, except those who brought a lamp
+		m.out = "all"; if m.radio == M.radio: m.radio = "dark"
+		for i in m.enemies.size(): if i % 3 == 1 and i < 9: m.enemies[i].torch = true
+	m.kind = "Zufallseinsatz"; m.title = ["Nachtfalter", "Kaltfront", "Roter Faden", "Blindgänger", "Eisregen", "Grauzone", "Schwarzlicht", "Endstation", "Glasfront", "Leerlauf", "Kurzschluss", "Dritte Wache"][r.randi() % 12]
+	m.brief = [M.name + ". %d Verdächtige gemeldet, die Lage ist unklar." % m.enemies.size(), "Der Strom ist ausgefallen. Einige von ihnen haben Lampen." if m.has("out") else "Jeder Zufallseinsatz ist anders: Ort, Ziele und Gegner werden neu gemischt."]
 	return m
 
-## every start is a little different: temperaments, weapons and some of the places
+## temperaments come from two shuffled decks, so that no two in a row are alike
+const SOFT := ["hothead", "quitter", "runner", "unarmed", "rookie", "guard", "runner", "unarmed", "hothead"]
+const HARD := ["shooter", "hothead", "marksman", "breaker", "ambusher", "pro"]
+static func _deal(deck: Array, src: Array) -> String:
+	if deck.is_empty(): deck.append_array(src); deck.shuffle()
+	return deck.pop_back()
+
+## every start is different: temperaments, weapons, places, way in, open doors, dead lamps
 static func vary(m: Dictionary) -> Dictionary:
 	if m.has("spot"): return cast(m)
-	var v := m.duplicate(true); var maps: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps.json")); var fs: Array = maps[v.map].foes.duplicate(); fs.shuffle()
+	var v := m.duplicate(true); var maps: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps.json")); var M: Dictionary = maps[v.map]; var fs: Array = M.foes.duplicate(); fs.shuffle(); var soft := []; var hard := []
+	v.start = M.starts[randi() % M.starts.size()]; var far := func(p, d: float) -> bool: return Vector2(p[0] - v.start[0], p[1] - v.start[1]).length() > d
 	var used: Array = v.enemies.map(func(e): return e.pos) + v.hostages.map(func(h): return h.pos) + v.objects.map(func(o): return [o.pos[0], o.pos[2]]) + [v.start]; var amb := 0
 	for e in v.enemies:
-		if e.get("vip", false) or e.get("fake", false): continue
-		var fixed: bool = e.has("holds") or e.get("burner", false)
-		if e.kind == "guard": e.kind = ["guard", "guard", "rookie", "rookie", "runner"][randi() % (4 if fixed else 5)]
-		elif e.kind == "shooter":
-			e.kind = ["shooter", "breaker", "marksman", "ambusher"][randi() % 4]
+		var fixed: bool = e.has("holds") or e.get("burner", false) or e.get("vip", false)
+		if not e.get("vip", false) and not e.get("fake", false):
+			if e.kind == "guard": e.kind = _deal(soft, SOFT)
+			elif e.kind == "shooter": e.kind = _deal(hard, HARD)
+			if e.has("holds") and e.kind in ["unarmed", "quitter", "runner", "hothead"]: e.kind = ["guard", "rookie"][randi() % 2]
+			if e.get("burner", false) and e.kind in ["unarmed", "quitter"]: e.kind = "runner"
 			if e.kind == "ambusher": amb += 1; if amb > 1 or fixed: e.kind = "shooter"
-		match e.kind:
-			"rookie", "runner": e.weapon = ["pistol", "pistol", "mp"][randi() % 3]
-			"guard": if randf() < 0.3: e.weapon = ["pistol45", "mp"][randi() % 2]
-			"shooter": e.weapon = ["ak", "mp"][randi() % 2]
-			"breaker": e.weapon = "shotgun"
-			"marksman": e.weapon = "ak"
-			"ambusher": e.weapon = ["mp", "pistol45"][randi() % 2]
-		if not fixed and randf() < 0.4:
-			for p in fs: if used.all(func(q): return Vector2(p[0] - q[0], p[1] - q[1]).length() > 1.2) and Vector2(p[0] - v.start[0], p[1] - v.start[1]).length() > 6.0: e.pos = p; e.erase("route"); used.append(p); break
+			match e.kind:
+				"rookie", "runner", "quitter": e.weapon = ["pistol", "pistol", "mp"][randi() % 3]
+				"guard": e.weapon = ["pistol", "pistol45", "mp", "ak"][randi() % 4]
+				"shooter": e.weapon = ["ak", "mp"][randi() % 2]
+				"hothead": e.weapon = ["mp", "mp", "ak"][randi() % 3]
+				"breaker": e.weapon = "shotgun"
+				"marksman": e.weapon = "ak"
+				"ambusher": e.weapon = ["mp", "pistol45"][randi() % 2]
+				"pro": e.weapon = ["mp", "ak"][randi() % 2]
+				"unarmed": e.weapon = ""
+			if e.kind == "pro": e.weapon = ["kompakt", "bullpup", "pdw", "kampf"][randi() % 4]
+			elif e.weapon == "ak": e.weapon = ["ak", "ak", "ak", "kompakt", "bullpup", "kampf"][randi() % 6]
+			elif e.weapon == "mp": e.weapon = ["mp", "mp", "pdw"][randi() % 3]
+		if not fixed and randf() < 0.65 or not far.call(e.pos, 5.0):
+			for p in fs: if used.all(func(q): return Vector2(p[0] - q[0], p[1] - q[1]).length() > 1.2) and far.call(p, 6.0): e.pos = p; e.erase("route"); used.append(p); break
+		if not e.has("route") and not fixed and randf() < 0.35: var q: Array = fs[randi() % fs.size()]; if far.call(q, 6.0): e.route = [[e.pos[0], e.pos[1], randf_range(3, 8)], [q[0], q[1], randf_range(3, 8)]]
+	var ds: Array = JSON.parse_string(FileAccess.get_file_as_string("res://assets/level/%s.json" % v.map)).doors.filter(func(d): return d.a != "aussen" and d.b != "aussen").map(func(d): return d.id); ds.shuffle(); v.ajar = ds.slice(0, randi() % 4)
+	if not v.has("out"): v.out = randi() % 3
 	return v
 
 static func goal_text(m: Dictionary) -> Array:

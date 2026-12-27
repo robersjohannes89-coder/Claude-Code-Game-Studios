@@ -53,7 +53,8 @@
    -0.045,
    -0.052,
    -0.175
-  ]
+  ],
+  "hands": "ar"
  },
  "mp": {
   "name": "Maschinenpistole",
@@ -109,7 +110,8 @@
    -0.047,
    -0.062,
    -0.165
-  ]
+  ],
+  "hands": "smg"
  },
  "shotgun": {
   "name": "Flinte",
@@ -165,7 +167,8 @@
    -0.046,
    -0.072,
    -0.225
-  ]
+  ],
+  "hands": "shell"
  },
  "p9": {
   "name": "Dienstpistole",
@@ -213,7 +216,8 @@
    -0.045,
    -0.085,
    0.09
-  ]
+  ],
+  "hands": "side"
  },
  "p45": {
   "name": "Schwere Pistole",
@@ -261,7 +265,8 @@
    -0.045,
    -0.085,
    0.09
-  ]
+  ],
+  "hands": "side"
  },
  "taser": {
   "name": "Taser",
@@ -309,7 +314,8 @@
    -0.045,
    -0.085,
    0.09
-  ]
+  ],
+  "hands": "side"
  },
  "sr": {
   "name": "Präzisionsgewehr",
@@ -365,6 +371,235 @@
    -0.05,
    -0.062,
    -0.25
-  ]
+  ],
+  "hands": "long"
+ },
+ "kompakt": {
+  "name": "Kompaktgewehr",
+  "slot": "rifle",
+  "model": "kompakt",
+  "sound": "rifle",
+  "mag": 30,
+  "big": 45,
+  "mags": 3,
+  "rpm": 780,
+  "auto": true,
+  "pellets": 1,
+  "damage": 0.92,
+  "recoil": 0.0195,
+  "spread_hip": 0.0195,
+  "spread_ads": 0.003,
+  "reload": 1.9,
+  "noise": 28,
+  "move": 1.05,
+  "ads_t": 7.2,
+  "optic": [
+   0.0646,
+   -0.058
+  ],
+  "laser": [
+   0.0646,
+   -0.15
+  ],
+  "grip": [
+   -0.0165,
+   -0.27
+  ],
+  "muzzle": [
+   0.027,
+   -0.432
+  ],
+  "supp": [
+   "supp",
+   0.168
+  ],
+  "hip": [
+   0.105,
+   -0.15,
+   -0.235
+  ],
+  "eye": -0.2,
+  "hand": [
+   0.036,
+   -0.062,
+   0.118
+  ],
+  "fore": [
+   -0.047,
+   -0.06,
+   -0.18
+  ],
+  "hands": "ar"
+ },
+ "bullpup": {
+  "name": "Bullpup",
+  "slot": "rifle",
+  "model": "bullpup",
+  "sound": "rifle",
+  "mag": 30,
+  "big": 42,
+  "mags": 3,
+  "rpm": 700,
+  "auto": true,
+  "pellets": 1,
+  "damage": 1.0,
+  "recoil": 0.0155,
+  "spread_hip": 0.0175,
+  "spread_ads": 0.0023,
+  "reload": 2.35,
+  "noise": 26,
+  "move": 1.03,
+  "ads_t": 6.4,
+  "optic": [
+   0.0646,
+   -0.025
+  ],
+  "laser": [
+   0.0646,
+   -0.1
+  ],
+  "grip": [
+   -0.0145,
+   -0.215
+  ],
+  "muzzle": [
+   0.027,
+   -0.398
+  ],
+  "supp": [
+   "supp",
+   0.168
+  ],
+  "hip": [
+   0.105,
+   -0.15,
+   -0.235
+  ],
+  "eye": -0.2,
+  "hand": [
+   0.036,
+   -0.062,
+   0.118
+  ],
+  "fore": [
+   -0.046,
+   -0.058,
+   -0.125
+  ],
+  "hands": "ar"
+ },
+ "kampf": {
+  "name": "Kampfgewehr",
+  "slot": "rifle",
+  "model": "kampf",
+  "sound": "heavy",
+  "mag": 20,
+  "big": 25,
+  "mags": 4,
+  "rpm": 560,
+  "auto": true,
+  "pellets": 1,
+  "damage": 1.55,
+  "recoil": 0.031,
+  "spread_hip": 0.03,
+  "spread_ads": 0.0017,
+  "reload": 2.3,
+  "noise": 31,
+  "move": 0.94,
+  "ads_t": 4.9,
+  "optic": [
+   0.0646,
+   -0.058
+  ],
+  "laser": [
+   0.0646,
+   -0.32
+  ],
+  "grip": [
+   -0.0085,
+   -0.29
+  ],
+  "muzzle": [
+   0.027,
+   -0.556
+  ],
+  "supp": [
+   "supp",
+   0.168
+  ],
+  "hip": [
+   0.105,
+   -0.15,
+   -0.235
+  ],
+  "eye": -0.2,
+  "hand": [
+   0.036,
+   -0.062,
+   0.118
+  ],
+  "fore": [
+   -0.047,
+   -0.056,
+   -0.19
+  ],
+  "hands": "long"
+ },
+ "pdw": {
+  "name": "P90",
+  "slot": "rifle",
+  "model": "pdw",
+  "sound": "pdw",
+  "mag": 50,
+  "big": 60,
+  "mags": 3,
+  "rpm": 900,
+  "auto": true,
+  "pellets": 1,
+  "damage": 0.72,
+  "recoil": 0.0095,
+  "spread_hip": 0.0145,
+  "spread_ads": 0.0033,
+  "reload": 2.2,
+  "noise": 22,
+  "move": 1.09,
+  "ads_t": 8.6,
+  "optic": [
+   0.089,
+   -0.06
+  ],
+  "laser": [
+   0.089,
+   -0.12
+  ],
+  "grip": [
+   -0.012,
+   -0.17
+  ],
+  "muzzle": [
+   0.013,
+   -0.268
+  ],
+  "supp": [
+   "suppmp",
+   0.15
+  ],
+  "hip": [
+   0.1,
+   -0.145,
+   -0.24
+  ],
+  "eye": -0.2,
+  "hand": [
+   0.036,
+   -0.066,
+   0.118
+  ],
+  "fore": [
+   -0.04,
+   -0.082,
+   -0.075
+  ],
+  "hands": "smg"
  }
 }

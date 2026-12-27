@@ -8,7 +8,9 @@ def filt(x,lo=0,hi=20000,o=2):
     F=np.fft.rfft(x,len(x)*1); f=np.fft.rfftfreq(len(x),1/R); H=1/(1+(f/hi)**(2*o)); H*=(f/max(lo,1e-3))**(2*o)/(1+(f/max(lo,1e-3))**(2*o)) if lo>0 else 1; return np.fft.irfft(F*np.sqrt(H),len(x))
 def verb(x,d=.9,mix=.3,hi=3500):
     ir=nz(d)*np.exp(-t(d)*6/d); ir=filt(ir,120,hi); n=len(x)+len(ir); y=np.fft.irfft(np.fft.rfft(x,n)*np.fft.rfft(ir,n),n); y/=np.abs(y).max()+1e-9; o=np.zeros(n); o[:len(x)]=x; return o+y*mix*np.abs(x).max()
+REAL="rifle rifle_s pistol pistol_s mp mp_s ak shotgun shotgun_s sr sr_s pump bolt dry reload".split() # real recordings: tools/guns.py
 def save(n,x,pk=.9,loop=False):
+    if n in REAL: return
     x=np.tanh(x/np.abs(x).max()*1.6)/np.tanh(1.6)*pk
     if not loop: k=min(400,len(x)//4); x[-k:]*=np.linspace(1,0,k)
     w=wave.open(f'{OUT}/{n}.wav','wb'); w.setnchannels(1);w.setsampwidth(2);w.setframerate(R);w.writeframes((x*32000).astype(np.int16).tobytes());w.close()
@@ -59,3 +61,16 @@ save('bolt',verb(at(.95,(.0,click(1500,.04),.8),(.05,filt(nz(.12),700,6000)*np.h
 def air(d,lo,hi): return filt(nz(d),lo,hi)*np.hanning(int(d*R))**.8
 save('breath_in',air(.75,700,3200),.22); save('breath_out',air(1.1,350,2100),.26)
 for i in range(4): save(f'step_grass{i}',at(.24,(0,filt(nz(.2),900,7000)*np.exp(-t(.2)*24)*np.minimum(1,t(.2)*60),1.),(.05,filt(nz(.15),1500,9000)*np.exp(-t(.15)*30),.6*rs.uniform(.5,1.2)),(.01,step(500,50,75,.16,.6),.7)),.36)
+# lamps, gas, masks
+T=t(.7); save('glass',verb(at(.7,(0,filt(nz(.12),2500,15000)*np.exp(-t(.12)*45),1.3),*[(.02+.5*rs.rand()**1.8,click(rs.uniform(2800,7600),rs.uniform(.03,.09),5),rs.uniform(.15,.7)) for _ in range(26)]),.6,.18,7000),.7)
+T=t(5.); save('hiss',filt(nz(5.),1400,11000)*np.minimum(1,T*6)*np.exp(-T*.55)*(1+.25*np.sin(2*np.pi*7*T)),.5)
+def cough(f,l): # a push of air through closed cords, two or three times
+    y=np.zeros(int(l*R)); s=.0
+    for k in range(rs.randint(2,4)):
+        d=rs.uniform(.16,.24); q=t(d); p=np.sin(2*np.pi*np.cumsum(f*(1.5-q*2.2)+8*rs.randn(len(q)))/R); saw=sum(np.sin(2*np.pi*np.cumsum(f*h*(1.5-q*2.))/R+h)*(.7**h) for h in range(1,14)); x=(filt(nz(d),300,3600)*1.1+filt(saw,350,2600)*.8)*np.minimum(1,q*90)*np.exp(-q*13); i=int(s*R); m=min(len(x),len(y)-i); y[i:i+m]+=x[:m]; s+=d+rs.uniform(.03,.12)
+    return verb(y,.35,.12)
+for i,f in enumerate((118,132,105,205)): save(f'cough{i}',cough(f,.95),.75)
+E=t(4.2); br=filt(nz(4.2),500,2400)*np.clip(np.sin(2*np.pi*E/4.2),0,1)**.7*.8+filt(nz(4.2),250,1300)*np.clip(-np.sin(2*np.pi*(E-.15)/4.2),0,1)**.8*1.1; br+=at(4.2,(0.02,click(900,.03),.5),(2.2,click(620,.04),.6)); save('mask_breath',br,.4,True)
+save('mask_on',at(1.1,(0,filt(nz(.4),300,2500)*np.hanning(int(.4*R)),.7),(.42,click(520,.05),.6),(.55,filt(nz(.25),600,4000)*np.hanning(int(.25*R)),.6),(.85,click(1500,.04),.6)),.45)
+T=t(.6); save('nv_on',np.sin(2*np.pi*(5200+5200*np.clip(T*3,0,1))*T)*.12*np.exp(-T*4)+at(.6,(0,click(1700,.04),1.)),.35)
+save('gun_safe',at(.75,(0,click(1000,.05),.9),(.16,filt(nz(.12),500,4500)*np.hanning(int(.12*R)),.5),(.34,click(1400,.05),1.),(.52,click(2300,.05),.5)),.5)

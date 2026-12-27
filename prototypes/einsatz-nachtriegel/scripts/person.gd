@@ -88,12 +88,15 @@ func setup(k: String, wpn := "") -> void:
 	_legl = [(_rest.loleg_L - _rest.upleg_L).length(), (_rest.foot_L - _rest.loleg_L).length()]
 	_arml = [(_rest.loarm_L - _rest.uparm_L).length(), (_rest.hand_L - _rest.loarm_L).length()]
 	if wpn != "":
-		pistol = wpn.begins_with("pistol")
+		pistol = wpn.begins_with("pistol"); short = wpn in ["pdw", "bullpup"]
 		weapon = (load("res://assets/models/%s.glb" % wpn) as PackedScene).instantiate()
 		GameAssets.dress(weapon); skel.add_child(weapon)
 		var big := weapon.find_child("magbig", true, false) as Node3D; if big: big.visible = false
-		muzzle = Vector3(0, 0.03, -0.14) if pistol else Vector3(0, 0.03, {"mp": -0.43, "shotgun": -0.6}.get(wpn, -0.55))
+		muzzle = Vector3(0, 0.03, -0.14) if pistol else Vector3(0, 0.03, TIPS.get(wpn, -0.55))
 	_cur = _want(); apply(0.0)
+
+const TIPS := {"mp": -0.43, "shotgun": -0.6, "kompakt": -0.45, "bullpup": -0.42, "kampf": -0.58, "pdw": -0.29}
+var short := false            ## the front hand sits close to the grip
 
 ## puts a finished weapon into the hands
 func arm(w: Node3D, small: bool, tip: Vector3) -> void:
@@ -195,7 +198,7 @@ func apply(dt: float) -> void:
 			if pistol:
 				gp = X * Vector3(0.035 * -sg, -0.055 - (0.03 if s == "L" else 0.0), 0.10); gf = X.basis * Vector3(0.25 * sg, -0.1, -1); gn = X.basis * Vector3(sg * 1.0, 0, 0)
 			elif s == "R": gp = X * Vector3(0.045, -0.075, 0.13); gf = X.basis * Vector3(-0.25, -0.15, -1); gn = X.basis * Vector3(-1, 0, 0)
-			else: gp = X * Vector3(-0.055, -0.055, -0.13); gf = X.basis * Vector3(0.45, 0.1, -1); gn = X.basis * Vector3(0.3, 1, 0)
+			else: gp = X * Vector3(-0.055, -0.055, -0.13 if not short else -0.03); gf = X.basis * Vector3(0.45, 0.1, -1); gn = X.basis * Vector3(0.3, 1, 0)
 			hpos = hpos.lerp(gp, hold); hf = hf.lerp(gf, hold); hn = hn.lerp(gn, hold)
 		var cb: Basis = G.chest * Basis(Vector3.BACK, clampf((hpos.y - _rest["uparm_" + s].y) * 0.7, -0.05, 0.4) * sg)
 		_setg("clav_" + s, cb, G.chest)
@@ -236,15 +239,32 @@ func muzzle_pos() -> Vector3:
 	return weapon.global_transform * muzzle if weapon else bone("hand_R")
 
 func set_light(c: Vector3) -> void:
+	_lp = c
 	for m in meshes: m.set_instance_shader_parameter("probe", c)
+	for k in worn: GameAssets.set_probe(worn[k], c)
 	if weapon: GameAssets.set_probe(weapon, c)
 
-func drop_weapon(world: Node3D) -> void:
-	if weapon == null: return
+## gear on the head: gasmask or goggles, placed by the eyes of this figure
+var worn := {}
+func wear(n: String, on := true) -> void:
+	if not worn.has(n):
+		if not on: return
+		var at := BoneAttachment3D.new(); at.bone_name = "head"; skel.add_child(at); var m: Node3D = (load("res://assets/models/%s.glb" % n) as PackedScene).instantiate(); GameAssets.dress(m); at.add_child(m); worn[n] = m
+		var z := 0.09
+		for mi in meshes: for i in mi.mesh.get_surface_count(): if mi.mesh.surface_get_material(i).resource_name == "eyes": for v in (mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX] as PackedVector3Array): z = maxf(z, v.z)
+		m.position = Vector3(0, float(_meta[kind].eye) - _rest.head.y, z - _rest.head.z - 0.006); GameAssets.set_probe(m, _lp)
+	worn[n].visible = on
+var _lp := Vector3.ONE * 0.1
+
+func drop_weapon(world: Node3D) -> Vector3:
+	if weapon == null: return Vector3.INF
 	var w := weapon; weapon = null
 	var t := w.global_transform
 	w.get_parent().remove_child(w); world.add_child(w); w.global_transform = t
 	var tw := w.create_tween().set_parallel()
-	var to := Vector3(t.origin.x, 0.025, t.origin.z) - global_transform.basis.z * 0.35
+	var to := Vector3(t.origin.x, 0, t.origin.z) - global_transform.basis.z * 0.35
+	if Game.me and not Game.me.clear(global_position + Vector3(0, 0.9, 0), to + Vector3(0, 0.3, 0)): to = Vector3(global_position.x, 0, global_position.z) + global_transform.basis.x * 0.3 # not into the wall
+	to.y = GameAssets.ground(to) + 0.025
 	tw.tween_property(w, "global_position", to, 0.45).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	tw.tween_property(w, "rotation", Vector3(0, randf() * TAU, PI * 0.5), 0.45)
+	return to

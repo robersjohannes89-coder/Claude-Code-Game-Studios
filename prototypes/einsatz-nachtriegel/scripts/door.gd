@@ -31,9 +31,11 @@ func setup(d: Dictionary) -> void:
 	_leaf = (load("res://assets/models/door.glb") as PackedScene).instantiate(); GameAssets.dress(_leaf); add_child(_leaf)
 	_block = StaticBody3D.new(); _block.collision_layer = 4; _block.collision_mask = 0; add_child(_block); _shape(_block, 0.10)
 	_sight = AnimatableBody3D.new(); _sight.collision_layer = 8; _sight.collision_mask = 0; _sight.sync_to_physics = false; add_child(_sight); _shape(_sight, 0.05)
-	rotation.y = base
-	GameAssets.set_probe(_leaf, (GameAssets.light_at(mid + normal * 0.6 + Vector3.UP) + GameAssets.light_at(mid - normal * 0.6 + Vector3.UP)) * 0.5)
+	rotation.y = base; relight()
 
+## found open when the mission begins
+func stand_open() -> void: amount = 1.0; target = 1.0; rotation.y = base + open_sign * deg_to_rad(98.0); _block.collision_layer = 0
+func relight() -> void: GameAssets.set_probe(_leaf, (GameAssets.light_at(mid + normal * 0.6 + Vector3.UP) + GameAssets.light_at(mid - normal * 0.6 + Vector3.UP)) * 0.5)
 func _shape(o: CollisionObject3D, t: float) -> void:
 	var cs := CollisionShape3D.new(); var bx := BoxShape3D.new(); bx.size = Vector3(0.94, 2.06, t); cs.shape = bx; cs.position = Vector3(0.47, 1.03, 0); o.add_child(cs)
 

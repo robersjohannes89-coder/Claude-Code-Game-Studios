@@ -12,6 +12,14 @@
 "Ich will über Funk tote Gegner oder Geiseln melden."
 "Bring mehr Varianz bei den Gegnern rein. Mach den rechten Knopf zum schießen kleiner. Programmiere Teamkollegen für mich ein. Diese sollen taktisch vorgehen wie ein SWAT Spieler. Nicht so aggressiv. Baue einen Taser ein."
 "Baue noch Scharfschützenmissionen ein. In diesen Missionen muss man sich unerkannt einer Position nähern und ein Ziel ausschalten."
+"Die Charaktere sollen sich vom Verhalten mehr unterscheiden. Einige sollen irrational schnell schießen, andere sollen flüchten, andere ergeben sich. Unbewaffnete Personen sollen nach Waffen greifen können. Waffen sollen gesichert werden können. Baue Tränengas ein, Gasmasken und Nachtsicht. Wenn man das Licht ausschießt sollen die Gegner nichts mehr sehen und um sich schießen. Die Karten sollen schneller abweichen. Auch Hochhäuser mit Großraumbüros und Flughäfen etc."
+"Realistischere Geräusche für nachladen, schüsse mir Schalldämpfer."
+"Der Schießknopf auf der linken Seite muss weiter runter. Die Teamanforderungen sollen in ein Untermenü. Warten, flankieren, Türöffnung mit Blendgranate, Tür seitlich öffnen, Decke meinen Rücken, Auf Taser umstellen"
+"Baue noch unterschiedliche Waffen ein. Andere Sturmgewehre. Baue auch eine P90 als MP ein."
+"Volumetic Light einbauen"
+"Motion Blur beim rennen"
+"Füge wicked engine ein"
+"Pbr Material"
 
 **Pitch:** Nachts allein in eine Villa: schleichen, solange es still ist, stürmen, wenn es kippt, und die Geiseln lebend herausholen.
 
@@ -64,6 +72,13 @@ Der erste bewaffnete Gegner steht im zweiten Raum. Die Weste fängt wenige Treff
 - [x] Taser mit zwei Kartuschen je Ladung
 - [x] Neun Gegnertypen, sieben Aussehen, bei jedem Start neu gemischt
 - [x] Scharfschützeneinsätze: vier feste und Zufallsaufträge auf zwei Außenkarten; anschleichen, Ziel erkennen, ausschalten, zurückziehen
+- [x] Temperamente: schießt sofort, flieht, ergibt sich, greift nach einer Waffe; Waffen sichern
+- [x] Tränengas, Gasmaske, Nachtsicht; ausgeschossene Lampen machen Gegner blind
+- [x] Hochhaus, Flughafen und Klinik; jeder Start mischt stärker
+- [x] Teammenü: folgen, warten, flankieren, Rücken decken, Tür mit Blendgranate oder seitlich öffnen, Raum sichern, Taser zuerst
+- [x] Aufgenommene Geräusche für Schüsse, Schalldämpfer und Nachladen
+- [x] Kompaktgewehr, Bullpup, Kampfgewehr 7,62 und P90
+- [x] Sichtbare Lichtkegel, Bewegungsunschärfe beim Rennen, PBR-Spiegelungen
 
 ## Avoid
 - automatisches Schießen, Retro-Look, Heilung, Kontrollpunkte, Browser

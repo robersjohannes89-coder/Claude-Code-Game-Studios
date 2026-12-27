@@ -18,6 +18,12 @@ var puff := 0.0              ## out of breath after a run
 var armor := 3
 var hp := 100.0
 var bangs := 3
+var gases := 0
+var nv := false              ## goggles down
+var masked := false
+var mask_t := 0.0           ## hands are busy with the mask
+var choke := 0.0             ## 0..1, eyes and lungs full of gas
+var _cough := 0.0
 var yaw := 0.0
 var pitch := 0.0
 var move_in := Vector2.ZERO
@@ -58,13 +64,13 @@ var _ml: OmniLight3D
 var C: Dictionary
 
 func setup(p: Array) -> void:
-	C = Game.T.player; armor = int(C.armor); hp = C.hp; bangs = int(Game.T.bangs)
-	if Game.me.snipe or Loadout.sniper: torch_on = false; bangs = 0
+	C = Game.T.player; armor = int(C.armor); hp = C.hp; var gk: Array = Loadout.GAS[Loadout.kit.gren]; bangs = gk[0]; gases = gk[1]
+	if Game.me.snipe or Loadout.sniper: torch_on = false; bangs = 0; gases = 0
 	for g in ["rifle", "pistol", "taser"]: W[g] = Loadout.stats(g); guns[g] = {"n": int(W[g].mag), "mags": int(W[g].mags) - 1}
 	collision_layer = 32; collision_mask = 1 | 2 | 4 | 16
 	_cs = CollisionShape3D.new(); _shape = CapsuleShape3D.new(); _shape.radius = 0.26; _shape.height = 1.75; _cs.shape = _shape; _cs.position.y = 0.875; add_child(_cs)
 	position = Vector3(p[0], 0.02 + GameAssets.ground(Vector3(p[0], 0, p[1])), p[1]); yaw = deg_to_rad(p[2]); _pp = position; _pc = position
-	cam = Camera3D.new(); cam.near = 0.03; cam.far = 160.0 if Loadout.sniper else 60.0; cam.fov = 72.0; cam.cull_mask = 0xFFFFF; cam.top_level = true; add_child(cam); cam.current = true
+	cam = Camera3D.new(); cam.near = 0.03; cam.far = 160.0 if Loadout.sniper else (60.0 if GameAssets.level.get("yard", true) else 170.0); cam.fov = 72.0; cam.cull_mask = 0xFFFFF; cam.top_level = true; add_child(cam); cam.current = true
 	torch = GameAssets.make_torch(); cam.add_child(torch); torch.position = Vector3(0.08, -0.08, -0.25)
 	rig = Node3D.new(); cam.add_child(rig)
 	for g in ["rifle", "pistol", "taser"]:
@@ -112,14 +118,17 @@ func act(a: String) -> void:
 	match a:
 		"reload":
 			var g := gun()
-			if reload_t <= 0.0 and switch_t <= 0.0 and g.mags > 0 and g.n < int(W[cur].mag): reload_t = W[cur].reload; ads = false; Sfx.ui("reload", -4.0, 1.9 / W[cur].reload)
+			if reload_t <= 0.0 and switch_t <= 0.0 and g.mags > 0 and g.n < int(W[cur].mag): reload_t = W[cur].reload; ads = false; _rl = 0
 		"swap": _draw(_back if cur == "taser" else ("pistol" if cur == "rifle" else "rifle"))
 		"taser": _draw(_back if cur == "taser" else "taser")
-		"team": Game.me.team.toggle()
+		"team": Game.me.hud.toggle_menu()
 		"ads": if reload_t <= 0.0: ads = not ads
 		"crouch": crouched = prone or not crouched; prone = false
 		"prone": prone = not prone; crouched = prone; ads = ads and not prone
-		"torch": torch_on = not torch_on; Sfx.ui("dry", -14.0)
+		"torch": torch_on = not torch_on; Sfx.ui("dry", -14.0); if torch_on and nv: set_nv(false)
+		"nv": if Loadout.has_nv() and mask_t <= 0.0: set_nv(not nv)
+		"mask": if Loadout.has_mask() and mask_t <= 0.0 and reload_t <= 0.0: mask_t = 0.95; ads = false; Sfx.ui("mask_on", -4.0)
+		"gas": _throw_gas()
 		"bang": _throw()
 		"shout": _shout()
 
@@ -134,6 +143,25 @@ func _shout() -> void:
 	if Game.me.shout_cd > 0.0: return
 	Game.me.shout_cd = 1.3; var k := randi() % 6; Sfx.ui("v/cop_shout%d" % k, 1.0); Game.me.sub(["Polizei! Hände hoch!", "Waffe fallen lassen!", "Auf den Boden, sofort!", "Hände hoch! Polizei!", "Keine Bewegung!", "Lass die Waffe fallen! Letzte Warnung!"][k])
 	Game.me.shout(self)
+
+func set_nv(on: bool) -> void:
+	nv = on; GameAssets.night_vision(on); Sfx.ui("nv_on" if on else "dry", -8.0); if on: torch_on = false
+func _throw_gas() -> void:
+	if gases <= 0 or peek or mask_t > 0.0: return
+	gases -= 1; Sfx.ui("pin", -4.0); var d := aim_dir(); Game.me.throw_bang(cam.global_position + d * 0.35, (d + Vector3(0, 0.22, 0)) * 9.0 + velocity * 0.5, "gascan")
+	if Loadout.has_mask() and not masked: act("mask")
+
+## mask on or off, and what the gas does without one
+func _air(dt: float) -> void:
+	if mask_t > 0.0:
+		var b := mask_t; mask_t -= dt
+		if b > 0.4 and mask_t <= 0.4: masked = not masked; Sfx.loop("mask_breath", -13.0 if masked else -80.0)
+	var x := 0.0 if masked or Game.me.props.clouds.is_empty() else Game.me.props.density(head())
+	choke = move_toward(choke, 1.0 if x > 0.2 else 0.0, dt * (1.3 if x > 0.2 else 0.2))
+	if choke > 0.15:
+		_cough -= dt
+		if _cough <= 0.0: _cough = randf_range(1.0, 1.9) / maxf(0.4, choke); Sfx.ui("cough%d" % (randi() % 3), linear_to_db(choke) - 1.0); _kick += Vector2(randf_range(-0.05, 0.05), -0.06) * choke; Game.me.noise(position, 6.0)
+		if choke > 0.45: ads = false
 
 func _throw() -> void:
 	if bangs <= 0 or peek: return
@@ -156,7 +184,7 @@ func _physics_process(dt: float) -> void:
 	_shape.height = _eye + 0.12; _cs.position.y = _shape.height * 0.5
 	var v: float = C.crouch if crouched else C.walk
 	if prone: v = 0.95
-	v *= W[cur].move
+	v *= W[cur].move * (1.0 - 0.4 * choke) * (0.97 if Loadout.kit.head == "both" else 1.0)
 	if ads: v *= C.ads_move
 	var mv := move_in.limit_length(1.0) if alive and peek == null else Vector2.ZERO
 	# stick pushed fully forward (or Shift) runs
@@ -184,8 +212,19 @@ func _physics_process(dt: float) -> void:
 			var fl := Game.me.floor_at(position)
 			Sfx.ui("step_%s%d" % [fl, randi() % 4], linear_to_db(clampf(loud, 0.08, 1.0)) - 10.0, randf_range(0.94, 1.05))
 			Game.me.noise(position, loud * loud * (4.2 if fl != "carpet" else 2.2))
-	if alive: _guns(dt)
+	if alive: _air(dt); _guns(dt)
 	else: fire_held = false
+
+## what the hands do, one after the other: magazine out, magazine in, action
+var _rl := 0
+func _load_sounds(u: float) -> void:
+	var h: String = W[cur].hands
+	if h == "shell":
+		var n := int(W[cur].mag); var last := _rl >= n
+		if u > (0.93 if last else 0.06 + 0.84 * _rl / n) and _rl <= n: Sfx.ui("pump" if last else "shell", -5.0, randf_range(0.94, 1.06)); _rl += 1
+	elif _rl < 3 and u > [0.10, 0.58, 0.86][_rl]:
+		if not (cur == "taser" and _rl == 2): Sfx.ui(h + ["_out", "_in", "_bolt"][_rl], -4.0, randf_range(0.96, 1.04))
+		_rl += 1
 
 func _guns(dt: float) -> void:
 	fire_t -= dt
@@ -194,21 +233,21 @@ func _guns(dt: float) -> void:
 		if b > 0.25 and switch_t <= 0.25: _select(_next)
 		return
 	if reload_t > 0.0:
-		reload_t -= dt
+		reload_t -= dt; _load_sounds(1.0 - reload_t / float(W[cur].reload))
 		if reload_t <= 0.0: var g := gun(); g.mags -= 1; g.n = int(W[cur].mag)
 		return
 	if not fire_held: _fired = false; return
-	if fire_t > 0.0 or peek or _block > 0.6: return
+	if fire_t > 0.0 or peek or _block > 0.6 or mask_t > 0.0: return
 	if not W[cur].auto and _fired: return
 	_fired = true
 	var g := gun(); var t: Dictionary = W[cur]
 	if g.n <= 0: Sfx.ui("dry", 0.0); fire_t = 0.35; act("reload"); return
 	g.n -= 1; fire_t = 60.0 / t.rpm
 	if cur == "taser": _recv += Vector3(0.5, 0, 0.8); Input.vibrate_handheld(40); Game.me.taser_shot(cam.global_position, (aim_dir() + Vector3(randfn(0, 0.004), randfn(0, 0.004), 0)).normalized(), self); return
-	Sfx.ui(t.sound + ("_s" if t.suppressed else ""), 0.0, randf_range(0.97, 1.03) * (0.88 if t.mag == 8.0 and cur == "pistol" else 1.0)); if kit_is("shotgun"): Sfx.ui("pump", -5.0)
+	Sfx.ui(Sfx.take(t.sound + ("_s" if t.suppressed else "")), 0.0, randf_range(0.97, 1.03) * (0.88 if t.mag == 8.0 and cur == "pistol" else 1.0)); if kit_is("shotgun"): Sfx.ui("pump", -5.0)
 	if kit_is("sr"): get_tree().create_timer(0.32).timeout.connect(func(): Sfx.ui("bolt", -4.0)); Game.me.snipe.fired()
 	Input.vibrate_handheld(18)
-	var sp: float = lerpf(t.spread_hip * (1.5 if moving() else 1.0), t.spread_ads, ads_k)
+	var sp: float = lerpf(t.spread_hip * (1.5 if moving() else 1.0), t.spread_ads, ads_k) + choke * 0.06
 	_recv += Vector3(1.6, randf_range(-0.5, 0.5), 1.9) * (float(t.recoil) / 0.017 if cur == "rifle" else 1.5) * lerpf(1.0, 0.55, ads_k)
 	_kick += Vector2(randf_range(-0.35, 0.35), 1.0) * t.recoil * (0.75 if crouched else 1.0)
 	_mflash.visible = true; _mflash.rotation.z = randf() * TAU; _mflash.scale = Vector3.ONE * randf_range(0.7, 1.2) * (0.3 if t.suppressed else 1.0); _ml.light_energy = 0.8 if t.suppressed else 5.0
@@ -250,7 +289,7 @@ func _process(dt: float) -> void:
 	rig.visible = hp > 0.0 and not scoped; torch.visible = torch_on
 	_run_k = move_toward(_run_k, 1.0 if sprinting else 0.0, dt * 5.0)
 	cam.global_position = _pp.lerp(_pc, Engine.get_physics_interpolation_fraction()) + Vector3(0, _eye, 0) + Basis(Vector3.UP, yaw) * alt * (1.0 - e * 0.7)
-	cam.rotation = Vector3(pitch + drift.y + _rec.x * 0.02, yaw + drift.x, sin(_bob * 0.5) * 0.003 * bobk + (0.0 if hp > 0.0 else 0.6))
+	cam.rotation = Vector3(pitch + drift.y + _rec.x * 0.02, yaw + drift.x, sin(_bob * 0.5) * 0.003 * bobk + sin(Game.me.time * 2.2) * 0.035 * choke + (0.0 if hp > 0.0 else 0.6))
 	cam.fov = lerpf(72.0, W[cur].fov if scoped or W[cur].zoom == 1.0 else 48.0, e)
 	# push the weapon back from walls
 	var hit := Game.me.ray(cam.global_position, cam.global_position + aim_dir() * 0.72, 1 | 2 | 4 | 8)
@@ -262,6 +301,7 @@ func _process(dt: float) -> void:
 	p += Vector3(0.01, -0.05, 0.17) * _block; r.x += _block * 0.75
 	p += Vector3(-0.01, -0.035, 0.03) * _run_k; r += Vector3(-0.12, 0.42, 0.10) * _run_k
 	p.y += sin(Game.me.time * 1.3) * 0.0015 * (1.0 - e * 0.6)
+	if mask_t > 0.0: var s := sin(PI * mask_t / 0.95); p.y -= 0.26 * s; r.x -= 0.5 * s
 	if switch_t > 0.0: var s := 1.0 - absf(switch_t - 0.25) / 0.25; p.y -= 0.24 * s; r.x -= 0.7 * s
 	var lh := 0.0
 	if reload_t > 0.0:

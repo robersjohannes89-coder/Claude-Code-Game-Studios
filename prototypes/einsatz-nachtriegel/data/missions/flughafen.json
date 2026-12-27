@@ -1,0 +1,160 @@
+{
+ "id": "flughafen",
+ "order": 7,
+ "title": "Letzter Aufruf",
+ "kind": "Festnahme und Bombe",
+ "map": "flughafen",
+ "radio": "start3",
+ "start": [
+  1.0,
+  10.7,
+  -90
+ ],
+ "brief": [
+  "Die Zielperson wartet am Gate auf die Maschine. Ihre Leute haben im Zoll einen Sprengsatz abgestellt.",
+  "Große Hallen, wenig Deckung. Schieß die Lampen aus, wenn du ungesehen vorwärts kommen willst."
+ ],
+ "goals": [
+  "capture",
+  "bomb"
+ ],
+ "hostages": [],
+ "objects": [
+  {
+   "type": "bomb",
+   "pos": [
+    20.4,
+    0,
+    4.6,
+    0
+   ]
+  }
+ ],
+ "enemies": [
+  {
+   "kind": "boss",
+   "weapon": "pistol",
+   "pos": [
+    37.2,
+    16.4,
+    -90
+   ],
+   "vip": true
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    5.0,
+    13.4,
+    180
+   ]
+  },
+  {
+   "kind": "shooter",
+   "weapon": "ak",
+   "pos": [
+    15.0,
+    13.2,
+    180
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "mp",
+   "pos": [
+    21.6,
+    18.5,
+    90
+   ],
+   "route": [
+    [
+     21.6,
+     18.5,
+     4
+    ],
+    [
+     14.6,
+     17.6,
+     5
+    ]
+   ]
+  },
+  {
+   "kind": "shooter",
+   "weapon": "ak",
+   "pos": [
+    24.4,
+    20.2,
+    0
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    32.2,
+    18.9,
+    0
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "ak",
+   "pos": [
+    29.4,
+    20.4,
+    90
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    6.6,
+    4.6,
+    90
+   ],
+   "route": [
+    [
+     6.6,
+     4.6,
+     5
+    ],
+    [
+     8.2,
+     8.2,
+     4
+    ]
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    16.0,
+    7.8,
+    180
+   ]
+  },
+  {
+   "kind": "heavy",
+   "weapon": "ak",
+   "pos": [
+    24.6,
+    6.8,
+    200
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "mp",
+   "pos": [
+    31.6,
+    3.6,
+    -90
+   ]
+  }
+ ],
+ "bomb_time": 360
+}

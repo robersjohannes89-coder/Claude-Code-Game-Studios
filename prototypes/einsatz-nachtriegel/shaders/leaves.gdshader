@@ -9,5 +9,5 @@ void fragment() {
 	if (cut < 0.42 || (PROJECTION_MATRIX[1][1] < -3.0 || PROJECTION_MATRIX[1][1] > 3.0) && -VERTEX.z < 9.0) discard;
 	vec3 e = COLOR.rgb * COLOR.rgb * 4.0;
 	ALBEDO = t.rgb * tint; ROUGHNESS = 0.9; SPECULAR = 0.15;
-	EMISSION = t.rgb * tint * e;
+	EMISSION = t.rgb * tint * e + ir(t.rgb * tint, NORMAL, VIEW, VERTEX);
 }

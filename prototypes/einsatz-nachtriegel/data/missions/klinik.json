@@ -1,0 +1,148 @@
+{
+ "id": "klinik",
+ "order": 8,
+ "title": "Station Sieben",
+ "kind": "Geiseln bei Stromausfall",
+ "map": "klinik",
+ "radio": "dark",
+ "start": [
+  1.8,
+  12.6,
+  -90
+ ],
+ "brief": [
+  "Auf Station Sieben ist der Strom ausgefallen, und Bewaffnete halten zwei Personen fest.",
+  "Ein paar von ihnen haben Lampen. Mit der Nachtsicht siehst du sie zuerst."
+ ],
+ "goals": [
+  "hostages",
+  "clear"
+ ],
+ "hostages": [
+  {
+   "kind": "hostage_f",
+   "pos": [
+    9.4,
+    1.2,
+    180
+   ],
+   "name": "Schwester Lange"
+  },
+  {
+   "kind": "hostage_m",
+   "pos": [
+    24.6,
+    12.4,
+    180
+   ],
+   "name": "Doktor Weiss"
+  }
+ ],
+ "objects": [],
+ "enemies": [
+  {
+   "kind": "guard",
+   "weapon": "mp",
+   "pos": [
+    12.4,
+    10.1,
+    90
+   ],
+   "torch": true,
+   "route": [
+    [
+     12.4,
+     10.1,
+     3
+    ],
+    [
+     25.0,
+     10.1,
+     3
+    ],
+    [
+     4.0,
+     10.1,
+     3
+    ]
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    3.6,
+    7.4,
+    180
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    9.6,
+    3.2,
+    180
+   ],
+   "holds": 0
+  },
+  {
+   "kind": "shooter",
+   "weapon": "ak",
+   "pos": [
+    16.8,
+    3.6,
+    100
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    20.2,
+    6.4,
+    180
+   ]
+  },
+  {
+   "kind": "shooter",
+   "weapon": "mp",
+   "pos": [
+    24.0,
+    6.6,
+    180
+   ],
+   "torch": true
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    10.4,
+    16.6,
+    0
+   ]
+  },
+  {
+   "kind": "heavy",
+   "weapon": "ak",
+   "pos": [
+    23.6,
+    14.4,
+    60
+   ],
+   "holds": 1,
+   "torch": true
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    19.4,
+    15.2,
+    60
+   ]
+  }
+ ],
+ "out": "all"
+}

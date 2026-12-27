@@ -22,6 +22,7 @@ var hostages: Array = []     ## {node, name, safe, dead}
 var doors: Array[Door] = []
 var hud: Hud
 var team: Team
+var props: Props
 var snipe: Sniper = null     ## only on precision missions
 var friendly := 0            ## times a colleague was hit by the officer
 var team_door: Door = null   ## door the officer could send them through
@@ -69,14 +70,17 @@ static func flash_mat() -> ShaderMaterial:
 
 func start(m: Dictionary) -> void:
 	me = self; load_tuning(); GameAssets.load_level(m.map); mission = Missions.vary(m); m = mission; Loadout.sniper = m.has("spot"); rng.seed = int(Time.get_ticks_msec())
-	add_child(GameAssets.make_env()); villa = GameAssets.build_villa(); add_child(villa)
-	_build_solids()
+	add_child(GameAssets.make_env()); GameAssets.night_vision(false); villa = GameAssets.build_villa(); add_child(villa)
+	_build_solids(); props = Props.new(); add_child(props); props.setup(self, m)
 	for d in GameAssets.level.doors:
 		var q := Door.new(); add_child(q); q.setup(d); doors.append(q)
+		if m.get("ajar", []).has(d.id): q.stand_open()
 	player = Player.new(); add_child(player); player.setup(m.start)
 	team = Team.new(); add_child(team)
 	for d in m.enemies:
 		var e := Enemy.new(); add_child(e); e.init_enemy(d); enemies.append(e)
+	for e in enemies: # a weapon lies within reach of whoever has none in hand
+		if e.cfg.has("unarmed") and randf() < 0.85: var at := free_pos(e.position + Vector3(randf_range(1.6, 3.6), 0, 0).rotated(Vector3.UP, randf() * TAU)); if room_at(at) == room_at(e.position): props.lay(["pistol", "pistol45", "mp"][randi() % 3], at)
 	for i in enemies.size(): if enemies[i].kind_heavy(): enemies[i].voice = 2
 	if m.has("spot"): snipe = Sniper.new(); add_child(snipe); snipe.setup(self, m)
 	for h in m.hostages:
@@ -94,6 +98,7 @@ func start(m: Dictionary) -> void:
 	Sfx.loop("rain", -8.0); Sfx.loop("room", -40.0); Sfx.loop("tension", -80.0)
 	team.setup(0 if snipe else int(Loadout.kit.team), player.position, player.yaw)
 	hud = Hud.new(); add_child(hud); hud.setup(self)
+	var bm := Beams.new(); add_child(bm); bm.setup(self)
 	hq(m.get("radio", "start"))
 
 func _build_solids() -> void:
@@ -113,7 +118,7 @@ func _build_solids() -> void:
 		for x in int(gs[0]):
 			for z in int(gs[1]): if x < 4 or z < 4 or x > int(gs[0]) - 5 or z > int(gs[1]) - 5 or steep(Vector3(x * 0.25 - 3.0, 0, z * 0.25)): _astar.set_point_solid(Vector2i(x, z))
 		return
-	var f := StaticBody3D.new(); f.collision_layer = 1; add_child(f); var c := CollisionShape3D.new(); var fb := BoxShape3D.new(); fb.size = Vector3(60, 1, 60); c.shape = fb; c.position.y = -0.5; f.add_child(c)
+	var f := StaticBody3D.new(); f.collision_layer = 1; add_child(f); var c := CollisionShape3D.new(); var fb := BoxShape3D.new(); fb.size = Vector3(200, 1, 200); c.shape = fb; c.position.y = -0.5; f.add_child(c)
 
 const GND := 64
 static func steep(p: Vector3) -> bool:
@@ -166,6 +171,12 @@ func people() -> Array:
 	for e in enemies: if e.st != Enemy.S.DEAD: l.append(e)
 	for x in hostages: if not x.dead: l.append(x.node)
 	return l
+## everything that does not move takes the light of its place anew
+func relight() -> void:
+	for d in doors: d.relight()
+	for x in hostages: x.node.set_light(GameAssets.light_at(x.node.position + Vector3(0, 0.8, 0)) * 1.15)
+	for o in objs: GameAssets.set_probe(o.node, GameAssets.light_at(o.node.position + Vector3(0, 0.3, 0)))
+	for q in props.guns: GameAssets.set_probe(q.node, GameAssets.light_at(q.pos + Vector3(0, 0.4, 0)))
 func alone(e: Enemy) -> bool:
 	for o in enemies: if o != e and o.active() and o.position.distance_to(e.position) < 7.0 and room_at(o.position) == room_at(e.position): return false
 	return true
@@ -256,7 +267,7 @@ func on_down(e: Enemy) -> void:
 const HQ := {"start": "Zugriff frei. Rein durch den Hintereingang.", "start2": "Zugriff frei. Beide Tore sind offen.", "alarm": "Sie sind gewarnt! Sie vernichten die Beweise.", "alarm2": "Sie wissen, dass du da bist. Beeil dich!",
 	"bad": "Der war unbewaffnet! Das hat ein Nachspiel.", "burnt": "Die Beweise sind vernichtet.", "done": "Objekt gesichert. Gute Arbeit.", "bomb": "Der Zünder läuft. Finde die Bombe!", "vip": "Die Zielperson brauchen wir lebend.",
 	"flee": "Die Zielperson will fliehen. Schnell!", "gone": "Die Zielperson ist entkommen.", "vipdead": "Verdammt, die Zielperson ist tot.",
-	"ack_dead0": "Verstanden, ein Verdächtiger tot.", "ack_dead1": "Verstanden. Weiter vorrücken.", "ack_safe": "Verstanden. Sanitäter stehen bereit.", "ack_hdead": "Verstanden. Bring die anderen lebend raus.", "sn_start": "Nähere dich der Stellung. Bleib unentdeckt.", "sn_pos": "Stellung bezogen. Schieß, sobald du ihn sicher erkennst.", "sn_kill": "Treffer bestätigt. Zieh dich zurück.", "sn_seen": "Du bist entdeckt! Das Ziel haut ab.", "sn_car": "Er geht zum Wagen. Letzte Chance.", "sn_done": "Gute Arbeit. Du wirst abgeholt.", "sn_civ": "Das war ein Unbeteiligter. Wir brechen ab.", "rest": "Objekt gesichert. Melde noch alle Toten und Geiseln."}
+	"ack_dead0": "Verstanden, ein Verdächtiger tot.", "ack_dead1": "Verstanden. Weiter vorrücken.", "ack_safe": "Verstanden. Sanitäter stehen bereit.", "ack_hdead": "Verstanden. Bring die anderen lebend raus.", "sn_start": "Nähere dich der Stellung. Bleib unentdeckt.", "sn_pos": "Stellung bezogen. Schieß, sobald du ihn sicher erkennst.", "sn_kill": "Treffer bestätigt. Zieh dich zurück.", "sn_seen": "Du bist entdeckt! Das Ziel haut ab.", "sn_car": "Er geht zum Wagen. Letzte Chance.", "sn_done": "Gute Arbeit. Du wirst abgeholt.", "sn_civ": "Das war ein Unbeteiligter. Wir brechen ab.", "start3": "Zugriff frei. Du bist im Gebäude.", "dark": "Der Strom ist aus. Nutze die Nachtsicht.", "guns": "Objekt gesichert. Sichere noch die Waffen.", "rest": "Objekt gesichert. Melde noch alle Toten und Geiseln."}
 func hq(k: String) -> void: sub("Zentrale: " + HQ[k]); Sfx.ui("v/hq_" + k, -3.0)
 
 func sub(t: String) -> void:
@@ -268,11 +279,16 @@ func body_seen(by: Enemy) -> Enemy:
 		if e.done() and not e.has_meta("found") and e.position.distance_to(by.position) < 8.0 and by.fwd().angle_to(e.position - by.position) < 1.0 and clear(by.eye(), e.position + Vector3(0, 0.35, 0)): e.set_meta("found", true); return e
 	return null
 
-func bullet(o: Vector3, d: Vector3, src: Person, dmg := -1.0) -> void:
+func bullet(o: Vector3, d: Vector3, src: Person, dmg := -1.0, wild := false) -> void:
 	var from := src as Enemy
 	var h := ray(o, o + d * 160.0, 1 | 2 | 8 | GND | (32 if from else 0)); var lim: float = 160.0 if h.is_empty() else (h.position - o).length()
 	var mate: Mate = null
 	for m in team.mates: if m != src: var mt := m.hit_by(o, d); if mt > 0.0 and mt < lim: lim = mt; mate = m
+	if from == null and snipe == null or wild: props.shoot_lamps(o, d, lim)
+	if wild: # fired without looking: his own people are in the way too
+		for e in enemies:
+			if e == src or e.vip or e.done(): continue
+			var q := e.hit_test(o, d); if not q.is_empty() and q.t > 0.0 and q.t < lim: _puff(o + d * q.t, Color(0.25, 0.02, 0.02)); e.by_own = true; e.damage(0.7, q.part, d); e.by_own = false; return
 	if from:
 		if mate: _puff(o + d * lim, Color(0.2, 0.05, 0.05)); mate.shot_at(d, from.gunk.hit); return
 		if not h.is_empty() and h.collider == player: player.shot_at(d, from.gunk.hit); return
@@ -341,12 +357,17 @@ func muzzle_flash(p: Vector3) -> void:
 	var o := _flashes[_light_i % 3]; _light_i += 1; o.global_position = p; o.light_color = Color(1, 0.72, 0.4); o.omni_range = 7.0; o.light_energy = 1.1
 	var q := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(0.32, 0.32); q.mesh = qm; q.material_override = flash_mat(); add_child(q); q.position = p; q.rotation.z = randf() * TAU; get_tree().create_timer(0.05).timeout.connect(q.queue_free)
 
-func throw_bang(p: Vector3, v: Vector3) -> void:
+func throw_bang(p: Vector3, v: Vector3, kind := "bang") -> void:
 	var b := RigidBody3D.new(); b.collision_layer = 0; b.collision_mask = 1 | 2 | 8 | 16 | GND; b.mass = 0.3; b.continuous_cd = true; var c := CollisionShape3D.new(); var s := SphereShape3D.new(); s.radius = 0.04; c.shape = s; b.add_child(c)
-	var m: Node3D = (load("res://assets/models/bang.glb") as PackedScene).instantiate(); GameAssets.dress(m); GameAssets.set_probe(m, Vector3.ONE * 0.1); b.add_child(m); var pm := PhysicsMaterial.new(); pm.bounce = 0.35; pm.friction = 0.7; b.physics_material_override = pm
+	var m: Node3D = (load("res://assets/models/%s.glb" % kind) as PackedScene).instantiate(); GameAssets.dress(m); GameAssets.set_probe(m, Vector3.ONE * 0.1); b.add_child(m); var pm := PhysicsMaterial.new(); pm.bounce = 0.35; pm.friction = 0.7; b.physics_material_override = pm
 	add_child(b); b.global_position = p; b.linear_velocity = v; b.angular_velocity = Vector3(7, 3, 5); b.angular_damp = 1.0; b.contact_monitor = true; b.max_contacts_reported = 1; b.body_entered.connect(func(_x): Sfx.at("bounce", b.global_position, 0.0, randf_range(0.9, 1.1)))
-	get_tree().create_timer(T.bang_fuse).timeout.connect(func(): if is_instance_valid(b): _bang(b.global_position); b.queue_free())
+	get_tree().create_timer(T.bang_fuse).timeout.connect(func(): _gone_off(b, kind))
 
+func _gone_off(b: RigidBody3D, kind: String) -> void:
+	if not is_instance_valid(b): return
+	if kind == "bang": _bang(b.global_position); b.queue_free(); return
+	b.contact_monitor = false; props.gas(b.global_position); noise(b.global_position, 9.0); for m in team.alive(): m.mask_up()
+	if not team.alive().is_empty(): team.alive()[0].say("gas", 1, "Gas! Masken auf!")
 func _bang(p: Vector3) -> void:
 	p.y = maxf(p.y, 0.15); Sfx.at("bang", p, 14.0, 1.0, muffled(p + Vector3(0, 0.3, 0)))
 	var o := _flashes[0]; o.global_position = p + Vector3(0, 0.6, 0); o.light_color = Color(1, 1, 1); o.light_energy = 30.0; o.omni_range = 14.0
@@ -387,7 +408,7 @@ func _visibility() -> void:
 	var cp := player.cam.global_position; var r := room_at(cp)
 	if player.peek: r = player.peek.other(room_at(player.position))
 	if r != cam_room: cam_room = r; rooms_dirty = true; Sfx.loop("rain", -8.0 if r == "aussen" else -24.0); Sfx.loop("room", -40.0 if r == "aussen" else -16.0); _rain.emitting = r == "aussen"
-	if r == "aussen": _rain.global_position = cp + Vector3(0, 4.5, 0) - Basis(Vector3.UP, player.yaw).z * 3.0; _rain.global_position.z = maxf(_rain.global_position.z, 21.5 if snipe == null else 0.0); _rain.visible = snipe == null or player.ads_k < 0.9
+	if r == "aussen": _rain.global_position = cp + Vector3(0, 4.5, 0) - Basis(Vector3.UP, player.yaw).z * 3.0; _rain.global_position.z = maxf(_rain.global_position.z, 21.5 if snipe == null else 0.0); _rain.visible = GameAssets.level.get("yard", true) and (snipe == null or player.ads_k < 0.9)
 	else: _rain.visible = false
 	if rooms_dirty:
 		rooms_dirty = false; shown = {cam_room: true}; var fr := [cam_room]
@@ -398,6 +419,8 @@ func _visibility() -> void:
 					for k in fr:
 						if k == d.a and not shown.has(d.b): shown[d.b] = true; nx.append(d.b)
 						elif k == d.b and not shown.has(d.a): shown[d.a] = true; nx.append(d.a)
+			for l in GameAssets.level.get("links", []): # panes and wide openings
+				for q in [[l[0], l[1]], [l[1], l[0]]]: if fr.has(q[0]) and not shown.has(q[1]) and q[0] != "aussen": shown[q[1]] = true; nx.append(q[1])
 			fr = nx
 		for n in villa.get_children(): if n is Node3D and GameAssets.level.rooms.has(String(n.name)): n.visible = shown.has(String(n.name))
 		if villa.has_node("aussen"): villa.get_node("aussen").visible = shown.has("aussen")
@@ -417,6 +440,7 @@ func _find_use(dt: float) -> void:
 		if (e.st == Enemy.S.GIVEUP or (e.stun > 0.0 and e.active())) and not e.done(): test.call(e.bone("chest"), 1.6, {"k": "cuff", "t": "FESSELN", "o": e, "d": 1.1})
 	for x in hostages: if not x.safe and not x.dead: test.call(x.node.bone("chest"), 1.6, {"k": "free", "t": "GEISEL SICHERN", "o": x, "d": 1.2})
 	for o in objs: if o.st == "open": test.call(o.pos + Vector3(0, 0.25, 0), 1.8, {"k": "obj", "t": "BEWEISE SICHERN" if o.type == "evidence" else "ENTSCHÄRFEN", "o": o, "d": 1.4 if o.type == "evidence" else 3.5})
+	if pick[0].is_empty(): for q in props.loose(): test.call(q.pos + Vector3(0, 0.12, 0), 1.7, {"k": "gun", "t": "WAFFE SICHERN", "o": q, "d": 0.6})
 	if pick[0].is_empty(): # nothing to do by hand: is there somebody to report?
 		for q in unreported(): test.call(q.pos + Vector3(0, 0.45, 0), 2.3, {"k": "rep", "t": "MELDEN", "o": q.who, "d": 0.5, "kind": q.kind})
 	best = pick[0]
@@ -457,6 +481,7 @@ func report(o, kind: String) -> void:
 func _do_use() -> void:
 	match use.k:
 		"rep": report(use.o, use.kind)
+		"gun": props.secure(use.o); sub("Waffe gesichert."); if voice_t <= 0.0: Sfx.ui("v/cop_gun", -6.0); voice_t = 1.2
 		"cuff": use.o.cuff(); voice_t = 1.5; sub("Zielperson festgenommen." if use.o.vip else "Verdächtiger gefesselt."); Sfx.ui("v/cop_vip" if use.o.vip else "v/cop_cuffed", -5.0)
 		"free": use.o.safe = true; use.o.node.look_yaw = 0.35; voice_t = 2.0; Sfx.at("v/host%d_thanks" % use.o.v, use.o.node.head_pos(), 2.0); sub("%s gesichert." % use.o.name)
 		"obj":
@@ -483,7 +508,9 @@ func _clocks(dt: float) -> void:
 	_help_t -= dt
 	if _help_t <= 0.0 and voice_t <= 0.0:
 		_help_t = 3.0
-		for x in hostages: if not x.safe and not x.dead and x.node.position.distance_to(player.position) < 8.0 and room_at(x.node.position) == room_at(player.position): Sfx.at("v/host%d_help" % x.v, x.node.head_pos(), 0.0); _help_t = 13.0; voice_t = 2.0; break
+		for x in hostages:
+			if not x.safe and not x.dead and props.density(x.node.head_pos()) > 0.2: Sfx.at("cough%d" % (3 if x.v == 0 else 1), x.node.head_pos(), 0.0); x.node.flinch = 1.0; voice_t = 0.3; _help_t = 1.8; break
+			elif not x.safe and not x.dead and x.node.position.distance_to(player.position) < 8.0 and room_at(x.node.position) == room_at(player.position): Sfx.at("v/host%d_help" % x.v, x.node.head_pos(), 0.0); _help_t = 13.0; voice_t = 2.0; break
 	for o in _open("bomb"):
 		bomb_t -= dt; _beep -= dt
 		if _beep <= 0.0: _beep = clampf(bomb_t / 120.0, 0.25, 1.0); Sfx.at("beep", o.pos + Vector3(0, 0.2, 0), 0.0, 1.0, muffled(o.pos))
@@ -527,8 +554,11 @@ func goal_list() -> Array:
 func _goals(dt: float) -> void:
 	if snipe: return
 	if goal_list().all(func(q): return q[2] or q[3]):
-		if not goals_met: goals_met = true; if not unreported().is_empty(): hq("rest")
-		if _end_t < 0.0 and unreported().is_empty() and voice_t <= 0.0: end_mission()
+		if not goals_met:
+			goals_met = true
+			if not unreported().is_empty(): hq("rest")
+			elif not props.loose().is_empty(): hq("guns")
+		if _end_t < 0.0 and unreported().is_empty() and props.loose().is_empty() and voice_t <= 0.0: end_mission()
 	if _end_t > 0.0:
 		_end_t -= dt
 		if _end_t <= 0.0:
@@ -540,7 +570,7 @@ func end_mission() -> void: if goals_met and _end_t < 0.0: _end_t = 3.0; hq("don
 
 func finish(won: bool, why: String) -> void:
 	if over: return
-	over = true; player.fire_held = false; Sfx.loop("tension", -80.0)
+	over = true; player.fire_held = false; Sfx.loop("mask_breath", -80.0); Sfx.loop("tension", -80.0)
 	var ar := 0; var kl := 0; var bad := 0
 	for e in enemies:
 		if e.st == Enemy.S.CUFFED: ar += 1
@@ -552,13 +582,14 @@ func finish(won: bool, why: String) -> void:
 		if q[2]: got += 1.0
 		elif "/" in q[1]: got += float(q[1].get_slice("/", 0)) / maxf(1.0, float(q[1].get_slice("/", 1)))
 	var met := n if mission.goals.has("clear") else maxi(1, ar + kl + bad)
-	p.goals = roundi(40.0 * got / gl.size()); p.arrests = roundi(30.0 * (ar + kl * 0.4) / met); p.self = roundi(10.0 * (player.armor / float(T.player.armor) * 0.5 + clampf(player.hp / 100.0, 0, 1) * 0.5)); p.quiet = 0 if alarm_on else 10; p.bad = -20 * bad
+	p.goals = roundi(35.0 * got / gl.size()); p.arrests = roundi(30.0 * (ar + kl * 0.4) / met); p.self = roundi(10.0 * (player.armor / float(T.player.armor) * 0.5 + clampf(player.hp / 100.0, 0, 1) * 0.5)); p.quiet = 0 if alarm_on else 10; p.bad = -20 * bad
 	var lost := team.mates.filter(func(q): return not q.alive()).size(); p.team = -8 * lost - 4 * friendly
 	var left_open := unreported().size(); var all := _told.size() + left_open; p.report = roundi(10.0 * _told.size() / maxf(1.0, all)) if all > 0 else 10
-	if snipe: snipe.score(p)
-	var tot: int = clampi(p.team + p.report + p.goals + p.arrests + p.self + p.quiet + p.bad, 0, 100)
+	var gn := props.guns.size(); var gs := props.guns.filter(func(q): return q.safe).size(); p.guns = roundi(5.0 * gs / gn) if gn > 0 else 5
+	if snipe: p.guns = 0; p.goals = roundi(40.0 * got / gl.size()); snipe.score(p)
+	var tot: int = clampi(p.guns + p.team + p.report + p.goals + p.arrests + p.self + p.quiet + p.bad, 0, 100)
 	var grade := 6 if not won else (1 if tot >= 88 else 2 if tot >= 74 else 3 if tot >= 60 else 4 if tot >= 45 else 5)
-	var rep := {"won": won, "why": why, "points": p, "total": tot, "grade": grade, "arrests": ar, "kills": kl + bad, "bad": bad, "enemies": n, "shots": shots, "time": _mission_t, "alarm": alarm_on, "goals": gl, "reported": _told.size(), "to_report": all, "mates": team.mates.size(), "lost": lost}
+	var rep := {"won": won, "why": why, "points": p, "total": tot, "grade": grade, "arrests": ar, "kills": kl + bad, "bad": bad, "enemies": n, "shots": shots, "time": _mission_t, "alarm": alarm_on, "goals": gl, "reported": _told.size(), "to_report": all, "mates": team.mates.size(), "lost": lost, "guns": gn, "guns_safe": gs}
 	if snipe: snipe.brief(rep)
 	hud.visible = false if won else hud.visible
 	await get_tree().create_timer(1.0 if won else 2.4).timeout
