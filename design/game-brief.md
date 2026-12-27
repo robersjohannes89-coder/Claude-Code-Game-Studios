@@ -10,6 +10,7 @@
 "Die Gegner sollen auch nach einem Schusswechsel nicht alle auf mich stürzen. Sie sollen sich auch verschanzen. Außerdem sollen sie sich bedrohen lassen und nicht sofort schießen. Vergleiche ready or not."
 "Ich will ein Menü haben bei dem ich Waffen auswählen und ausstatten kann. Verschiedene Zielfernrohre, Schalldämpfer etc"
 "Ich will über Funk tote Gegner oder Geiseln melden."
+"Bring mehr Varianz bei den Gegnern rein. Mach den rechten Knopf zum schießen kleiner. Programmiere Teamkollegen für mich ein. Diese sollen taktisch vorgehen wie ein SWAT Spieler. Nicht so aggressiv. Baue einen Taser ein."
 
 **Pitch:** Nachts allein in eine Villa: schleichen, solange es still ist, stürmen, wenn es kippt, und die Geiseln lebend herausholen.
 
@@ -58,6 +59,9 @@ Der erste bewaffnete Gegner steht im zweiten Raum. Die Weste fängt wenige Treff
 - [x] Gegner halten Deckung und lassen sich bedrohen, drei Stufen
 - [x] Tote und Geiseln über Funk melden
 - [x] Einstellungen für Lauftempo, Bildrate, Grafik, Gegner, Stimmen
+- [x] Bis zu drei Kollegen: folgen, halten, Raum sichern, anrufen, fesseln
+- [x] Taser mit zwei Kartuschen je Ladung
+- [x] Neun Gegnertypen, sieben Aussehen, bei jedem Start neu gemischt
 
 ## Avoid
 - automatisches Schießen, Retro-Look, Heilung, Kontrollpunkte, Browser

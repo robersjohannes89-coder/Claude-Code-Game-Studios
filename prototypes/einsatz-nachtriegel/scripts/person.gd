@@ -5,6 +5,11 @@ extends Node3D
 ## Skeleton space: the figure faces +Z, its left is +X (this node turns it to face -Z).
 
 const LOOK := {
+	"sweater": {"suit": "sweater_suit", "skin": "skin_a", "shoes": "shoes01", "hair": "hair_guard", "tint": Vector3(1.0, 0.94, 0.86)},
+	"striped": {"suit": "striped_suit", "skin": "skin_b", "shoes": "shoes01", "hair": "hair_m", "tint": Vector3(1.25, 1.12, 1.05)},
+	"jacket": {"suit": "jacket_suit", "skin": "skin_a", "shoes": "shoes02", "hair": "hair_guard", "tint": Vector3(1.25, 1.2, 1.0)},
+	"woman": {"suit": "woman_suit", "skin": "skin_f", "shoes": "shoes01", "hair": "hair_f", "tint": Vector3(1.3, 1.1, 1.1)},
+	"officer": {"suit": "sweater_suit", "skin": "skin_b", "shoes": "shoes02", "hair": "", "tint": Vector3(0.20, 0.25, 0.36)},
 	"guard": {"suit": "guard_suit", "skin": "skin_a", "shoes": "shoes01", "hair": "hair_guard", "tint": Vector3(0.42, 0.42, 0.46)},
 	"shooter": {"suit": "shooter_suit", "skin": "skin_b", "shoes": "shoes02", "hair": "", "tint": Vector3(0.6, 0.6, 0.6)},
 	"heavy": {"suit": "heavy_suit", "skin": "skin_b", "shoes": "shoes02", "hair": "", "tint": Vector3(0.6, 0.6, 0.6)},
@@ -37,8 +42,8 @@ var _arml := [0.0, 0.0]
 var _hold := 1.0             ## weapon in hands (1) or dropped (0)
 var _wx := Transform3D()
 
-static func pmat(sh: String, a: String, n := "", rough := 1.0, sss := 0.0) -> ShaderMaterial:
-	var key := sh + a + n
+static func pmat(sh: String, a: String, n := "", rough := 1.0, sss := 0.0, who := "") -> ShaderMaterial:
+	var key := sh + a + n + who
 	if _mcache.has(key): return _mcache[key]
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/" + sh + ".gdshader")
 	m.set_shader_parameter("tex_a", load("res://assets/people/" + a))
@@ -64,12 +69,13 @@ func setup(k: String, wpn := "") -> void:
 			var m: Material
 			match nm:
 				"suit":
-					m = pmat("suit", L.suit + ".jpg", L.suit + "_n.jpg" if k != "hostage_m" else "")
+					m = pmat("suit", L.suit + ".jpg", L.suit + "_n.jpg" if k != "hostage_m" else "", 1.0, 0.0, k)
 					(m as ShaderMaterial).set_shader_parameter("tint", L.tint)
 				"skin": m = pmat("dynamic", L.skin + ".jpg", "", 0.72, 1.0)
 				"shoes": m = pmat("dynamic", L.shoes + ".jpg", "", 0.7)
 				"eyes": m = pmat("dynamic", "eyes.jpg", "", 0.12)
 				"hair": m = pmat("hair", L.hair + ".png", "", 0.8)
+				"patch": m = pmat("dynamic", "patch.jpg", "", 1.0)
 				"brows": m = pmat("hair", "brows.png")
 				_: m = GameAssets.mat(nm)
 			mi.set_surface_override_material(i, m)
@@ -82,11 +88,16 @@ func setup(k: String, wpn := "") -> void:
 	_legl = [(_rest.loleg_L - _rest.upleg_L).length(), (_rest.foot_L - _rest.loleg_L).length()]
 	_arml = [(_rest.loarm_L - _rest.uparm_L).length(), (_rest.hand_L - _rest.loarm_L).length()]
 	if wpn != "":
-		pistol = wpn == "pistol"
+		pistol = wpn.begins_with("pistol")
 		weapon = (load("res://assets/models/%s.glb" % wpn) as PackedScene).instantiate()
 		GameAssets.dress(weapon); skel.add_child(weapon)
-		muzzle = Vector3(0, 0.03, -0.14) if pistol else Vector3(0, 0.016, -0.55)
+		var big := weapon.find_child("magbig", true, false) as Node3D; if big: big.visible = false
+		muzzle = Vector3(0, 0.03, -0.14) if pistol else Vector3(0, 0.03, {"mp": -0.43, "shotgun": -0.6}.get(wpn, -0.55))
 	_cur = _want(); apply(0.0)
+
+## puts a finished weapon into the hands
+func arm(w: Node3D, small: bool, tip: Vector3) -> void:
+	weapon = w; pistol = small; muzzle = tip; skel.add_child(w); _cur = _want(); apply(0.0)
 
 static func _frame(d: Vector3, side: Vector3) -> Basis:
 	var z := d.normalized(); var y := (side - z * side.dot(z)).normalized()

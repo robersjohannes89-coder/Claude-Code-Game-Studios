@@ -42,6 +42,28 @@ static func random(level: int, sd := 0) -> Dictionary:
 	m.brief = [M.name + ". %d Verdächtige gemeldet, die Lage ist unklar." % m.enemies.size(), "Jeder Zufallseinsatz ist anders: Ort, Ziele und Gegner werden neu gemischt."]
 	return m
 
+## every start is a little different: temperaments, weapons and some of the places
+static func vary(m: Dictionary) -> Dictionary:
+	var v := m.duplicate(true); var maps: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/maps.json")); var fs: Array = maps[v.map].foes.duplicate(); fs.shuffle()
+	var used: Array = v.enemies.map(func(e): return e.pos) + v.hostages.map(func(h): return h.pos) + v.objects.map(func(o): return [o.pos[0], o.pos[2]]) + [v.start]; var amb := 0
+	for e in v.enemies:
+		if e.get("vip", false) or e.get("fake", false): continue
+		var fixed: bool = e.has("holds") or e.get("burner", false)
+		if e.kind == "guard": e.kind = ["guard", "guard", "rookie", "rookie", "runner"][randi() % (4 if fixed else 5)]
+		elif e.kind == "shooter":
+			e.kind = ["shooter", "breaker", "marksman", "ambusher"][randi() % 4]
+			if e.kind == "ambusher": amb += 1; if amb > 1 or fixed: e.kind = "shooter"
+		match e.kind:
+			"rookie", "runner": e.weapon = ["pistol", "pistol", "mp"][randi() % 3]
+			"guard": if randf() < 0.3: e.weapon = ["pistol45", "mp"][randi() % 2]
+			"shooter": e.weapon = ["ak", "mp"][randi() % 2]
+			"breaker": e.weapon = "shotgun"
+			"marksman": e.weapon = "ak"
+			"ambusher": e.weapon = ["mp", "pistol45"][randi() % 2]
+		if not fixed and randf() < 0.4:
+			for p in fs: if used.all(func(q): return Vector2(p[0] - q[0], p[1] - q[1]).length() > 1.2) and Vector2(p[0] - v.start[0], p[1] - v.start[1]).length() > 6.0: e.pos = p; e.erase("route"); used.append(p); break
+	return v
+
 static func goal_text(m: Dictionary) -> Array:
 	var h: int = m.hostages.size(); var ev: int = m.objects.filter(func(o): return o.type == "evidence").size(); var l := []
 	for g in m.goals:

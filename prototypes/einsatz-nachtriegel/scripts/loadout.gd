@@ -4,7 +4,7 @@ extends RefCounted
 ## What the player carries: numbers for the game and a finished model for hands and menu.
 
 static var DATA := {}
-static var kit := {"rifle": "rifle", "optic": "dot", "muzzle": "supp", "grip": "none", "laser": "none", "mag": "std", "pistol": "p9", "p_optic": "iron", "p_muzzle": "supp"}
+static var kit := {"rifle": "rifle", "optic": "dot", "muzzle": "supp", "grip": "none", "laser": "none", "mag": "std", "pistol": "p9", "p_optic": "iron", "p_muzzle": "supp", "team": "2"}
 ## [key, label, [[id, name, what it does]]]
 const MAIN := [["rifle", "Waffe", [["rifle", "Sturmgewehr", "Ausgewogen, auch auf Distanz präzise"], ["mp", "MP", "Wenig Rückstoß und wendig, dafür weniger Wucht"], ["shotgun", "Flinte", "Verheerend auf kurze Distanz, lädt langsam"]]],
 	["optic", "Visier", [["iron", "Kimme", "Offenes Visier, freie Sicht zur Seite"], ["dot", "Rotpunkt", "Schnell am Ziel"], ["holo", "Holo", "Großes Sichtfenster mit Ring"], ["x2", "2-fach", "Leichte Vergrößerung"], ["x4", "4-fach", "Für lange Flure, zielt langsamer an"]]],
@@ -16,18 +16,21 @@ const SIDE := [["pistol", "Waffe", [["p9", "Dienstpistole", "15 Schuss, gut zu b
 	["p_optic", "Visier", [["iron", "Kimme", "Leuchtpunkte für dunkle Räume"], ["mini", "Rotpunkt", "Schnell am Ziel"]]],
 	["p_muzzle", "Mündung", [["none", "Ohne", "Laut, volle Wucht"], ["supp", "Schalldämpfer", "Leise Schüsse, etwas weniger Wucht"], ["comp", "Kompensator", "Weniger Rückstoß, lauter"]]]]
 
+const TEAM := [["team", "Kollegen", [["0", "Allein", "Du gehst allein rein"], ["1", "Einer", "Ein Kollege deckt dich"], ["2", "Zwei", "Zwei Kollegen, einer sichert nach hinten"], ["3", "Drei", "Volles Team, in engen Räumen wird es eng"]]]]
+
 static func data() -> Dictionary:
 	if DATA.is_empty(): DATA = JSON.parse_string(FileAccess.get_file_as_string("res://data/weapons.json"))
 	return DATA
 
 static func adopt(k: Dictionary) -> void:
-	for list in [MAIN, SIDE]: for row in list: if k.has(row[0]) and row[2].any(func(o): return o[0] == k[row[0]]): kit[row[0]] = k[row[0]]
+	for list in [MAIN, SIDE, TEAM]: for row in list: if k.has(row[0]) and row[2].any(func(o): return o[0] == k[row[0]]): kit[row[0]] = k[row[0]]
 
 static func label(key: String) -> String:
 	for list in [MAIN, SIDE]: for row in list: if row[0] == key: for o in row[2]: if o[0] == kit[key]: return o[1]
 	return ""
 
 static func stats(slot: String) -> Dictionary:
+	if slot == "taser": var z: Dictionary = data().taser.duplicate(); z.merge({"optic_id": "iron", "suppressed": false, "laser_on": true, "zoom": 1.0, "fov": 62.0, "sight": Vector3(0, -0.0505, z.eye), "tip": Vector3(0, z.muzzle[0], z.muzzle[1])}); return z
 	var w: Dictionary = data()[kit[slot]].duplicate(); var side := slot == "pistol"
 	var mz: String = kit.p_muzzle if side else kit.muzzle; w.optic_id = kit.p_optic if side else kit.optic
 	w.suppressed = mz == "supp"; w.laser_on = not side and kit.laser == "laser"; w.zoom = 1.0; w.fov = 60.0 if side else 54.0
@@ -45,7 +48,12 @@ static func stats(slot: String) -> Dictionary:
 	w.sight = Vector3(0, -(w.optic[0] + line), w.eye); w.tip = Vector3(0, w.muzzle[0], w.muzzle[1] - (w.supp[1] if mz == "supp" else 0.03) - 0.02)
 	return w
 
+## the rifle of the colleagues: red dot, foregrip, and as quiet as yours
+static func issue() -> Node3D:
+	var k := kit; kit = kit.duplicate(); kit.merge({"rifle": "rifle", "optic": "dot", "grip": "vert", "laser": "none", "mag": "std"}, true); var n := build("rifle"); kit = k; return n
+
 static func build(slot: String) -> Node3D:
+	if slot == "taser": var z: Node3D = (load("res://assets/models/taser.glb") as PackedScene).instantiate(); GameAssets.dress(z); return z
 	var w: Dictionary = data()[kit[slot]]; var side := slot == "pistol"
 	var root: Node3D = (load("res://assets/models/%s.glb" % w.model) as PackedScene).instantiate()
 	var on := {"mag": kit.mag == "std", "magbig": kit.mag == "big", "iron": kit.optic == "iron"}

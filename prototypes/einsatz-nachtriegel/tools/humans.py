@@ -107,13 +107,17 @@ def rigid(b,bone):
     for p in b.prims():
         j=np.zeros((len(p.pos),4),int); j[:,0]=KEEP.index(bone); w=np.zeros((len(p.pos),4)); w[:,0]=1; p.joints=j;p.weights=w; out.append(p)
     return out
-def person(out,sex,suit,shoes,hair,skin,muscle='average',weight='average',vest=False,helmet=False,mask=False,curl_=(20,25,20)):
+def person(out,sex,suit,shoes,hair,skin,muscle='average',weight='average',vest=False,helmet=False,mask=False,curl_=(20,25,20),police=False):
+    if os.environ.get('ONLY') and out not in os.environ['ONLY'].split(): return json.load(open(f'{OUT}/people/meta.json'))[out]
     v=body(sex,muscle,weight,curl_=curl_); P=[];dele=set()
-    for k,n,m in(('clothes',suit,'suit'),('clothes',shoes,'shoes'))+((('hair',hair,'hair'),) if hair and not helmet and not mask else ()):
+    for k,n,m in(('clothes',suit,'suit'),('clothes',shoes,'shoes'))[:2 if shoes else 1]+((('hair',hair,'hair'),) if hair and not helmet and not mask else ()):
         p,d=cloth(v,k,n,m); P.append(p); dele|=d if k=='clothes' else set()
     if not mask: P.append(cloth(v,'eyebrows','eyebrow001','brows')[0])
     f=BF['body']; keep=~np.array([[x in dele for x in t] for t in f[:,:,0]]).all(1)
     n=smooth_normals(v.astype(np.float32),f[:,:,0].reshape(-1)); H=heads(v)
+    if police: # gloves and a neck cover: only the eyes stay bare
+        fw=RW[:,[i for i,k in enumerate(KEEP) if 'finger' in k or 'wrist' in k or 'metacarpal' in k]].sum(1); hd_=(fw[f[:,:,0]]>.4).any(1); bare=(RW[:,KEEP.index('head')][f[:,:,0]]>.5).all(1)
+        P.append(mk('glove',v+n*.03,BU*4,f[keep&hd_],RW)); P.append(mk('mask',v+n*.05,BU*np.array([4,4]),f[keep&~hd_&~bare],RW)); keep&=bare
     P.append(mk('skin',v,BU,f[keep],RW))
     eV,eU,eF=load_obj(f'{MH}/eyes/low-poly/low-poly.obj'); ep,erw,_=fit(v,f'{MH}/eyes/low-poly/low-poly.mhclo'); P.append(mk('eyes',ep,eU,np.concatenate(list(eF.values())),erw))
     hw=RW[:,KEEP.index('head')]+RW[:,KEEP.index('neck01')]
@@ -132,7 +136,16 @@ def person(out,sex,suit,shoes,hair,skin,muscle='average',weight='average',vest=F
         for i,x in enumerate((-.09,0,.09)):
             b.box('pouch',(x,y0+.12,zf+.012),(.078,.15,.045),.01,2); b.box('pouch',(x,y0+.19,zf+.016),(.08,.05,.05),.01,2)
         b.box('pouch',(0,y0+.29,zf-.01),(.24,.11,.035),.012,2)
+        if police: # lettering on back and chest
+            back=v[t[ok][:,:,0]].reshape(-1,3); mid=back[np.abs(back[:,0])<.7]; zb=mid[:,2].min()*.1-.034-.008; b.box('pouch',(0,y0+.27,zb+.004),(.30,.105,.02),.006,2)
+            for w_,z_,s_,yy in((.28,zb-.0075,-1,y0+.27),(.19,zf+.0095,1,y0+.29)):
+                hh=w_*.25; q=np.array([[-w_/2,-hh/2,0],[w_/2,-hh/2,0],[w_/2,hh/2,0],[-w_/2,hh/2,0]]); 
+                if s_<0: q[:,0]*=-1
+                pr=Prim('patch',(q+np.array([0,yy,z_])).astype(np.float32),np.array([0,1,2,0,2,3]),np.tile([0,0,float(s_)],(4,1)).astype(np.float32),np.array([[0,1],[1,1],[1,0],[0,0]],np.float32)); j=np.zeros((4,4),int); j[:,0]=KEEP.index('spine02'); ww=np.zeros((4,4)); ww[:,0]=1; pr.joints=j; pr.weights=ww; P.append(pr)
         P+=rigid(b,'spine02')
+    if police: # knee pads
+        for s in'LR':
+            kn=[k for k in KEEP if k.startswith('lowerleg') and k.endswith('.'+s)][0]; q=H[kn]*.1; b=B(); b.box('pouch',(q[0],q[1]-.01,q[2]+.068),(.105,.15,.035),.014,3); b.box('pouch',(q[0],q[1]-.01,q[2]+.088),(.07,.09,.014),.006,2); P+=rigid(b,kn)
     if helmet:
         fc=f[(hw[f[:,:,0]]>.85).all(1)]; hv=v[np.unique(fc[:,:,0])]; top=hv[:,1].max(); cy=eye[0][1]+.35; up=hv[hv[:,1]>cy]
         cx=0;cz=(up[:,2].max()+up[:,2].min())/2; rx=np.abs(up[:,0]).max()+.24; rz=(up[:,2].max()-up[:,2].min())/2+.24; hy=top-cy+.24
@@ -156,6 +169,9 @@ def person(out,sex,suit,shoes,hair,skin,muscle='average',weight='average',vest=F
         t3=v[sk['joints'][sk['bones']['finger3-3.'+s]['tail']]].mean(0)-HK['finger3-1.'+s]
         if t3@nn_<0: nn_=-nn_
         hf[s]=[q.tolist(),nn_.tolist()]
+    if police:
+        for p in P:
+            if p.mat in('vest','pouch','helmet','mask'): p.mat='p_'+p.mat
     write_glb(f'{OUT}/people/{out}.glb',{'body':P},{"names":[nm(b) for b in KEEP],"parents":[kpar(b) for b in KEEP],"heads":hd})
     print(out,sum(len(p.idx)//3 for p in P),'tris h=',max(p.pos[:,1].max() for p in P)); return {'knuckle':hands,'hand':hf,'eye':float(eye[0][1]*.1-oy)}
 def arms():
@@ -192,6 +208,12 @@ if __name__=='__main__':
     M['heavy']=person('heavy','male','male_worksuit01','shoes02',None,'x',muscle='max',vest=True,helmet=True,mask=True,curl_=(45,50,35))
     M['hostage_f']=person('hostage_f','female','female_elegantsuit01','shoes04','ponytail01','x')
     M['hostage_m']=person('hostage_m','male','male_elegantsuit01','shoes02','short01','x')
+    F=(45,50,35)
+    M['sweater']=person('sweater','male','male_casualsuit01','shoes01','short04','x',curl_=F)
+    M['striped']=person('striped','male','male_casualsuit03','shoes01','short01','x',muscle='max',curl_=F)
+    M['jacket']=person('jacket','male','male_casualsuit05','shoes02','short02','x',curl_=F)
+    M['woman']=person('woman','female','female_casualsuit01','shoes01','ponytail01','x',curl_=F)
+    M['officer']=person('officer','male','male_casualsuit01','shoes02',None,'x',muscle='max',vest=True,helmet=True,mask=True,curl_=F,police=True)
     json.dump(M,open(f'{OUT}/people/meta.json','w')); arms()
     tex('male_casualsuit04_diffuse.png','guard_suit.jpg',ao='male_casualsuit04_ao.png',sat=.6,br=.75); tex('male_casualsuit04_normal.png','guard_suit_n.jpg')
     tex('male_casualsuit06_diffuse.png','shooter_suit.jpg',ao='male_casualsuit06_ao.png',sat=.4,br=.6); tex('male_casualsuit06_normal.png','shooter_suit_n.jpg')
@@ -199,6 +221,14 @@ if __name__=='__main__':
     tex('female_elegantsuit01_diffuse.png','hostage_f_suit.jpg',ao='female_elegantsuit01_ao.png',sat=.8,br=.95); tex('female_elegantsuit01_normal.png','hostage_f_suit_n.jpg')
     tex('male_elegantsuit01_diffuse.png','hostage_m_suit.jpg',sat=.9,br=.9)
     for a,b in(('young_lightskinned_male_diffuse','skin_a'),('middleage_lightskinned_male_diffuse','skin_b'),('young_lightskinned_female_diffuse','skin_f')): tex(a+'.png',b+'.jpg',sat=.85,br=.92)
+    tex('male_casualsuit01_diffuse.png','sweater_suit.jpg',ao='male_casualsuit01_ao.png',sat=.35,br=.8); tex('male_casualsuit01_normal.png','sweater_suit_n.jpg')
+    tex('male_casualsuit03_diffuse.png','striped_suit.jpg',ao='male_casualsuit03_ao.png',sat=.35,br=.65); tex('male_casualsuit03_normal.png','striped_suit_n.jpg')
+    tex('male_casualsuit05_diffuse.png','jacket_suit.jpg',ao='male_casualsuit05_ao.png',sat=.45,br=.75); tex('male_casualsuit05_normal.png','jacket_suit_n.jpg')
+    a=np.asarray(Image.open(f'{TX}/female_casualsuit01_diffuse.png').convert('RGB').resize((1024,1024))).astype(float).copy(); s=1024/416 # plain dark top: no print, no orange trim
+    a[int(60*s):int(130*s),int(292*s):int(362*s)]=a[int(60*s):int(130*s),int(80*s):int(150*s)]; h=int(170*s); g=a.mean(-1,keepdims=True); top=np.zeros((1024,1024,1),bool); top[:h]=True; top[:,int(300*s):]=True; a=np.where(top,(70+(g-90)*.35)*np.array([.55,.42,.45]),(g+(a-g)*.35)*.55)
+    Image.fromarray(np.clip(a,0,255).astype(np.uint8)).save(f'{OUT}/people/woman_suit.jpg',quality=90); tex('female_casualsuit01_normal.png','woman_suit_n.jpg')
+    from PIL import ImageDraw,ImageFont
+    q=Image.new('RGB',(512,128),(14,16,20)); d=ImageDraw.Draw(q); ft=ImageFont.truetype(os.path.dirname(os.path.abspath(__file__))+'/../assets/fonts/'+[x for x in sorted(os.listdir(os.path.dirname(os.path.abspath(__file__))+'/../assets/fonts')) if x.endswith('.ttf')][0],112); bb=d.textbbox((0,0),'POLIZEI',font=ft); d.text((256-(bb[0]+bb[2])/2,64-(bb[1]+bb[3])/2),'POLIZEI',font=ft,fill=(205,208,205)); q.save(f'{OUT}/people/patch.jpg',quality=92)
     for a in('shoes01','shoes02','shoes04'): tex(a+'_diffuse.png',a+'.jpg',512,br=.8)
     for a,b in(('short02_diffuse','hair_guard'),('short01_diffuse','hair_m0'),('ponytail01_diffuse','hair_f'),('eyebrow001','brows')): tex(a+'.png',b+'.png',1024 if a!='eyebrow001' else 256,alpha=True,br=.8)
     Image.open(f'{MH}/eyes/materials/brown_eye.png').convert('RGB').resize((256,256)).save(f'{OUT}/people/eyes.jpg',quality=92)

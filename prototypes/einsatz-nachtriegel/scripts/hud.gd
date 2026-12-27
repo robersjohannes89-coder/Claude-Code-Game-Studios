@@ -47,7 +47,7 @@ func _safe() -> Rect2:
 func _layout() -> void:
 	var s := _safe(); var e := s.end; var p := g.player; var d := g.door_use
 	btn = {
-		"fire": {"c": Vector2(e.x - 128, e.y - 170), "r": 72.0, "i": "fire"},
+		"fire": {"c": Vector2(e.x - 128, e.y - 176), "r": 52.0, "i": "fire"},
 		"fire2": {"c": Vector2(s.position.x + 78, s.position.y + 196), "r": 46.0, "i": "fire"},
 		"ads": {"c": Vector2(e.x - 280, e.y - 78), "r": 50.0, "i": "ads", "on": p.ads},
 		"reload": {"c": Vector2(e.x - 292, e.y - 208), "r": 40.0, "i": "reload"},
@@ -55,16 +55,19 @@ func _layout() -> void:
 		"bang": {"c": Vector2(e.x - 58, e.y - 306), "r": 40.0, "i": "bang", "n": str(p.bangs), "off": p.bangs == 0},
 		"swap": {"c": Vector2(e.x - 58, e.y - 408), "r": 36.0, "i": "swap"},
 		"crouch": {"c": Vector2(e.x - 400, e.y - 58), "r": 40.0, "i": "crouch", "on": p.crouched},
+		"taser": {"c": Vector2(e.x - 262, e.y - 408), "r": 36.0, "i": "taser", "on": p.cur == "taser", "n": str(p.guns.taser.n), "off": p.guns.taser.n + p.guns.taser.mags == 0},
 		"torch": {"c": Vector2(e.x - 158, e.y - 408), "r": 32.0, "i": "torch", "on": p.torch_on},
 		"pause": {"c": Vector2(e.x - 30, s.position.y + 32), "r": 28.0, "i": "pause"}}
+	if not g.team.alive().is_empty(): btn["team"] = {"c": Vector2(s.position.x + 78, s.position.y + 312), "r": 42.0, "i": "team", "on": g.team.order == "hold" or g.team.phase != "", "l": "FOLGEN" if g.team.order == "hold" or g.team.phase != "" else "HALTEN"}
 	var x := s.get_center().x; var y := e.y - 132.0
+	if g.team_door and not g.team.alive().is_empty() and g.team.phase == "" and g.use.is_empty() and p.peek == null: btn["d_team"] = {"c": Vector2(x + (236 if d else 0), y), "r": 46.0, "i": "team", "l": "TEAM REIN"}
 	if not g.use.is_empty(): btn["use"] = {"c": Vector2(x, y), "r": 50.0, "i": "shout" if g.use.k == "rep" else "hand", "l": g.use.t, "p": g.use_t}
 	elif d and p.peek == null:
 		btn["d_open"] = {"c": Vector2(x - 118, y), "r": 46.0, "i": "door", "l": "SCHLIESSEN" if d.is_open() else "ÖFFNEN"}
 		if not d.is_open(): btn["d_peek"] = {"c": Vector2(x, y), "r": 46.0, "i": "eye", "l": "SPÄHEN"}; btn["d_ram"] = {"c": Vector2(x + 118, y), "r": 46.0, "i": "ram", "l": "RAMMEN"}
 	elif p.peek: btn["d_peek"] = {"c": Vector2(x, y), "r": 46.0, "i": "eye", "l": "ZURÜCK", "on": true}
 
-	if g.goals_met and g._end_t < 0.0: btn["end"] = {"c": Vector2(x + 236, y), "r": 46.0, "i": "door", "l": "BEENDEN"}
+	if g.goals_met and g._end_t < 0.0: btn["end"] = {"c": Vector2(x - 236, y), "r": 46.0, "i": "door", "l": "BEENDEN"}
 
 # ---------- input ----------
 func _input(ev: InputEvent) -> void:
@@ -84,7 +87,9 @@ func _input(ev: InputEvent) -> void:
 		elif ev.button_index == MOUSE_BUTTON_RIGHT and ev.pressed: g.player.act("ads")
 	elif ev is InputEventKey and not ev.echo:
 		var k: Key = ev.physical_keycode
-		if k == KEY_E: g.use_held = ev.pressed; if ev.pressed and g.use.is_empty(): g.door_action("open")
+		if k == KEY_E:
+			g.use_held = ev.pressed
+			if ev.pressed and g.use.is_empty(): g.door_action("open")
 		elif k == KEY_V: g.set_peek(ev.pressed)
 		elif ev.pressed:
 			match k:
@@ -94,6 +99,9 @@ func _input(ev: InputEvent) -> void:
 				KEY_G: g.player.act("bang")
 				KEY_Q: g.player.act("swap")
 				KEY_T: g.player.act("torch")
+				KEY_4: g.player.act("taser")
+				KEY_H: g.player.act("team")
+				KEY_J: g.team.clear_room(g.team_door)
 				KEY_X: g.end_mission()
 				KEY_B: g.door_action("ram")
 				KEY_ESCAPE: pause_pressed.emit()
@@ -106,6 +114,7 @@ func _down(i: int, p: Vector2) -> void:
 				"fire", "fire2": g.player.fire_held = true; fingers[i] = "fire"
 				"use": g.use_held = true
 				"d_open": g.door_action("open")
+				"d_team": g.team.clear_room(g.team_door)
 				"d_ram": g.door_action("ram")
 				"d_peek": g.set_peek(true)
 				"end": g.end_mission()
@@ -175,6 +184,11 @@ func _paint() -> void:
 		txt(o + Vector2(24, 0), q[0], 23, col); txt(o + Vector2(190, 0), q[1], 23, Color(col, 0.75), HORIZONTAL_ALIGNMENT_LEFT, FM); y += 30.0
 	var open := g.unreported().size()
 	if open > 0: txt(Vector2(s.position.x + 24, y), "Noch zu melden: %d" % open, 23, AMB)
+	# the team
+	if not g.team.mates.is_empty():
+		if open > 0: y += 30.0
+		if not g.team.alive().is_empty(): txt(Vector2(s.position.x, y), "Team " + g.team.status(), 21, DIM, HORIZONTAL_ALIGNMENT_LEFT, FM); y += 26.0
+		for m in g.team.mates: if not m.alive() or m.hp < 100.0: txt(Vector2(s.position.x, y), m.call_name + (" ausgefallen" if not m.alive() else " verletzt"), 21, WARN, HORIZONTAL_ALIGNMENT_LEFT, FM); y += 26.0
 	# clocks
 	if g.alarm_on:
 		var x := c.x; txt(Vector2(x, s.position.y + 26), "ALARM", 26, WARN if fmod(g.time, 1.0) < 0.6 else Color(WARN, 0.5), HORIZONTAL_ALIGNMENT_CENTER)
@@ -215,7 +229,7 @@ func _paint_touch() -> void:
 	draw.draw_arc(b, 88, 0, TAU, 64, Color(INK, 0.30 if act else 0.18), 2.5, true); draw.draw_circle(b + stick * 88.0, 34, Color(INK, 0.32 if act else 0.14))
 	for k in btn:
 		var q: Dictionary = btn[k]; var dn: bool = fingers.values().has(k) or (k == "fire" and g.player.fire_held); var on: bool = q.get("on", false); var a := 0.30 if q.get("off", false) else 0.92
-		var hotk: bool = k in ["use", "d_open", "d_peek", "d_ram"]
+		var hotk: bool = k in ["use", "d_open", "d_peek", "d_ram", "d_team"]
 		draw.draw_circle(q.c, q.r, Color(0.03, 0.045, 0.06, 0.55 if hotk else 0.36)); if dn or on: draw.draw_circle(q.c, q.r, Color(INK, 0.20))
 		draw.draw_arc(q.c, q.r, 0, TAU, 56, Color(AMB if hotk else INK, 0.75 if hotk else (0.6 if on else 0.32)), 2.5, true)
 		if q.get("p", 0.0) > 0.0: draw.draw_arc(q.c, q.r + 7, -PI / 2, -PI / 2 + TAU * q.p, 48, AMB, 7, true)
@@ -243,6 +257,9 @@ func _icon(i: String, c: Vector2, r: float, col: Color) -> void:
 			for k in 2: draw.draw_arc(c + Vector2(0.15, 0) * r, r * (0.42 + k * 0.32), -0.75, 0.75, 16, col, w, true)
 		"bang": P.call([[-0.34, -0.38], [0.34, -0.38], [0.34, 0.9], [-0.34, 0.9]]); P.call([[-0.18, -0.68], [0.18, -0.68], [0.18, -0.42], [-0.18, -0.42]]); L.call([[0.18, -0.62], [0.58, -0.5], [0.58, 0.2]]); draw.draw_arc(c + Vector2(-0.42, -0.72) * r, r * 0.2, 0, TAU, 20, col, w * 0.8, true)
 		"swap": P.call([[-0.95, -0.55], [0.75, -0.55], [0.75, -0.25], [-0.28, -0.25], [-0.42, 0.18], [-0.72, 0.18], [-0.62, -0.25], [-0.95, -0.25]]); L.call([[-0.5, 0.68], [0.75, 0.68]]); L.call([[0.45, 0.42], [0.75, 0.68], [0.45, 0.94]])
+		"taser": P.call([[0.18, -0.98], [-0.52, 0.14], [-0.06, 0.14], [-0.2, 0.98], [0.52, -0.2], [0.06, -0.2]])
+		"team":
+			for q in [[-0.52, 0.1, 0.8], [0.52, 0.1, 0.8], [0.0, 0.0, 1.0]]: var o := c + Vector2(q[0], q[1]) * r; draw.draw_circle(o - Vector2(0, 0.42) * r * q[2], r * 0.24 * q[2], col); draw.draw_arc(o + Vector2(0, 0.55) * r * q[2], r * 0.44 * q[2], PI, TAU, 20, col, w * 1.6, true)
 		"crouch": L.call([[-0.62, -0.78], [0, -0.22], [0.62, -0.78]]); L.call([[-0.62, -0.2], [0, 0.36], [0.62, -0.2]]); L.call([[-0.8, 0.82], [0.8, 0.82]])
 		"torch":
 			P.call([[-0.9, -0.2], [-0.1, -0.2], [0.18, -0.42], [0.18, 0.42], [-0.1, 0.2], [-0.9, 0.2]])

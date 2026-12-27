@@ -21,6 +21,9 @@ var enemies: Array[Enemy] = []
 var hostages: Array = []     ## {node, name, safe, dead}
 var doors: Array[Door] = []
 var hud: Hud
+var team: Team
+var friendly := 0            ## times a colleague was hit by the officer
+var team_door: Door = null   ## door the officer could send them through
 var villa: Node3D
 var time := 0.0
 var over := false
@@ -64,12 +67,13 @@ static func flash_mat() -> ShaderMaterial:
 	_fm.shader = s; return _fm
 
 func start(m: Dictionary) -> void:
-	me = self; load_tuning(); GameAssets.load_level(m.map); mission = m; rng.seed = int(Time.get_ticks_msec())
+	me = self; load_tuning(); GameAssets.load_level(m.map); mission = Missions.vary(m); m = mission; rng.seed = int(Time.get_ticks_msec())
 	add_child(GameAssets.make_env()); villa = GameAssets.build_villa(); add_child(villa)
 	_build_solids()
 	for d in GameAssets.level.doors:
 		var q := Door.new(); add_child(q); q.setup(d); doors.append(q)
 	player = Player.new(); add_child(player); player.setup(m.start)
+	team = Team.new(); add_child(team)
 	for d in m.enemies:
 		var e := Enemy.new(); add_child(e); e.init_enemy(d); enemies.append(e)
 	for i in enemies.size(): if enemies[i].kind_heavy(): enemies[i].voice = 2
@@ -86,6 +90,7 @@ func start(m: Dictionary) -> void:
 	_make_rain(); _make_holes(); escape_t = T.escape_time; bomb_t = m.get("bomb_time", 300.0)
 	evidence_t = T.evidence_time; hostage_t = T.hostage_time
 	Sfx.loop("rain", -8.0); Sfx.loop("room", -40.0); Sfx.loop("tension", -80.0)
+	team.setup(int(Loadout.kit.team), player.position, player.yaw)
 	hud = Hud.new(); add_child(hud); hud.setup(self)
 	hq(m.get("radio", "start"))
 
@@ -126,6 +131,7 @@ func _free(p: Vector3) -> Vector2i:
 	return i
 
 # ---------- queries ----------
+func officers() -> Array: return [player] + team.alive()
 func ray(a: Vector3, b: Vector3, mask: int) -> Dictionary:
 	return get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, mask))
 func clear(a: Vector3, b: Vector3) -> bool: return ray(a, b, 1 | 2 | 8).is_empty()
@@ -243,14 +249,18 @@ func body_seen(by: Enemy) -> Enemy:
 		if e.done() and not e.has_meta("found") and e.position.distance_to(by.position) < 8.0 and by.fwd().angle_to(e.position - by.position) < 1.0 and clear(by.eye(), e.position + Vector3(0, 0.35, 0)): e.set_meta("found", true); return e
 	return null
 
-func bullet(o: Vector3, d: Vector3, from: Enemy) -> void:
+func bullet(o: Vector3, d: Vector3, src: Person, dmg := -1.0) -> void:
+	var from := src as Enemy
 	var h := ray(o, o + d * 60.0, 1 | 2 | 8 | (32 if from else 0)); var lim: float = 60.0 if h.is_empty() else (h.position - o).length()
+	var mate: Mate = null
+	for m in team.mates: if m != src: var mt := m.hit_by(o, d); if mt > 0.0 and mt < lim: lim = mt; mate = m
 	if from:
-		if not h.is_empty() and h.collider == player: player.shot_at(d); return
+		if mate: _puff(o + d * lim, Color(0.2, 0.05, 0.05)); mate.shot_at(d, from.gunk.hit); return
+		if not h.is_empty() and h.collider == player: player.shot_at(d, from.gunk.hit); return
 		_impact(h, d); var miss := (player.head() - o).cross(d).length()
 		if miss < 0.8 and lim > o.distance_to(player.head()): Sfx.ui("impact", -10.0, 1.6)
 		return
-	var best: Enemy = null; var part := ""; var dm: float = player.W[player.cur].damage
+	var best: Enemy = null; var part := ""; var dm: float = player.W[player.cur].damage if src == null else dmg
 	for e in enemies:
 		var q := e.hit_test(o, d)
 		if not q.is_empty() and q.t > 0.0 and q.t < lim: lim = q.t; best = e; part = q.part
@@ -258,9 +268,29 @@ func bullet(o: Vector3, d: Vector3, from: Enemy) -> void:
 		if x.dead: continue
 		var n: Person = x.node; var a := n.bone("hips"); var b := n.head_pos()
 		var cp := Geometry3D.get_closest_points_between_segments(o, o + d * lim, a, b)
-		if cp[0].distance_to(cp[1]) < 0.17: _kill_hostage(x, "Du hast eine Geisel getroffen."); return
-	if best: _puff(o + d * lim, Color(0.25, 0.02, 0.02)); best.damage(dm, part, d); hud.hit = 1.0
+		if cp[0].distance_to(cp[1]) < 0.17: _kill_hostage(x, "Du hast eine Geisel getroffen." if src == null else "Eine Geisel wurde getroffen."); return
+	if best:
+		_puff(o + d * lim, Color(0.25, 0.02, 0.02)); best.damage(dm, part, d); if src == null: hud.hit = 1.0
+		elif best.st == Enemy.S.DEAD: (src as Mate).say("down", 1, "Verdächtiger am Boden.")
+	elif mate: if src == null: mate.shot_at(d, 1.0, true)
 	else: _impact(h, d)
+
+## two darts on wires: whoever is hit in reach goes down for a few seconds
+func taser_shot(o: Vector3, d: Vector3, _by: Node3D) -> void:
+	var h := ray(o, o + d * float(T.tase_range), 1 | 2 | 8); var lim: float = T.tase_range if h.is_empty() else (h.position - o).length(); var best: Enemy = null; var hit_h := false
+	for e in enemies:
+		var q := e.hit_test(o, d); if not q.is_empty() and q.t > 0.0 and q.t < lim: lim = q.t; best = e
+	for x in hostages:
+		if not x.dead: var cp := Geometry3D.get_closest_points_between_segments(o, o + d * lim, x.node.bone("hips"), x.node.head_pos()); if cp[0].distance_to(cp[1]) < 0.17: hit_h = true
+	var end := o + d * lim; Sfx.at("taser", o + d * 0.4, 2.0, randf_range(0.97, 1.03), muffled(o)); noise(o, 5.0)
+	if hit_h: sub("Das ist eine Geisel!")
+	elif best: if best.tased() and _by == player: hud.hit = 1.0
+	var right := d.cross(Vector3.UP).normalized() * 0.03
+	for s in [-1.0, 1.0]: # the wires stay for a moment
+		var a: Vector3 = o + d * 0.35 + right * s * 0.4 - Vector3(0, 0.08, 0); var b: Vector3 = end + right * s + Vector3(0, 0.05 * s, 0); var m := MeshInstance3D.new(); var bx := BoxMesh.new(); bx.size = Vector3(0.0022, 0.0022, a.distance_to(b)); m.mesh = bx; m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var mt := StandardMaterial3D.new(); mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; mt.albedo_color = Color(0.55, 0.6, 0.66); m.material_override = mt; add_child(m)
+		if a.distance_to(b) > 0.05: m.look_at_from_position((a + b) * 0.5, b, Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT)
+		get_tree().create_timer(1.4 if best else 0.7).timeout.connect(m.queue_free)
 
 func _impact(h: Dictionary, d: Vector3) -> void:
 	if h.is_empty(): return
@@ -351,6 +381,7 @@ func _visibility() -> void:
 		for n in villa.get_children(): if n is Node3D and GameAssets.level.rooms.has(String(n.name)): n.visible = shown.has(String(n.name))
 		if villa.has_node("aussen"): villa.get_node("aussen").visible = shown.has("aussen")
 	for e in enemies: e.visible = shown.has(room_at(e.position)) or door_near(e.position, 0.8) != null
+	for m in team.mates: m.visible = shown.has(room_at(m.position)) or door_near(m.position, 0.8) != null
 	for x in hostages: x.node.visible = shown.has(room_at(x.node.position))
 
 func _find_use(dt: float) -> void:
@@ -372,6 +403,13 @@ func _find_use(dt: float) -> void:
 		var v := d.mid + Vector3(0, 1.0, 0) - h; var l := Vector2(v.x, v.z).length()
 		if l < 1.65 and (l < 0.5 or Vector2(f.x, f.z).normalized().dot(Vector2(v.x, v.z).normalized()) > 0.35): door_use = d
 	if player.peek: best = {}; door_use = player.peek
+	team_door = door_use
+	if team_door == null and not team.alive().is_empty():
+		var ba := 1.0
+		for d in doors:
+			var v := d.mid + Vector3(0, 1.1, 0) - h; if v.length() > 8.0: continue
+			var fl := Vector3(v.x, 0, v.z); var a := Vector3(f.x, 0, f.z).angle_to(fl) / atan(0.6 / maxf(0.5, fl.length())) # across the width of the door
+			if absf(f.y) < 0.6 and a < ba and (room_at(player.position) in [d.a, d.b]) and clear(h, h + v * maxf(0.0, 1.0 - 0.35 / v.length())): ba = a; team_door = d
 	if best.is_empty() or (not use.is_empty() and (use.k != best.k or not is_same(use.o, best.o))): use_t = 0.0
 	use = best
 	if use_held and not use.is_empty():
@@ -491,10 +529,11 @@ func finish(won: bool, why: String) -> void:
 		elif "/" in q[1]: got += float(q[1].get_slice("/", 0)) / maxf(1.0, float(q[1].get_slice("/", 1)))
 	var met := n if mission.goals.has("clear") else maxi(1, ar + kl + bad)
 	p.goals = roundi(40.0 * got / gl.size()); p.arrests = roundi(30.0 * (ar + kl * 0.4) / met); p.self = roundi(10.0 * (player.armor / float(T.player.armor) * 0.5 + clampf(player.hp / 100.0, 0, 1) * 0.5)); p.quiet = 0 if alarm_on else 10; p.bad = -20 * bad
+	var lost := team.mates.filter(func(q): return not q.alive()).size(); p.team = -8 * lost - 4 * friendly
 	var left_open := unreported().size(); var all := _told.size() + left_open; p.report = roundi(10.0 * _told.size() / maxf(1.0, all)) if all > 0 else 10
-	var tot: int = clampi(p.report + p.goals + p.arrests + p.self + p.quiet + p.bad, 0, 100)
+	var tot: int = clampi(p.team + p.report + p.goals + p.arrests + p.self + p.quiet + p.bad, 0, 100)
 	var grade := 6 if not won else (1 if tot >= 88 else 2 if tot >= 74 else 3 if tot >= 60 else 4 if tot >= 45 else 5)
-	var rep := {"won": won, "why": why, "points": p, "total": tot, "grade": grade, "arrests": ar, "kills": kl + bad, "bad": bad, "enemies": n, "shots": shots, "time": _mission_t, "alarm": alarm_on, "goals": gl, "reported": _told.size(), "to_report": all}
+	var rep := {"won": won, "why": why, "points": p, "total": tot, "grade": grade, "arrests": ar, "kills": kl + bad, "bad": bad, "enemies": n, "shots": shots, "time": _mission_t, "alarm": alarm_on, "goals": gl, "reported": _told.size(), "to_report": all, "mates": team.mates.size(), "lost": lost}
 	hud.visible = false if won else hud.visible
 	await get_tree().create_timer(1.0 if won else 2.4).timeout
 	ended.emit(rep)

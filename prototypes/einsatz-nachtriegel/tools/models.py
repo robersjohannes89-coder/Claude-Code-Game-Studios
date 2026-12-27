@@ -231,6 +231,18 @@ W('rifle',rifle=rifle(),mag=rifle_mag(),magbig=rifle_mag(True),iron=irons(.0646,
 W('mp',mp=mp(),mag=mp_mag(),magbig=mp_mag(True),iron=irons(.0646,.045,-.150))
 W('shotgun',shotgun=shotgun(),pump=pump(),magbig=tubeext(),iron=irons(.0646,.032,-.112))
 W('pistol',pistol=pistol()); W('pistol45',pistol=pistol('gun_steel','gun_tan'))
+def taser():
+    b=B(); Y='gun_yellow'; D='gun_poly'
+    side(b,Y,[(-.052,.006),(.105,.006),(.118,.014),(.118,.036),(.108,.044),(-.040,.044),(-.052,.036)],.032,bev=.004)
+    side(b,Y,[(-.060,.008),(-.050,-.012),(-.058,-.045),(-.072,-.090),(-.068,-.098),(-.026,-.104),(-.020,-.098),(-.012,-.052),(-.004,-.026),(.004,-.016),(.060,-.010),(.100,-.004),(.105,.008)],.028,bev=.004)
+    for k in range(7):
+        for s in(-1,1): b.box(D,(s*.0135,-.036-.0075*k,.036+.0021*k),(.0014,.003,.026),.0004)
+    b.tube(D,[(0,-.016,-.004),(0,-.038,-.010),(0,-.044,-.022),(0,-.042,-.040),(0,-.030,-.050),(0,-.010,-.054)],.0034,8); b.box('gun_dark',(0,.025,-.128),(.030,.030,.024),.003); b.box(D,(0,.025,-.1395),(.026,.024,.004),.001)
+    for y in(.018,.032): b.cyl('gun_steel',(0,y,-.142),.0028,.002,2,10)
+    for s in(-1,1): b.box(D,(s*.0163,.025,-.06),(.0016,.016,.07),.0006); b.box('gun_dark',(s*.0165,.030,.02),(.0016,.008,.018),.0006)
+    b.box('gun_dark',(0,.0465,-.105),(.004,.007,.006),.0008); [b.box('gun_dark',(s*.0068,.0465,.034),(.006,.007,.008),.0009) for s in(-1,1)]; b.box('gun_dot',(0,.0478,-.1018),(.0018,.0026,.0006),.0002); b.cyl('lens',(0,.006,-.119),.005,.003,2,14)
+    return b
+W('taser',taser=taser())
 # attachments, each with its mount at the origin: rail top, bottom of the handguard or muzzle
 for n,p in dict(dot=dot(),holo=holo(),x2=scope(.118,.0195,.0175,.012),x4=scope(.205,.0225,.0195,.016),laser=laser(),angle=angle(),vert=vert(),comp=comp(),supp=supp(.0185,.168,0,-.084),suppmp=supp(.0195,.150,0,-.075),suppsg=supp(.0215,.215,.0045,-.1075,7),mini=mini(),supp9=supp(.0152,.135,0,-.0675),comp9=comp(.0125,.036)).items(): W('att_'+n,**{n:p})
 write_glb(f'{OUT}/bomb.glb',ao({'bomb':bomb().prims()})); write_glb(f'{OUT}/ak.glb',ao({'ak':ak().prims()})); write_glb(f'{OUT}/door.glb',{'door':door().prims()}); write_glb(f'{OUT}/bang.glb',{'bang':bang().prims()}); write_glb(f'{OUT}/laptop.glb',{'laptop':laptop().prims()})

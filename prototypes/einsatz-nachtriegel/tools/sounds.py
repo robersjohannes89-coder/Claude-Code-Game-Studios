@@ -50,3 +50,5 @@ def quiet(low,l=.34): T=t(l); return at(l,(0,filt(nz(l),200,2600)*np.exp(-T*48)*
 save('rifle_s',verb(quiet(140),.5,.12),.62); save('pistol_s',verb(quiet(170),.5,.1),.52); save('beep',np.sin(2*np.pi*2400*t(.07))*np.hanning(len(t(.07))),.35)
 save('mp',verb(shot(175,55,8500,.45),.9,.26)); save('mp_s',verb(quiet(165,.3),.45,.1),.5); save('shotgun',verb(shot(95,30,6500),1.5,.4)); save('shotgun_s',verb(quiet(105,.42),.7,.16),.75)
 P=t(.62); save('pump',at(.62,(.0,filt(nz(.09),500,5000)*np.exp(-t(.09)*22),.5),(.05,click(900,.05),.8),(.27,filt(nz(.09),700,6000)*np.exp(-t(.09)*22),.5),(.33,click(1200,.05),1.0)),.5)
+# taser: gas pop, then the crackle of the pulses
+T=t(1.7); pu=(np.mod(T*19,1)<.12)*(T>.05); cr=filt(nz(1.7),1800,12000)*pu*np.exp(-np.mod(T*19,1)*22)*1.6+np.sign(np.sin(2*np.pi*95*T))*pu*.25; save('taser',verb(at(1.7,(0,filt(nz(.12),300,6000)*np.exp(-t(.12)*45),1.4),(0,cr*np.exp(-T*.5),1)),.4,.1),.7)

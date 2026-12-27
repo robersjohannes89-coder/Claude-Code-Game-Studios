@@ -33,21 +33,55 @@ func _ready() -> void:
 			"tac": var e := g.enemies[int(c[1])]; e.st = Enemy.S.FIGHT; e.tac = c[2]; e.tac_t = 99.0; e.process_mode = Node.PROCESS_MODE_INHERIT; e.last_seen = g.player.position; e.react = 99.0; e.shots_left = 3; e.lost_t = 0.0
 			"killh": g._kill_hostage(g.hostages[int(c[1])], "Du hast eine Geisel getroffen.")
 			"kill": g.enemies[int(c[1])].damage(9.0, "head", Vector3(0, 0, -1))
+			"clear": g.team.clear_room(g.doors[int(c[1])])
+			"team": Loadout.kit.team = str(c[1])
+			"notice": g.enemies[int(c[1])]._notice()
 			"foes": Game.foes = c[1]
 			"duel": await _duel(g, c[1], c[2], c[3], c[4])
 			"siege": await _siege(g, c[1])
+			"mates": for q in g.team.mates: print("MATE ", q.position, " goal ", q.goal, " path ", q._path, " i ", q._pi, " sp ", q.speed, " thr ", q.thr, " walk ", g.walkable(q.position), " pose ", q.pose, " say ", g.find_path(q.position, q.goal))
+			"lineup": # dev only: one of each look, seen up close
+				var ks := ["guard", "jacket", "striped", "sweater", "shooter", "woman", "heavy"]; var guns := ["pistol", "mp", "shotgun", "pistol45", "ak", "pistol", "ak"]; g.player.torch_on = true; var f := g.player.aim_dir(); var rt := f.cross(Vector3.UP)
+				for i in 7: var e := Enemy.new(); g.add_child(e); g.enemies.append(e); e.init_enemy({"kind": "guard", "body": ks[i], "weapon": guns[i], "pos": [0, 0, 0]}); e.position = g.player.position + f * 2.7 + rt * (i - 3) * 0.72; e.rotation.y = g.player.yaw + PI + (0.35 if i % 2 else -0.2); e.set_light(Vector3.ONE * 0.12); for q in 30: e.apply(0.05)
+				for e in g.enemies: e.set_physics_process(false)
+			"watch": var d := g.doors[int(c[1])]; g.team.clear_room(d); await get_tree().create_timer(2.5).timeout
+			"tasetest":
+				var e := g.enemies[0]; var p := g.player; p.act("taser"); e.position = g.free_pos(p.position + p.aim_dir() * 4.0); e.rotation.y = p.yaw + PI; e.set_light(Vector3.ONE * 0.15); await get_tree().create_timer(0.8).timeout
+				for i in 20: var v: Vector3 = e.bone("chest") - p.head(); p.yaw = atan2(-v.x, -v.z); p.pitch = atan2(v.y, Vector2(v.x, v.z).length()); p.fire_held = i > 15; await get_tree().physics_frame
+				p.fire_held = false; print("TASED cam=%s rec=%s pitch=%.2f chest=%s stun=%.1f st=%s armor=%d" % [p.cam.global_rotation, p._rec, p.pitch, e.bone("chest"), e.stun, Enemy.S.keys()[e.st], e.armor]); await get_tree().create_timer(0.15).timeout
+			"order": print("ORDER ", g.team.order, " ", g.team.phase, " btn ", g.hud.btn.keys())
+			"norender": get_viewport().disable_3d = true # dev only: input checks without the slow software renderer
+			"crew": await _teamrun(g)
 			"auto": await _auto(g, c[1])
 	get_tree().quit()
 func _t(i: int, p: Vector2, d: bool) -> void: var e := InputEventScreenTouch.new(); e.index = i; e.position = p; e.pressed = d; Input.parse_input_event(e)
+# the officer only gives orders: the team clears room after room
+func _teamrun(g: Game) -> void:
+	var p := g.player; var seen := {g.room_at(p.position): true}; p.hp = 9999.0
+	for k in 12:
+		var d: Door = null; var bd := 99.0
+		for q in g.doors: if (seen.has(q.a) != seen.has(q.b)) and q.mid.distance_to(p.position) < bd: bd = q.mid.distance_to(p.position); d = q
+		if d == null or g.over: break
+		var side: String = d.a if seen.has(d.a) else d.b; var s := g.team._side_of(d, side)
+		p.position = g.free_pos(d.mid + d.normal * s * 1.6 + Vector3(-d.normal.z, 0, d.normal.x) * 1.0); p.yaw = atan2(-(d.mid.x - p.position.x), -(d.mid.z - p.position.z)); await get_tree().create_timer(1.2).timeout
+		var t := g.time; g.team.clear_room(d); var tr := ""; var ph := ""
+		while g.team.phase != "" and not g.over:
+			if g.team.phase != ph: ph = g.team.phase; tr += " %s@%.1f" % [ph, g.time - t]
+			await get_tree().physics_frame
+		seen[d.other(side)] = true; print("ROOM %s %.1fs%s alarm=%s far=%.1f" % [d.other(side), g.time - t, tr, g.alarm_on, g.team.alive().map(func(m): return m.position.distance_to(g.team._spots.get(m, m.position))).max() if not g.team.alive().is_empty() else -1.0])
+	print("CREW %s en=%s hostages=%s" % [g.team.mates.map(func(q): return [q.call_name, q.hp, q.armor, q.darts]), g.enemies.map(func(q): return "%s:%s" % [q.info.kind, Enemy.S.keys()[q.st]]), g.hostages.map(func(h): return h.dead)])
+
 # plays the whole mission through the player's own verbs: walk, open, aim, shoot, shout, cuff, secure
 func _auto(g: Game, limit: float) -> void:
+	var lag := 0.0; var ahead := 0.0; var frames := 0.0
 	var dbg = null; var p := g.player; g.hold_input = true; var path := PackedVector3Array(); var pi_ := 0; var re := 0.0; var t0 := g.time; var opened := 0
 	var mp := p.position; var mt := g.time; var side := Vector2.ZERO; var side_t := 0.0 # caught on a corner: step aside
 	var lp := -9.0; var lp0 := -9.0; var foe_: Enemy = null
 	while not g.over and g.time - t0 < limit:
 		if g.time - lp > 6.0: lp = g.time; if g.time > 80.0 and foe_: print("STUCK %s tac=%s sees=%s react=%.2f shots=%d lost=%.1f pose=%s vip=%s bangs=%d ads=%s stun=%.1f courage=%.2f tac_t=%.1f ang=%.3f cover=%s pos=%s hp=%.2f" % [foe_.info, foe_.tac, foe_.sees, foe_.react, foe_.shots_left, foe_.lost_t, foe_.pose, foe_.vip, p.bangs, p.ads, foe_.stun, foe_.courage, foe_.tac_t, p.aim_dir().angle_to(foe_.bone("chest") - p.cam.global_position), foe_.cover, foe_.position, foe_.hp])
 		if g.time - lp0 > 6.0: lp0 = g.time; print("  t=%.0f pos=%s use=%s ut=%.2f door=%s foe=%s path=%d/%d mv=%s vel=%s hp=%.0f/%d en=%s" % [g.time, p.position, g.use.get("k", "-"), g.use_t, g.door_use.id if g.door_use else "-", str(dbg), pi_, path.size(), p.move_in, p.velocity, p.hp, p.armor, g.enemies.map(func(e): return str(e.st) + ("s" if e.stun > 0 else ""))])
-		await get_tree().physics_frame; re -= 1.0 / 60.0
+		await get_tree().physics_frame; re -= 1.0 / 60.0; frames += 1.0
+		for q in g.team.alive(): lag = maxf(lag, q.position.distance_to(p.position)); if (q.position - p.position).length() < 3.0 and p.aim_dir().angle_to(q.position + Vector3(0, 1.4, 0) - p.head()) < 0.15: ahead += 1.0 / 60.0
 		var foe: Enemy = null; var fd := 99.0
 		for e in g.enemies: if e.active() and (e.st == Enemy.S.FIGHT or e.position.distance_to(p.position) < 8.0) and g.clear(p.head(), e.eye()) and e.position.distance_to(p.position) < fd: foe = e; fd = e.position.distance_to(p.position)
 		foe_ = foe; p.fire_held = false; dbg = [g.enemies.find(foe), fd] if foe else null
@@ -80,6 +114,7 @@ func _auto(g: Game, limit: float) -> void:
 		if p.position.distance_to(mp) > 0.5: mp = p.position; mt = g.time
 		elif g.time - mt > 3.0: mt = g.time; side = Vector2.from_angle(randf() * TAU); side_t = 0.7
 		if side_t > 0.0: side_t -= 1.0 / 60.0; p.move_in = side
+	print("TEAM %s ff=%d lag=%.1f ahead=%.2f kinds=%s" % [g.team.mates.map(func(q): return [q.call_name, q.hp, q.armor, q.darts]), g.friendly, lag, ahead, g.enemies.map(func(q): return "%s/%s:%s:%s" % [q.info.kind, q.kind, q.info.weapon, Enemy.S.keys()[q.st]])])
 	print("TOLD %d open %d" % [g._told.size(), g.unreported().size()]); print("AUTO over=%s time=%.0f doors=%d hp=%.0f armor=%d alarm=%s goals=%s en=%s pos=%s" % [g.over, g.time - t0, opened, p.hp, p.armor, g.alarm_on, g.goal_list(), g.enemies.map(func(e): return Enemy.S.keys()[e.st]), p.position])
 
 ## stand still after a loud shot: how many come running?

@@ -54,26 +54,26 @@ var C: Dictionary
 
 func setup(p: Array) -> void:
 	C = Game.T.player; armor = int(C.armor); hp = C.hp; bangs = int(Game.T.bangs)
-	for g in ["rifle", "pistol"]: W[g] = Loadout.stats(g); guns[g] = {"n": int(W[g].mag), "mags": int(W[g].mags) - 1}
+	for g in ["rifle", "pistol", "taser"]: W[g] = Loadout.stats(g); guns[g] = {"n": int(W[g].mag), "mags": int(W[g].mags) - 1}
 	collision_layer = 32; collision_mask = 1 | 2 | 4 | 16
 	_cs = CollisionShape3D.new(); _shape = CapsuleShape3D.new(); _shape.radius = 0.26; _shape.height = 1.75; _cs.shape = _shape; _cs.position.y = 0.875; add_child(_cs)
 	position = Vector3(p[0], 0.02, p[1]); yaw = deg_to_rad(p[2]); _pp = position; _pc = position
 	cam = Camera3D.new(); cam.near = 0.03; cam.far = 60.0; cam.fov = 72.0; cam.cull_mask = 0xFFFFF; cam.top_level = true; add_child(cam); cam.current = true
 	torch = GameAssets.make_torch(); cam.add_child(torch); torch.position = Vector3(0.08, -0.08, -0.25)
 	rig = Node3D.new(); cam.add_child(rig)
-	for g in ["rifle", "pistol"]:
+	for g in ["rifle", "pistol", "taser"]:
 		var n := Node3D.new(); rig.add_child(n); _models[g] = n
 		n.add_child(Loadout.build(g))
 	var h: Node3D = (load("res://assets/models/hands.glb") as PackedScene).instantiate(); GameAssets.dress(h)
 	for nm in ["hand_grip", "hand_fore"]:
 		var q := h.find_child(nm, true, false) as Node3D
-		for g in ["rifle", "pistol"]:
+		for g in ["rifle", "pistol", "taser"]:
 			var d := q.duplicate(); _models[g].add_child(d); _hands[g + nm] = d
 	h.free()
 	_hands["riflehand_grip"].transform = _hand(_v(W.rifle.hand), Vector3(-0.12, -0.16, -1), Vector3(1, 0.1, 0))
 	_hands["riflehand_fore"].transform = _hand(_v(W.rifle.fore), Vector3(0.42, 0.18, -1), Vector3(-0.35, -1, 0))
-	_hands["pistolhand_grip"].transform = _hand(Vector3(0.03, -0.045, 0.115), Vector3(-0.1, -0.12, -1), Vector3(1, 0.1, 0))
-	_hands["pistolhand_fore"].transform = _hand(Vector3(-0.045, -0.085, 0.09), Vector3(0.38, 0.1, -1), Vector3(-1, -0.4, 0))
+	for g in ["pistol", "taser"]: _hands[g + "hand_grip"].transform = _hand(Vector3(0.03, -0.045, 0.115), Vector3(-0.1, -0.12, -1), Vector3(1, 0.1, 0))
+	for g in ["pistol", "taser"]: _hands[g + "hand_fore"].transform = _hand(Vector3(-0.045, -0.085, 0.09), Vector3(0.38, 0.1, -1), Vector3(-1, -0.4, 0))
 	for n in rig.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D; mi.layers = 2; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.extra_cull_margin = 2.0
 	_mflash = MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(0.24, 0.24); _mflash.mesh = qm; _mflash.material_override = Game.flash_mat(); _mflash.layers = 2; _mflash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; rig.add_child(_mflash); _mflash.visible = false
@@ -89,7 +89,9 @@ func head() -> Vector3: return position + Vector3(0, _eye - 0.06, 0)
 func aim_dir() -> Vector3: return Basis.from_euler(Vector3(pitch, yaw, 0)) * Vector3.FORWARD
 func moving() -> bool: return Vector2(velocity.x, velocity.z).length() > 1.0
 func gun() -> Dictionary: return guns[cur]
-func kit_is(k: String) -> bool: return Loadout.kit[cur] == k
+func kit_is(k: String) -> bool: return Loadout.kit.get(cur, "") == k
+func alive() -> bool: return hp > 0.0
+func laser() -> bool: return W[cur].laser_on
 
 func _select(g: String) -> void:
 	cur = g; for k in _models: _models[k].visible = k == g
@@ -105,12 +107,21 @@ func act(a: String) -> void:
 		"reload":
 			var g := gun()
 			if reload_t <= 0.0 and switch_t <= 0.0 and g.mags > 0 and g.n < int(W[cur].mag): reload_t = W[cur].reload; ads = false; Sfx.ui("reload", -4.0, 1.9 / W[cur].reload)
-		"swap": if switch_t <= 0.0: reload_t = 0.0; switch_t = 0.5; ads = false; Sfx.ui("switch", -6.0)
+		"swap": _draw(_back if cur == "taser" else ("pistol" if cur == "rifle" else "rifle"))
+		"taser": _draw(_back if cur == "taser" else "taser")
+		"team": Game.me.team.toggle()
 		"ads": if reload_t <= 0.0: ads = not ads
 		"crouch": crouched = not crouched
 		"torch": torch_on = not torch_on; Sfx.ui("dry", -14.0)
 		"bang": _throw()
 		"shout": _shout()
+
+var _next := ""
+var _back := "rifle"
+func _draw(g: String) -> void:
+	if switch_t > 0.0 or peek: return
+	if cur != "taser": _back = cur
+	_next = g; reload_t = 0.0; switch_t = 0.5; ads = false; Sfx.ui("switch", -6.0)
 
 func _shout() -> void:
 	if Game.me.shout_cd > 0.0: return
@@ -122,13 +133,13 @@ func _throw() -> void:
 	bangs -= 1; Sfx.ui("pin", -4.0)
 	var d := aim_dir(); Game.me.throw_bang(cam.global_position + d * 0.35, (d + Vector3(0, 0.22, 0)) * 9.0 + velocity * 0.5)
 
-func shot_at(dir: Vector3) -> void:
+func shot_at(dir: Vector3, mul := 1.0) -> void:
 	## a bullet found us
 	if hp <= 0.0 or Game.me.over: return
 	hurt = 1.0; var l := Basis(Vector3.UP, -yaw) * -dir; hurt_dir = atan2(l.x, -l.z)
 	_kick += Vector2(randf_range(-0.05, 0.05), 0.05); Input.vibrate_handheld(120)
 	if armor > 0 and Game.rng.randf() < C.torso_share: armor -= 1; Sfx.ui("armor", 0.0)
-	else: hp -= C.hit_damage; Sfx.ui("hit", 2.0)
+	else: hp -= C.hit_damage * mul; Sfx.ui("hit", 2.0)
 	if hp <= 0.0: Game.me.finish(false, "Du wurdest getroffen.")
 
 func _physics_process(dt: float) -> void:
@@ -167,7 +178,7 @@ func _guns(dt: float) -> void:
 	fire_t -= dt
 	if switch_t > 0.0:
 		var b := switch_t; switch_t -= dt
-		if b > 0.25 and switch_t <= 0.25: _select("pistol" if cur == "rifle" else "rifle")
+		if b > 0.25 and switch_t <= 0.25: _select(_next)
 		return
 	if reload_t > 0.0:
 		reload_t -= dt
@@ -180,6 +191,7 @@ func _guns(dt: float) -> void:
 	var g := gun(); var t: Dictionary = W[cur]
 	if g.n <= 0: Sfx.ui("dry", 0.0); fire_t = 0.35; act("reload"); return
 	g.n -= 1; fire_t = 60.0 / t.rpm
+	if cur == "taser": _recv += Vector3(0.5, 0, 0.8); Input.vibrate_handheld(40); Game.me.taser_shot(cam.global_position, (aim_dir() + Vector3(randfn(0, 0.004), randfn(0, 0.004), 0)).normalized(), self); return
 	Sfx.ui(t.sound + ("_s" if t.suppressed else ""), 0.0, randf_range(0.97, 1.03) * (0.88 if t.mag == 8.0 and cur == "pistol" else 1.0)); if kit_is("shotgun"): Sfx.ui("pump", -5.0); Input.vibrate_handheld(18)
 	var sp: float = lerpf(t.spread_hip * (1.5 if moving() else 1.0), t.spread_ads, ads_k)
 	_recv += Vector3(1.6, randf_range(-0.5, 0.5), 1.9) * (float(t.recoil) / 0.017 if cur == "rifle" else 1.5) * lerpf(1.0, 0.55, ads_k)

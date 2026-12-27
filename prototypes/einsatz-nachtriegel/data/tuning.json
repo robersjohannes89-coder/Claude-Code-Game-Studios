@@ -31,7 +31,12 @@
    "rate": 0.2,
    "speed": 2.3,
    "push": 0.6,
-   "nerve": 4.5
+   "nerve": 4.5,
+   "body": [
+    "guard",
+    "jacket",
+    "striped"
+   ]
   },
   "shooter": {
    "hp": 1.2,
@@ -45,7 +50,11 @@
    "rate": 0.12,
    "speed": 2.0,
    "push": 0.15,
-   "nerve": 3.2
+   "nerve": 3.2,
+   "body": [
+    "shooter",
+    "sweater"
+   ]
   },
   "heavy": {
    "hp": 2.0,
@@ -59,7 +68,10 @@
    "rate": 0.11,
    "speed": 1.7,
    "push": 1.0,
-   "nerve": 2.0
+   "nerve": 2.0,
+   "body": [
+    "heavy"
+   ]
   },
   "boss": {
    "hp": 1.6,
@@ -73,7 +85,102 @@
    "rate": 0.2,
    "speed": 2.3,
    "push": 0.1,
-   "nerve": 6.0
+   "nerve": 6.0,
+   "body": [
+    "hostage_m"
+   ]
+  },
+  "rookie": {
+   "hp": 1.2,
+   "head": 1.0,
+   "armor": 0,
+   "courage": 0.12,
+   "react": 1.2,
+   "spread": 0.115,
+   "burst": 3,
+   "gap": 1.6,
+   "rate": 0.2,
+   "speed": 2.3,
+   "push": 0,
+   "nerve": 6.5,
+   "body": [
+    "sweater",
+    "woman",
+    "jacket"
+   ]
+  },
+  "runner": {
+   "hp": 1.2,
+   "head": 1.0,
+   "armor": 0,
+   "courage": 0.28,
+   "react": 1.0,
+   "spread": 0.075,
+   "burst": 2,
+   "gap": 1.0,
+   "rate": 0.2,
+   "speed": 3.1,
+   "push": 0,
+   "nerve": 2.4,
+   "body": [
+    "jacket",
+    "woman",
+    "sweater"
+   ],
+   "flee": 1
+  },
+  "breaker": {
+   "hp": 1.5,
+   "head": 1.0,
+   "armor": 0,
+   "courage": 0.7,
+   "react": 0.8,
+   "spread": 0.07,
+   "burst": 1,
+   "gap": 1.7,
+   "rate": 0.9,
+   "speed": 2.0,
+   "push": 1.0,
+   "nerve": 2.6,
+   "body": [
+    "striped"
+   ]
+  },
+  "marksman": {
+   "hp": 1.2,
+   "head": 1.0,
+   "armor": 0,
+   "courage": 0.6,
+   "react": 1.35,
+   "spread": 0.024,
+   "burst": 1,
+   "gap": 1.8,
+   "rate": 1.0,
+   "speed": 2.0,
+   "push": 0,
+   "nerve": 3.0,
+   "body": [
+    "shooter",
+    "sweater"
+   ]
+  },
+  "ambusher": {
+   "hp": 1.2,
+   "head": 1.0,
+   "armor": 0,
+   "courage": 0.62,
+   "react": 0.6,
+   "spread": 0.05,
+   "burst": 4,
+   "gap": 1.5,
+   "rate": 0.1,
+   "speed": 2.0,
+   "push": 0,
+   "nerve": 2.2,
+   "body": [
+    "shooter"
+   ],
+   "ambush": 1
   }
  },
  "detect_rate": 1.5,
@@ -110,5 +217,39 @@
    "fire": 1.4,
    "yield": 0.75
   }
- ]
+ ],
+ "mates": {
+  "hp": 100,
+  "armor": 3,
+  "hit_damage": 48,
+  "torso_share": 0.75,
+  "spread": 0.05,
+  "damage": 0.7,
+  "darts": 1,
+  "wait": 0.85
+ },
+ "enemy_guns": {
+  "pistol": {
+   "sound": "pistol",
+   "hit": 1.0
+  },
+  "pistol45": {
+   "sound": "pistol",
+   "hit": 1.2
+  },
+  "ak": {
+   "sound": "ak",
+   "hit": 1.0
+  },
+  "mp": {
+   "sound": "mp",
+   "hit": 0.75
+  },
+  "shotgun": {
+   "sound": "shotgun",
+   "hit": 1.5
+  }
+ },
+ "tase_time": 5.0,
+ "tase_range": 7.0
 }

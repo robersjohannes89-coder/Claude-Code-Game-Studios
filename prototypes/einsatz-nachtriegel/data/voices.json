@@ -48,7 +48,8 @@
   "voices": [
    6,
    7,
-   9
+   9,
+   4
   ],
   "fx": "shout",
   "speed": 1.12,
@@ -73,7 +74,9 @@
    "cover0": "Deckung! Geh in Deckung!",
    "cover1": "Runter! Bleib unten!",
    "taunt0": "Komm doch rein!",
-   "taunt1": "Ich weiß, dass du da bist!"
+   "taunt1": "Ich weiß, dass du da bist!",
+   "flee0": "Ich bin weg hier!",
+   "flee1": "Los, weg! Lauf!"
   }
  },
  "host0": {
@@ -107,6 +110,35 @@
    "dead1": "Zentrale, Verdächtiger tot.",
    "safe": "Zentrale, Geisel lebt und ist gesichert.",
    "hdead": "Zentrale, eine Geisel ist tot."
+  }
+ },
+ "mate": {
+  "voices": [
+   8,
+   3,
+   6
+  ],
+  "fx": "plain",
+  "speed": 1.08,
+  "lines": {
+   "ok0": "Verstanden.",
+   "ok1": "Alles klar.",
+   "hold": "Ich halte die Position.",
+   "stack": "Stehe an der Tür. Bereit.",
+   "go": "Wir gehen rein!",
+   "clear0": "Raum gesichert.",
+   "clear1": "Alles frei hier.",
+   "contact": "Kontakt!",
+   "see": "Da vorne steht einer.",
+   "shout0": "Polizei! Waffe runter!",
+   "shout1": "Hände hoch! Sofort!",
+   "shout2": "Auf den Boden!",
+   "taser": "Taser, Taser!",
+   "cuffed": "Er ist gefesselt.",
+   "down": "Verdächtiger am Boden.",
+   "hit": "Ich bin getroffen!",
+   "man": "Kollege verletzt!",
+   "ff": "Nicht schießen! Ich bin's!"
   }
  }
 }

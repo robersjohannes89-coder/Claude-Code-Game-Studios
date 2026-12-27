@@ -76,6 +76,9 @@ const DYN := {
 	"glove": ["leather", 1.6, Vector3(0.11, 0.115, 0.11), 1.35, 0.0], "sleeve": ["sleeve", 1.1, Vector3(0.13, 0.155, 0.17), 1.0, 0.0],
 	"screen": ["paint", 1.0, Vector3(0.35, 0.6, 1.0), 0.4, 0.0, 0.7], "paper": ["paint", 2.0, Vector3(1.0, 1.0, 0.96), 1.6, 0.0],
 	"vest": ["sleeve", 1.0, Vector3(0.16, 0.17, 0.13), 1.0, 0.0], "pouch": ["sleeve", 3.0, Vector3(0.15, 0.155, 0.12), 1.0, 0.0],
+	"gun_yellow": ["polymer", 9.0, Vector3(0.62, 0.44, 0.02), 1.0, 0.0],
+	"p_vest": ["sleeve", 1.0, Vector3(0.055, 0.062, 0.08), 1.0, 0.0], "p_pouch": ["sleeve", 3.0, Vector3(0.045, 0.05, 0.062), 1.0, 0.0],
+	"p_helmet": ["polymer", 4.0, Vector3(0.045, 0.052, 0.068), 1.0, 0.0], "p_mask": ["sleeve", 1.5, Vector3(0.035, 0.036, 0.042), 1.0, 0.0],
 	"helmet": ["polymer", 4.0, Vector3(0.17, 0.18, 0.15), 1.1, 0.0], "mask": ["sleeve", 1.5, Vector3(0.10, 0.10, 0.11), 1.0, 0.0],
 }
 

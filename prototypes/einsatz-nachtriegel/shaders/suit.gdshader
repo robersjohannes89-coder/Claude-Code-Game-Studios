@@ -7,8 +7,9 @@ uniform sampler2D tex_n : hint_normal, filter_linear_mipmap, repeat_enable;
 uniform vec3 tint = vec3(1.0);
 uniform float wound = 0.0;
 instance uniform vec3 probe = vec3(0.08);
+instance uniform vec3 dye = vec3(1.0);
 void fragment() {
-	vec3 a = texture(tex_a, UV).rgb * tint;
+	vec3 a = texture(tex_a, UV).rgb * tint * dye;
 	ALBEDO = a; ROUGHNESS = 0.88;
 	NORMAL_MAP = texture(tex_n, UV).rgb;
 	NORMAL_MAP_DEPTH = 1.2;
