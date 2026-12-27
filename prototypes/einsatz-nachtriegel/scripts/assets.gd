@@ -60,7 +60,7 @@ static func _ceiling(states: Array) -> void:
 	RenderingServer.global_shader_parameter_set("ceil_rect", Vector4(-3.0, 0.0, 1.0 / w, 1.0 / h)); RenderingServer.global_shader_parameter_set("ceil_h", float(level.get("h", 2.9)) - 0.05)
 	if _rooms_of == level_name: return
 	_rooms_of = level_name; var q := Image.create(int(w * 10.0), int(h * 10.0), false, Image.FORMAT_R8); q.fill(Color.BLACK); var n := 0
-	for k in level.rooms: n += 1; if level.rooms[k].has("rect"): var r: Array = level.rooms[k].rect; q.fill_rect(Rect2i(roundi((r[0] + 3.0) * 10.0), roundi(r[1] * 10.0), roundi((r[2] - r[0]) * 10.0), roundi((r[3] - r[1]) * 10.0)), Color(n * 12.0 / 255.0, 0, 0))
+	for k in level.rooms: n += 1; if level.rooms[k].has("rect"): var r: Array = level.rooms[k].rect; q.fill_rect(Rect2i(roundi((r[0] + 3.0) * 10.0), roundi(r[1] * 10.0), roundi((r[2] - r[0]) * 10.0), roundi((r[3] - r[1]) * 10.0)), Color(n * 4.0 / 255.0, 0, 0))
 	_room = ImageTexture.create_from_image(q); RenderingServer.global_shader_parameter_set("room_tex", _room)
 static var _rooms_of := ""
 static var _room: ImageTexture

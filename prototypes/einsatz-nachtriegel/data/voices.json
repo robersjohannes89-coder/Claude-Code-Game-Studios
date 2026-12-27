@@ -52,7 +52,17 @@
    "sn_civ": "Das war ein Unbeteiligter. Wir brechen ab.",
    "start3": "Zugriff frei. Du bist im Gebäude.",
    "dark": "Der Strom ist aus. Nutze die Nachtsicht.",
-   "guns": "Objekt gesichert. Sichere noch die Waffen."
+   "guns": "Objekt gesichert. Sichere noch die Waffen.",
+   "city": "Das Viertel gehört dir. Nimm dir ein Haus nach dem anderen vor.",
+   "city_job": "Auftrag erledigt. Such dir das nächste Ziel.",
+   "city_lost": "Dieses Ziel ist verloren. Weiter mit dem nächsten.",
+   "city_calm": "Es wird ruhiger. Sie suchen nicht mehr nach dir.",
+   "city_alarm": "Sie haben dich bemerkt. Jetzt sind alle gewarnt.",
+   "city_out": "Wir holen dich raus. Gute Arbeit.",
+   "city_bomb": "Da tickt etwas. Der Zünder läuft!",
+   "late": "Achtung, Verstärkung rückt an!",
+   "cut": "Der Strom ist ausgefallen. Pass auf dich auf.",
+   "start_two": "Zugriff frei. Achtung, es sind zwei Häuser."
   }
  },
  "foe": {

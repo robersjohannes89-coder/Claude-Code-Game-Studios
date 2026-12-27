@@ -1,0 +1,151 @@
+{
+ "id": "schutzgeld",
+ "order": 9,
+ "title": "Schutzgeld",
+ "kind": "Zwei Häuser",
+ "map": "viertel",
+ "parts": [
+  "bar",
+  "sp"
+ ],
+ "radio": "start_two",
+ "start": [
+  38.4,
+  86.5,
+  60
+ ],
+ "brief": [
+  "Aurora Bar und Spielsalon liegen sich gegenüber. Der Wirt und seine Schwester werden getrennt festgehalten, die Kassenbücher liegen im Büro.",
+  "Zwei Häuser, eine Straße dazwischen. Fällt drüben ein Schuss, hören sie es hier auch."
+ ],
+ "goals": [
+  "hostages",
+  "evidence"
+ ],
+ "hostages": [
+  {
+   "kind": "hostage_m",
+   "pos": [
+    24.4,
+    91.3,
+    180
+   ],
+   "name": "Geisel Romano"
+  },
+  {
+   "kind": "hostage_f",
+   "pos": [
+    50.6,
+    87.2,
+    180
+   ],
+   "name": "Geisel Romano"
+  }
+ ],
+ "objects": [
+  {
+   "type": "evidence",
+   "pos": [
+    59.0,
+    0.755,
+    89.5,
+    180
+   ]
+  },
+  {
+   "type": "evidence",
+   "pos": [
+    22.9,
+    0.755,
+    90.4,
+    30
+   ]
+  }
+ ],
+ "enemies": [
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "holds": 0,
+   "pos": [
+    25.2,
+    89.2,
+    0
+   ]
+  },
+  {
+   "kind": "heavy",
+   "weapon": "ak",
+   "holds": 1,
+   "pos": [
+    51,
+    90.8,
+    180
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "burner": true,
+   "pos": [
+    57,
+    86,
+    -90
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    27,
+    81.5,
+    180
+   ]
+  },
+  {
+   "kind": "shooter",
+   "weapon": "mp",
+   "pos": [
+    32.5,
+    83,
+    90
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    22.4,
+    82,
+    180
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "mp",
+   "pos": [
+    47,
+    80,
+    0
+   ]
+  },
+  {
+   "kind": "shooter",
+   "weapon": "ak",
+   "pos": [
+    52,
+    80.4,
+    180
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    60.2,
+    79.2,
+    180
+   ]
+  }
+ ]
+}

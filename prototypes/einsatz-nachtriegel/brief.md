@@ -92,8 +92,8 @@ Der erste bewaffnete Gegner steht im zweiten Raum. Die Weste fängt wenige Treff
 - [x] Five-seveN, P99 und WA 2000, nach Fotos modelliert
 - [x] Befehl "Leise bleiben"; Kollegen melden Gefallene und sichern Waffen und Geiseln von selbst
 - [x] Rennen und Bewegungsunschärfe nur mit gehaltener Sprinttaste
-- [ ] Größere Karten und verwickeltere Lagen
-- [ ] Offene Welt: ein erfundenes Mafiaviertel
+- [x] Größere Karten und verwickeltere Lagen
+- [x] Offene Welt: ein erfundenes Mafiaviertel
 
 ## Avoid
 - automatisches Schießen, Retro-Look, Heilung, Kontrollpunkte, Browser

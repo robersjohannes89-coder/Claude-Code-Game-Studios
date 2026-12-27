@@ -24,6 +24,8 @@ var hud: Hud
 var team: Team
 var props: Props
 var snipe: Sniper = null     ## only on precision missions
+var city: District = null     ## only in the open world
+var twist: Twist
 var friendly := 0            ## times a colleague was hit by the officer
 var team_door: Door = null   ## door the officer could send them through
 var villa: Node3D
@@ -71,6 +73,11 @@ static func flash_mat() -> ShaderMaterial:
 func start(m: Dictionary) -> void:
 	me = self; load_tuning(); GameAssets.load_level(m.map, is_gold(m)); mission = Missions.vary(m); m = mission; Loadout.sniper = m.has("spot"); rng.seed = int(Time.get_ticks_msec())
 	add_child(GameAssets.make_env()); GameAssets.night_vision(false); villa = GameAssets.build_villa(); add_child(villa)
+	if GameAssets.level.has("open"): # long streets: door frames and kerbs far away need few triangles
+		for q in villa.find_children("*", "MeshInstance3D", true, false):
+			var n := String(q.name) + String(q.get_parent().name)
+			if "rahmen" in n: q.lod_bias = 0.25
+			elif "feld" in n: q.lod_bias = 0.5
 	_build_solids(); props = Props.new(); add_child(props); props.setup(self, m)
 	for d in GameAssets.level.doors:
 		var q := Door.new(); add_child(q); q.setup(d); doors.append(q)
@@ -90,7 +97,8 @@ func start(m: Dictionary) -> void:
 		var n: Node3D = (load("res://assets/models/%s.glb" % ("laptop" if o.type == "evidence" else "bomb")) as PackedScene).instantiate(); GameAssets.dress(n); add_child(n)
 		n.position = Vector3(o.pos[0], o.pos[1], o.pos[2]); n.rotation.y = deg_to_rad(o.pos[3]); GameAssets.set_probe(n, GameAssets.light_at(n.position + Vector3(0, 0.3, 0)))
 		objs.append({"type": o.type, "node": n, "pos": n.position, "st": "open"})
-	_next_evidence()
+	_next_evidence(); twist = Twist.new(); add_child(twist); twist.setup(self, m)
+	if m.has("city"): city = District.new(); add_child(city); city.setup(self, m)
 	for i in 3:
 		var o := OmniLight3D.new(); o.light_color = Color(1, 0.72, 0.4); o.omni_range = 7.0; o.light_energy = 0.0; add_child(o); _flashes.append(o)
 	_make_rain(); _make_holes(); escape_t = T.escape_time; bomb_t = m.get("bomb_time", 300.0)
@@ -244,6 +252,7 @@ func alarm() -> void:
 	if alarm_on or over: return
 	alarm_on = true; Sfx.loop("tension", -9.0); 
 	if snipe: snipe.on_alarm(); return
+	if city: city.on_alarm(); return
 	hq("alarm" if burn_risk() else ("flee" if vip_risk() else "alarm2"))
 
 func shout(p: Player) -> void:
@@ -258,15 +267,16 @@ func on_give_up(e: Enemy) -> void:
 	if not hud.told.has("cuff"): hud.told.cuff = true; sub("Er gibt auf. Geh hin und fessle ihn.")
 func on_down(e: Enemy) -> void:
 	if snipe: snipe.on_down(e)
+	elif city: city.on_down(e)
 	elif e.vip: hq("vipdead"); finish(false, "Die Zielperson ist tot. Wir brauchten sie lebend.")
 	elif not e.lawful: hq("bad")
 	for o in enemies: # seeing a friend go down shakes them
 		if o != e and o.active() and o.position.distance_to(e.position) < 9.0 and clear(o.eye(), e.position + Vector3(0, 0.6, 0)): o.courage = maxf(0.0, o.courage - 0.12)
 	_blood(e.position + e.fwd() * 0.2)
 
-const HQ := {"start": "Zugriff frei. Rein durch den Hintereingang.", "start2": "Zugriff frei. Beide Tore sind offen.", "alarm": "Sie sind gewarnt! Sie vernichten die Beweise.", "alarm2": "Sie wissen, dass du da bist. Beeil dich!",
+const HQ := {"start": "Zugriff frei. Rein durch den Hintereingang.", "start_two": "Zugriff frei. Achtung, es sind zwei Häuser.", "start2": "Zugriff frei. Beide Tore sind offen.", "alarm": "Sie sind gewarnt! Sie vernichten die Beweise.", "alarm2": "Sie wissen, dass du da bist. Beeil dich!",
 	"bad": "Der war unbewaffnet! Das hat ein Nachspiel.", "burnt": "Die Beweise sind vernichtet.", "done": "Objekt gesichert. Gute Arbeit.", "bomb": "Der Zünder läuft. Finde die Bombe!", "vip": "Die Zielperson brauchen wir lebend.",
-	"flee": "Die Zielperson will fliehen. Schnell!", "gone": "Die Zielperson ist entkommen.", "vipdead": "Verdammt, die Zielperson ist tot.",
+	"flee": "Die Zielperson will fliehen. Schnell!", "city": "Das Viertel gehört dir. Nimm dir ein Haus nach dem anderen vor.", "city_job": "Auftrag erledigt. Such dir das nächste Ziel.", "city_lost": "Dieses Ziel ist verloren. Weiter mit dem nächsten.", "city_calm": "Es wird ruhiger. Sie suchen nicht mehr nach dir.", "city_alarm": "Sie haben dich bemerkt. Jetzt sind alle gewarnt.", "city_out": "Wir holen dich raus. Gute Arbeit.", "city_bomb": "Da tickt etwas. Der Zünder läuft!", "late": "Achtung, Verstärkung rückt an!", "cut": "Der Strom ist ausgefallen. Pass auf dich auf.", "gone": "Die Zielperson ist entkommen.", "vipdead": "Verdammt, die Zielperson ist tot.",
 	"ack_dead0": "Verstanden, ein Verdächtiger tot.", "ack_dead1": "Verstanden. Weiter vorrücken.", "ack_safe": "Verstanden. Sanitäter stehen bereit.", "ack_hdead": "Verstanden. Bring die anderen lebend raus.", "sn_start": "Nähere dich der Stellung. Bleib unentdeckt.", "sn_pos": "Stellung bezogen. Schieß, sobald du ihn sicher erkennst.", "sn_kill": "Treffer bestätigt. Zieh dich zurück.", "sn_seen": "Du bist entdeckt! Das Ziel haut ab.", "sn_car": "Er geht zum Wagen. Letzte Chance.", "sn_done": "Gute Arbeit. Du wirst abgeholt.", "sn_civ": "Das war ein Unbeteiligter. Wir brechen ab.", "start3": "Zugriff frei. Du bist im Gebäude.", "dark": "Der Strom ist aus. Nutze die Nachtsicht.", "guns": "Objekt gesichert. Sichere noch die Waffen.", "rest": "Objekt gesichert. Melde noch alle Toten und Geiseln."}
 func hq(k: String) -> void: sub("Zentrale: " + HQ[k]); Sfx.ui("v/hq_" + k, -3.0)
 
@@ -399,6 +409,8 @@ func _physics_process(dt: float) -> void:
 	_mission_t += dt
 	_visibility(); _find_use(dt); _clocks(dt); _goals(dt)
 	if snipe: snipe.tick(dt)
+	elif city: city.tick(dt)
+	else: twist.tick(dt)
 	for x in hostages: if x.node.visible: x.node.apply(dt)
 	_thunder -= dt
 	if _thunder <= 0.0 and not GameAssets.gold: _thunder = randf_range(18, 40); Sfx.ui("thunder", -10.0 if cam_room == "aussen" else -17.0, randf_range(0.8, 1.1))
@@ -410,8 +422,9 @@ func _visibility() -> void:
 	var cp := player.cam.global_position; var r := room_at(cp)
 	if player.peek: r = player.peek.other(room_at(player.position))
 	if r != cam_room: cam_room = r; rooms_dirty = true; Sfx.loop("rain", -80.0 if GameAssets.gold else -8.0 if r == "aussen" else -24.0); Sfx.loop("room", -40.0 if r == "aussen" else -16.0); _rain.emitting = r == "aussen" and not GameAssets.gold
-	if r == "aussen" and not GameAssets.gold: _rain.global_position = cp + Vector3(0, 4.5, 0) - Basis(Vector3.UP, player.yaw).z * 3.0; _rain.global_position.z = maxf(_rain.global_position.z, 21.5 if snipe == null else 0.0); _rain.visible = GameAssets.level.get("yard", true) and (snipe == null or player.ads_k < 0.9)
+	if r == "aussen" and not GameAssets.gold: _rain.global_position = cp + Vector3(0, 4.5, 0) - Basis(Vector3.UP, player.yaw).z * 3.0; _rain.global_position.z = maxf(_rain.global_position.z, 21.5 if snipe == null and not GameAssets.level.has("open") else 0.0); _rain.visible = GameAssets.level.get("yard", true) and (snipe == null or player.ads_k < 0.9)
 	else: _rain.visible = false
+	_fr += 1; if GameAssets.level.has("open") and _fr % 20 == 0: rooms_dirty = true # the walk along the houses
 	if rooms_dirty:
 		rooms_dirty = false; shown = {cam_room: true}; var fr := [cam_room]
 		for depth in 3:
@@ -424,11 +437,20 @@ func _visibility() -> void:
 			for l in GameAssets.level.get("links", []): # panes and wide openings
 				for q in [[l[0], l[1]], [l[1], l[0]]]: if fr.has(q[0]) and not shown.has(q[1]) and q[0] != "aussen": shown[q[1]] = true; nx.append(q[1])
 			fr = nx
+		if GameAssets.level.has("open") and shown.has("aussen"): _through_glass(cp)
 		for n in villa.get_children(): if n is Node3D and GameAssets.level.rooms.has(String(n.name)): n.visible = shown.has(String(n.name))
+		if GameAssets.level.has("open"): for n in villa.get_children(): if String(n.name).begins_with("feld"): n.visible = shown.has("aussen")
 		if villa.has_node("aussen"): villa.get_node("aussen").visible = shown.has("aussen")
-	for e in enemies: e.visible = shown.has(room_at(e.position)) or door_near(e.position, 0.8) != null
+	for e in enemies: e.visible = not e.asleep and shown.has(room_at(e.position)) or door_near(e.position, 0.8) != null
 	for m in team.mates: m.visible = shown.has(room_at(m.position)) or door_near(m.position, 0.8) != null
 	for x in hostages: x.node.visible = shown.has(room_at(x.node.position))
+
+## from the street one sees into the rooms with a pane or a gate, but only from near
+var _fr := 0
+func _through_glass(cp: Vector3) -> void:
+	for k in GameAssets.level.front:
+		var r: Array = GameAssets.level.rooms[k].rect
+		if Vector2(cp.x - clampf(cp.x, r[0], r[2]), cp.z - clampf(cp.z, r[1], r[3])).length() < 26.0: shown[k] = true
 
 func _find_use(dt: float) -> void:
 	var pick := [{}, 99.0]; # an array, because lambdas copy plain variables
@@ -442,7 +464,10 @@ func _find_use(dt: float) -> void:
 		if (e.st == Enemy.S.GIVEUP or (e.stun > 0.0 and e.active())) and not e.done(): test.call(e.bone("chest"), 1.6, {"k": "cuff", "t": "FESSELN", "o": e, "d": 1.1})
 	for x in hostages: if not x.safe and not x.dead: test.call(x.node.bone("chest"), 1.6, {"k": "free", "t": "GEISEL SICHERN", "o": x, "d": 1.2})
 	for o in objs: if o.st == "open": test.call(o.pos + Vector3(0, 0.25, 0), 1.8, {"k": "obj", "t": "BEWEISE SICHERN" if o.type == "evidence" else "ENTSCHÄRFEN", "o": o, "d": 1.4 if o.type == "evidence" else 3.5})
+	if pick[0].is_empty() and city: for q in city.uses(): pick[0] = q
 	if pick[0].is_empty(): for q in props.loose(): test.call(q.pos + Vector3(0, 0.12, 0), 1.7, {"k": "gun", "t": "WAFFE SICHERN", "o": q, "d": 0.6})
+	if pick[0].is_empty(): # one that slid under something: he feels for it
+		for q in props.loose(): if Vector2(q.pos.x - player.position.x, q.pos.z - player.position.z).length() < 1.5 and room_at(q.pos) == room_at(player.position): pick[0] = {"k": "gun", "t": "WAFFE SICHERN", "o": q, "d": 0.9}
 	if pick[0].is_empty(): # nothing to do by hand: is there somebody to report?
 		for q in unreported(): test.call(q.pos + Vector3(0, 0.45, 0), 2.3, {"k": "rep", "t": "MELDEN", "o": q.who, "d": 0.5, "kind": q.kind})
 	best = pick[0]
@@ -487,6 +512,7 @@ func free_hostage(x: Dictionary) -> void:
 
 func _do_use() -> void:
 	match use.k:
+		"refill": city.refill()
 		"rep": report(use.o, use.kind)
 		"gun": props.secure(use.o); sub("Waffe gesichert."); if voice_t <= 0.0: Sfx.ui("v/cop_gun", -6.0); voice_t = 1.2
 		"cuff": use.o.cuff(); voice_t = 1.5; sub("Zielperson festgenommen." if use.o.vip else "Verdächtiger gefesselt."); Sfx.ui("v/cop_vip" if use.o.vip else "v/cop_cuffed", -5.0)
@@ -509,7 +535,9 @@ func set_peek(on: bool) -> void:
 	else: player.peek = null
 
 func _open(type: String) -> Array: return objs.filter(func(o): return o.type == type and o.st == "open")
-func _next_evidence() -> void: var l := _open("evidence"); if not l.is_empty(): evidence_pos = l[0].pos
+func _next_evidence() -> void:
+	if city: return
+	var l := _open("evidence"); if not l.is_empty(): evidence_pos = l[0].pos
 
 func _clocks(dt: float) -> void:
 	_help_t -= dt
@@ -518,6 +546,7 @@ func _clocks(dt: float) -> void:
 		for x in hostages:
 			if not x.safe and not x.dead and props.density(x.node.head_pos()) > 0.2: Sfx.at("cough%d" % (3 if x.v == 0 else 1), x.node.head_pos(), 0.0); x.node.flinch = 1.0; voice_t = 0.3; _help_t = 1.8; break
 			elif not x.safe and not x.dead and x.node.position.distance_to(player.position) < 8.0 and room_at(x.node.position) == room_at(player.position): Sfx.at("v/host%d_help" % x.v, x.node.head_pos(), 0.0); _help_t = 13.0; voice_t = 2.0; break
+	if city: return
 	for o in _open("bomb"):
 		bomb_t -= dt; _beep -= dt
 		if _beep <= 0.0: _beep = clampf(bomb_t / 120.0, 0.25, 1.0); Sfx.at("beep", o.pos + Vector3(0, 0.2, 0), 0.0, 1.0, muffled(o.pos))
@@ -547,6 +576,7 @@ func vip_risk() -> bool: return mission.goals.has("capture") and enemies.any(fun
 func goal_list() -> Array:
 	var l := []
 	if snipe: return snipe.goal_list()
+	if city: return city.goal_list()
 	for g in mission.goals:
 		match g:
 			"hostages": var s := hostages.filter(func(x): return x.safe).size(); l.append(["Geiseln sichern", "%d/%d" % [s, hostages.size()], s == hostages.size(), hostages.any(func(x): return x.dead) and hostages.all(func(x): return x.dead or x.safe)])
@@ -560,6 +590,9 @@ func goal_list() -> Array:
 
 func _goals(dt: float) -> void:
 	if snipe: return
+	if city:
+		if _end_t > 0.0: _end_t -= dt; if _end_t <= 0.0: finish(true, "")
+		return
 	if goal_list().all(func(q): return q[2] or q[3]):
 		if not goals_met:
 			goals_met = true
@@ -594,10 +627,12 @@ func finish(won: bool, why: String) -> void:
 	var left_open := unreported().size(); var all := _told.size() + left_open; p.report = roundi(10.0 * _told.size() / maxf(1.0, all)) if all > 0 else 10
 	var gn := props.guns.size(); var gs := props.guns.filter(func(q): return q.safe).size(); p.guns = roundi(5.0 * gs / gn) if gn > 0 else 5
 	if snipe: p.guns = 0; p.goals = roundi(40.0 * got / gl.size()); snipe.score(p)
+	if city: city.score(p)
 	var tot: int = clampi(p.guns + p.team + p.report + p.goals + p.arrests + p.self + p.quiet + p.bad, 0, 100)
 	var grade := 6 if not won else (1 if tot >= 88 else 2 if tot >= 74 else 3 if tot >= 60 else 4 if tot >= 45 else 5)
 	var rep := {"won": won, "why": why, "points": p, "total": tot, "grade": grade, "arrests": ar, "kills": kl + bad, "bad": bad, "enemies": n, "shots": shots, "time": _mission_t, "alarm": alarm_on, "goals": gl, "reported": _told.size(), "to_report": all, "mates": team.mates.size(), "lost": lost, "guns": gn, "guns_safe": gs}
 	if snipe: snipe.brief(rep)
+	if city: city.brief(rep)
 	hud.visible = false if won else hud.visible
 	await get_tree().create_timer(1.0 if won else 2.4).timeout
 	ended.emit(rep)

@@ -70,7 +70,7 @@ func setup(p: Array) -> void:
 	collision_layer = 32; collision_mask = 1 | 2 | 4 | 16
 	_cs = CollisionShape3D.new(); _shape = CapsuleShape3D.new(); _shape.radius = 0.26; _shape.height = 1.75; _cs.shape = _shape; _cs.position.y = 0.875; add_child(_cs)
 	position = Vector3(p[0], 0.02 + GameAssets.ground(Vector3(p[0], 0, p[1])), p[1]); yaw = deg_to_rad(p[2]); _pp = position; _pc = position
-	cam = Camera3D.new(); cam.near = 0.03; cam.far = 160.0 if Loadout.sniper else (60.0 if GameAssets.level.get("yard", true) else 170.0); cam.fov = 72.0; cam.cull_mask = 0xFFFFF; cam.top_level = true; add_child(cam); cam.current = true
+	cam = Camera3D.new(); cam.near = 0.03; cam.far = 160.0 if Loadout.sniper else (85.0 if GameAssets.level.has("open") else 60.0 if GameAssets.level.get("yard", true) else 170.0); cam.fov = 72.0; cam.cull_mask = 0xFFFFF; cam.top_level = true; add_child(cam); cam.current = true
 	torch = GameAssets.make_torch(); cam.add_child(torch); torch.position = Vector3(0.08, -0.08, -0.25)
 	rig = Node3D.new(); cam.add_child(rig)
 	for g in ["rifle", "pistol", "taser"]:

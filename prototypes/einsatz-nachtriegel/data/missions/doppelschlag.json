@@ -1,0 +1,141 @@
+{
+ "id": "doppelschlag",
+ "order": 10,
+ "title": "Doppelschlag",
+ "kind": "Zwei Häuser",
+ "time": "gold",
+ "map": "viertel",
+ "parts": [
+  "la",
+  "pa"
+ ],
+ "radio": "start_two",
+ "start": [
+  36.6,
+  33.5,
+  20
+ ],
+ "bomb_time": 420,
+ "brief": [
+  "Der Patron sitzt im Kasino. In seiner Lagerhalle nebenan läuft ein Zünder, damit keiner die Ware findet.",
+  "Entschärfe die Bombe und nimm ihn lebend fest. Die Reihenfolge bestimmst du."
+ ],
+ "goals": [
+  "bomb",
+  "capture"
+ ],
+ "hostages": [],
+ "objects": [
+  {
+   "type": "bomb",
+   "pos": [
+    20.2,
+    0,
+    27.4,
+    0
+   ]
+  }
+ ],
+ "enemies": [
+  {
+   "kind": "boss",
+   "weapon": "pistol",
+   "vip": true,
+   "pos": [
+    59.6,
+    14.4,
+    0
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    56.4,
+    20,
+    0
+   ]
+  },
+  {
+   "kind": "shooter",
+   "weapon": "ak",
+   "pos": [
+    49,
+    22,
+    0
+   ]
+  },
+  {
+   "kind": "heavy",
+   "weapon": "ak",
+   "pos": [
+    67.6,
+    20,
+    -90
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "mp",
+   "pos": [
+    55,
+    16.8,
+    -90
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    63.4,
+    13.8,
+    -90
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "ak",
+   "pos": [
+    31,
+    26,
+    0
+   ]
+  },
+  {
+   "kind": "shooter",
+   "weapon": "ak",
+   "pos": [
+    28.8,
+    22,
+    90
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "pistol",
+   "pos": [
+    26,
+    12.3,
+    90
+   ]
+  },
+  {
+   "kind": "guard",
+   "weapon": "mp",
+   "pos": [
+    16.6,
+    9.2,
+    0
+   ]
+  },
+  {
+   "kind": "heavy",
+   "weapon": "ak",
+   "pos": [
+    13.2,
+    22,
+    180
+   ]
+  }
+ ]
+}

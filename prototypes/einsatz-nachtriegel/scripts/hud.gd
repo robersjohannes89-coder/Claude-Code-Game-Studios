@@ -90,7 +90,9 @@ func _layout() -> void:
 		if not d.is_open(): btn["d_peek"] = {"c": Vector2(x, y), "r": 46.0, "i": "eye", "l": "SPÄHEN"}; btn["d_ram"] = {"c": Vector2(x + 118, y), "r": 46.0, "i": "ram", "l": "RAMMEN"}
 	elif p.peek: btn["d_peek"] = {"c": Vector2(x, y), "r": 46.0, "i": "eye", "l": "ZURÜCK", "on": true}
 
-	if g.goals_met and g._end_t < 0.0: btn["end"] = {"c": Vector2(x - 236, y), "r": 46.0, "i": "door", "l": "BEENDEN"}
+	if g.city and g._end_t < 0.0:
+		if g.city.at_van(): btn["end"] = {"c": Vector2(x - 236, y), "r": 46.0, "i": "door", "l": "ABFAHREN"}
+	elif g.goals_met and g._end_t < 0.0: btn["end"] = {"c": Vector2(x - 236, y), "r": 46.0, "i": "door", "l": "BEENDEN"}
 
 # ---------- input ----------
 func _input(ev: InputEvent) -> void:
@@ -130,7 +132,10 @@ func _input(ev: InputEvent) -> void:
 				KEY_M: g.player.act("mask")
 				KEY_H: g.player.act("team")
 				KEY_J: g.team.command("clear")
-				KEY_X: g.end_mission()
+				KEY_X:
+					if g.city: g.city.leave()
+					else: g.end_mission()
+				KEY_TAB: if g.city: g.city.next()
 				KEY_B: g.door_action("ram")
 				KEY_ESCAPE: pause_pressed.emit()
 
@@ -151,10 +156,13 @@ func _down(i: int, p: Vector2) -> void:
 				"d_open": g.door_action("open")
 				"d_ram": g.door_action("ram")
 				"d_peek": g.set_peek(true)
-				"end": g.end_mission()
+				"end":
+					if g.city: g.city.leave()
+					else: g.end_mission()
 				"pause": pause_pressed.emit()
 				_: g.player.act(k)
 			return
+	if g.city and Rect2(_safe().position + Vector2(356, 8), Vector2(84, 110) * MAP).has_point(p): fingers[i] = ""; g.city.next(); return
 	if p.x < draw.get_viewport_rect().size.x * 0.42 and not fingers.values().has("stick"):
 		fingers[i] = "stick"; stick0 = p; stick = Vector2.ZERO
 	else: fingers[i] = "look"
@@ -223,6 +231,7 @@ func _paint() -> void:
 		elif p.ads_k < 0.4: draw.draw_circle(c, 2.6, Color(0, 0, 0, 0.35)); draw.draw_circle(c, 1.7, Color(1, 1, 1, 0.7))
 		if hit > 0.0: for a in 4: var d := Vector2.from_angle(PI / 4 + a * PI / 2); draw.draw_line(c + d * 9, c + d * 17, Color(1, 1, 1, hit), 2.0, true)
 	if g.snipe: _paint_snipe(c, s)
+	elif g.city: _marker(g.city.aim_point(), c, s); _map(Vector2(s.position.x + 356, s.position.y + 8))
 	# goals
 	var y := s.position.y + 24.0
 	for q in g.goal_list():
@@ -230,7 +239,7 @@ func _paint() -> void:
 		var o := Vector2(s.position.x, y)
 		draw.draw_rect(Rect2(o + Vector2(0, -13), Vector2(13, 13)), Color(col, 0.9), q[2], -1.0 if q[2] else 2.0)
 		txt(o + Vector2(24, 0), q[0], 23, col); txt(o + Vector2(190, 0), q[1], 23, Color(col, 0.75), HORIZONTAL_ALIGNMENT_LEFT, FM); y += 30.0
-	var open := g.unreported().size(); var ln := g.props.loose().size() if g.snipe == null else 0
+	var open := g.unreported().size(); var ln := 0 if g.snipe else g.props.loose().filter(func(q): return q.pos.distance_to(p.position) < 18.0).size() if g.city else g.props.loose().size()
 	if ln > 0: txt(Vector2(s.position.x + 24, y), "Waffen offen: %d" % ln, 23, AMB); y += 30.0
 	if open > 0: txt(Vector2(s.position.x + 24, y), "Noch zu melden: %d" % open, 23, AMB)
 	# the team
@@ -240,6 +249,10 @@ func _paint() -> void:
 		for m in g.team.mates: if not m.alive() or m.hp < 100.0: txt(Vector2(s.position.x, y), m.call_name + (" ausgefallen" if not m.alive() else " verletzt"), 21, WARN, HORIZONTAL_ALIGNMENT_LEFT, FM); y += 26.0
 	# clocks
 	if g.snipe: _snipe_clock(c, s)
+	elif g.city:
+		if g.alarm_on: txt(Vector2(c.x, s.position.y + 26), "ALARM", 26, WARN if fmod(g.time, 1.0) < 0.6 else Color(WARN, 0.5), HORIZONTAL_ALIGNMENT_CENTER)
+		var yy := s.position.y + 56.0
+		for j in g.city.clocks(): txt(Vector2(c.x, yy), "%s: %s %s" % [j.name, {"bomb": "Bombe", "evidence": "Beweise", "hostages": "Geiseln", "capture": "Flucht"}[j.type], _clock(j.t)], 25, WARN if j.t < 40.0 else INK, HORIZONTAL_ALIGNMENT_CENTER); yy += 28.0
 	elif g.alarm_on:
 		var x := c.x; txt(Vector2(x, s.position.y + 26), "ALARM", 26, WARN if fmod(g.time, 1.0) < 0.6 else Color(WARN, 0.5), HORIZONTAL_ALIGNMENT_CENTER)
 		var t := []
@@ -247,7 +260,7 @@ func _paint() -> void:
 		if g.vip_risk(): t.append("Flucht " + _clock(g.escape_t))
 		if g.hostage_risk(): t.append("Geiseln " + _clock(g.hostage_t))
 		txt(Vector2(x, s.position.y + 56), "     ".join(t), 25, INK, HORIZONTAL_ALIGNMENT_CENTER)
-	if not g._open("bomb").is_empty(): txt(Vector2(c.x, s.position.y + (86 if g.alarm_on else 34)), "Bombe " + _clock(g.bomb_t), 32, WARN if g.bomb_t < 60 else AMB, HORIZONTAL_ALIGNMENT_CENTER)
+	if g.city == null and not g._open("bomb").is_empty(): txt(Vector2(c.x, s.position.y + (86 if g.alarm_on else 34)), "Bombe " + _clock(g.bomb_t), 32, WARN if g.bomb_t < 60 else AMB, HORIZONTAL_ALIGNMENT_CENTER)
 	# weapon state, top right, beside pause
 	var gx := s.end.x - 84.0; var gn := p.gun(); var low: bool = gn.n <= p.W[p.cur].mag * 0.25
 	var nw := F.get_string_size(str(gn.n), HORIZONTAL_ALIGNMENT_LEFT, -1, 48).x
@@ -272,13 +285,30 @@ func _paint() -> void:
 		if h != "": txt(c + Vector2(0, 120), h, 24, INK, HORIZONTAL_ALIGNMENT_CENTER)
 		if not g.use.is_empty() and g.use_t > 0: draw.draw_arc(c, 30, -PI / 2, -PI / 2 + TAU * g.use_t, 40, AMB, 5, true)
 
-## where to go, how visible you are, and who is about to notice
-func _paint_snipe(c: Vector2, s: Rect2) -> void:
-	var n := g.snipe; var p := g.player; var a := n.aim_point(); var cam := p.cam
+## the place to go to, with its distance
+func _marker(a: Array, c: Vector2, s: Rect2) -> void:
+	var p := g.player; var cam := p.cam
 	if not a.is_empty() and p.ads_k < 0.5:
 		var w: Vector3 = a[0] + Vector3(0, 1.2, 0); var l := cam.global_transform.affine_inverse() * w; var o := cam.unproject_position(w) if l.z < -0.2 else Vector2(-1.0 if l.x < 0 else 9999.0, c.y)
 		o.x = clampf(o.x, s.position.x + 260, s.end.x - 470); o.y = clampf(o.y, s.position.y + 110, s.end.y - 260)
 		draw.draw_polyline(PackedVector2Array([o + Vector2(0, -9), o + Vector2(9, 0), o + Vector2(0, 9), o + Vector2(-9, 0), o + Vector2(0, -9)]), AMB, 2.5, true); txt(o + Vector2(0, 34), "%s %d m" % [a[1], Sniper.flat(p.position, a[0])], 22, AMB, HORIZONTAL_ALIGNMENT_CENTER, FM)
+
+## the quarter from above: houses, jobs, the van and where you look
+const MAP := 1.62
+var _houses: Array = []
+func _map(o: Vector2) -> void:
+	if _houses.is_empty(): for h in GameAssets.level.houses: _houses.append(Rect2((h[0] + 3.0) * MAP, h[1] * MAP, (h[2] - h[0]) * MAP, (h[3] - h[1]) * MAP))
+	draw.draw_rect(Rect2(o, Vector2(84, 110) * MAP), Color(0.02, 0.03, 0.04, 0.62)); var at := func(v: Vector3) -> Vector2: return o + Vector2(v.x + 3.0, v.z) * MAP
+	for h in _houses: draw.draw_rect(Rect2(o + h.position, h.size), Color(INK, 0.26))
+	for i in g.city.jobs.size():
+		var j: Dictionary = g.city.jobs[i]; var q: Vector2 = at.call(j.door); var col := Color(0.6, 0.85, 0.65) if j.st == "done" else (Color(WARN, 0.7) if j.st == "lost" else AMB)
+		draw.draw_circle(q, 5.0 if i == g.city.pick and j.st == "open" else 3.4, col); if i == g.city.pick and j.st == "open": draw.draw_arc(q, 8.0, 0, TAU, 20, Color(AMB, 0.8), 1.6, true)
+	var w: Vector2 = at.call(g.city.van); draw.draw_rect(Rect2(w - Vector2(3, 4), Vector2(6, 8)), Color(0.45, 0.7, 1.0))
+	var me: Vector2 = at.call(g.player.position); var f := Vector2(-sin(g.player.yaw), -cos(g.player.yaw)); var r := f.orthogonal(); draw.draw_colored_polygon(PackedVector2Array([me + f * 8.0, me - f * 5.0 + r * 5.0, me - f * 5.0 - r * 5.0]), INK)
+
+## where to go, how visible you are, and who is about to notice
+func _paint_snipe(c: Vector2, s: Rect2) -> void:
+	var n := g.snipe; var p := g.player; _marker(n.aim_point(), c, s)
 	for e in g.enemies:
 		if not e.active() or (e.meter < 0.12 and e.st != Enemy.S.FIGHT) or e.info.has("civ") and g.alarm_on: continue
 		var f := Vector3(e.position.x - p.position.x, 0, e.position.z - p.position.z); var an := -PI / 2 - angle_difference(p.yaw, atan2(-f.x, -f.z)); var full := e.st == Enemy.S.FIGHT; var r := 168.0

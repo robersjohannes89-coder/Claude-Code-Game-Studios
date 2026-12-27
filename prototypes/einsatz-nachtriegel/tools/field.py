@@ -9,7 +9,7 @@ MATS.update({'crate':('ply',1.2,(.62,.58,.50),1.1,0),'grass':('tuft',1,(.74,.74,
  'field':('ground',.35,(1.25,1.15,1.0),1,0),'gravel':('gravel',.4,(.72,.66,.58),1,0),'rock':('rock',.22,(.72,.72,.74),1,0),'roof':('roof',.45,(.75,.75,.75),1,0),'planks':('planks',.6,(.90,.86,.80),1,0),'hay':('hay',1.2,(1.25,1.12,.80),1,0),
  'car':('sheet',.4,(.32,.36,.41),.5,.2),'yellow':('paint',.5,(1.0,.66,.10),.8,0),'blue':('sheet',.45,(.34,.52,.72),.9,0),'rust':('rust',.4,(1,1,1),1,.2),'glass':('polymer',1,(.02,.03,.04),.2,.6),'stone':('stone',.45,(.80,.80,.80),1,0),'rubber':('polymer',2,(.10,.10,.10),1.2,0)})
 X0,X1,Z0,Z1=-3,81,0,110; NX,NZ=X1-X0+1,Z1-Z0+1
-rnd=np.random.RandomState({'gehoeft':3,'steinbruch':8}[LEVEL]); V=B(); SOLID=[]; LAMPS=[]; GRASS=[]
+rnd=np.random.RandomState({'gehoeft':3,'steinbruch':8}.get(LEVEL,5)); V=B(); SOLID=[]; LAMPS=[]; GRASS=[]
 def solid(a,b,k='wall'): a,b=np.minimum(a,b),np.maximum(a,b); SOLID.append([round(float(x),2) for x in(*a,*b)]+[k])
 def noise2(x,z,s,seed=0):
     r=np.random.RandomState(seed).rand(64,64); x=np.asarray(x)/s+100;z=np.asarray(z)/s+100; i=np.floor(x).astype(int);j=np.floor(z).astype(int);f=x-i;g=z-j;f=f*f*(3-2*f);g=g*g*(3-2*g); q=lambda a,b:r[a%64,b%64]

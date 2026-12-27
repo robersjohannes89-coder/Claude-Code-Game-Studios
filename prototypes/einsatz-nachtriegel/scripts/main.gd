@@ -27,7 +27,7 @@ func _ready() -> void:
 	add_child(Sfx.new()); Game.load_tuning(); GameAssets.load_level()
 	missions = Missions.all() + Missions.snipers(); mission = missions[0]
 	var c := ConfigFile.new()
-	if c.load("user://settings.cfg") == OK: Game.sens = c.get_value("s", "sens", 1.0); quality = c.get_value("s", "quality", 1); GameAssets.bright = c.get_value("s", "bright", 1.0); Loadout.adopt(c.get_value("s", "kit", {})); level = c.get_value("s", "level", 1); Game.pace = c.get_value("s", "pace", 1.0); Game.foes = c.get_value("s", "foes", 1); fps = c.get_value("s", "fps", 3 if quality == 0 else 1); Beams.level = c.get_value("s", "beams", 2); Hud.blur = c.get_value("s", "blur", 1.0); Game.daytime = c.get_value("s", "daytime", 0); Sfx.voice_vol = c.get_value("s", "voice", 1.0); best = c.get_value("s", "best", {})
+	if c.load("user://settings.cfg") == OK: Game.sens = c.get_value("s", "sens", 1.0); quality = c.get_value("s", "quality", 1); GameAssets.bright = c.get_value("s", "bright", 1.0); Loadout.adopt(c.get_value("s", "kit", {})); level = c.get_value("s", "level", 1); town = c.get_value("s", "town", town); Game.pace = c.get_value("s", "pace", 1.0); Game.foes = c.get_value("s", "foes", 1); fps = c.get_value("s", "fps", 3 if quality == 0 else 1); Beams.level = c.get_value("s", "beams", 2); Hud.blur = c.get_value("s", "blur", 1.0); Game.daytime = c.get_value("s", "daytime", 0); Sfx.voice_vol = c.get_value("s", "voice", 1.0); best = c.get_value("s", "best", {})
 	_apply_quality()
 	ui = CanvasLayer.new(); ui.layer = 20; add_child(ui)
 	for a in OS.get_cmdline_user_args():
@@ -47,7 +47,7 @@ func _apply_quality() -> void:
 	Engine.max_fps = [30, 60, 90, 120][fps]
 
 func _save() -> void:
-	var c := ConfigFile.new(); c.set_value("s", "sens", Game.sens); c.set_value("s", "quality", quality); c.set_value("s", "bright", GameAssets.bright); c.set_value("s", "kit", Loadout.kit); c.set_value("s", "level", level); c.set_value("s", "pace", Game.pace); c.set_value("s", "foes", Game.foes); c.set_value("s", "fps", fps); c.set_value("s", "beams", Beams.level); c.set_value("s", "blur", Hud.blur); c.set_value("s", "daytime", Game.daytime); c.set_value("s", "voice", Sfx.voice_vol); c.set_value("s", "best", best); c.save("user://settings.cfg")
+	var c := ConfigFile.new(); c.set_value("s", "sens", Game.sens); c.set_value("s", "quality", quality); c.set_value("s", "bright", GameAssets.bright); c.set_value("s", "kit", Loadout.kit); c.set_value("s", "level", level); c.set_value("s", "town", town); c.set_value("s", "pace", Game.pace); c.set_value("s", "foes", Game.foes); c.set_value("s", "fps", fps); c.set_value("s", "beams", Beams.level); c.set_value("s", "blur", Hud.blur); c.set_value("s", "daytime", Game.daytime); c.set_value("s", "voice", Sfx.voice_vol); c.set_value("s", "best", best); c.save("user://settings.cfg")
 
 func _process(dt: float) -> void:
 	t += dt
@@ -96,22 +96,49 @@ func title() -> void:
 	_lab(b, "Du gehst allein rein. Kein zweiter Versuch.", 27, Color(INK, 0.75), FM); var s := Control.new(); s.custom_minimum_size.y = 14; b.add_child(s)
 	_btn(b, "Einsätze", select, true); _btn(b, "Ausrüstung", func(): armory(title)); _btn(b, "Einstellungen", func(): options(title))
 
+var _open := false           ## the page of the open world
+var town := {"stage": 1, "done": []} ## what has been freed so far, kept only by leaving with the van
 var _long := false           ## which list of missions is open
-func select_s() -> void: _long = true; select()
+func select_s() -> void: _long = true; _open = false; select()
+func select_c() -> void: _open = true; select()
 func _next_time() -> void:
 	Game.daytime = (Game.daytime + 1) % 3; _save(); if bg and GameAssets.gold != (Game.daytime == 2): bg.queue_free(); bg = null; _cam = null; _backdrop()
 	select()
 func select() -> void:
 	_clear(); _shade(0.94, 0.72); var x := _left(); var h := HBoxContainer.new(); h.position = Vector2(x, 44); h.add_theme_constant_override("separation", 40); page.add_child(h)
-	_lab(h, "Einsätze", 62)
-	for q in [[false, "Zugriff"], [true, "Scharfschütze"]]: var tb := _btn(h, q[1], func(): _long = q[0]; select(), _long == q[0], 220); tb.alignment = HORIZONTAL_ALIGNMENT_CENTER; tb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_theme_constant_override("separation", 20); _lab(h, "Einsätze ", 62)
+	for q in [[0, "Zugriff"], [1, "Scharfschütze"], [2, "Offene Welt"]]: var tb := _btn(h, q[1], func(): _long = q[0] == 1; _open = q[0] == 2; select(), (2 if _open else int(_long)) == q[0], 200); tb.alignment = HORIZONTAL_ALIGNMENT_CENTER; tb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var dt := _btn(h, ["Zeit: je nach Auftrag", "Zeit: Nacht", "Zeit: Abendsonne"][Game.daytime], _next_time, false, 300); dt.alignment = HORIZONTAL_ALIGNMENT_CENTER; dt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var bk := _btn(h, "Zurück", title, false, 160); bk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var g := GridContainer.new(); g.columns = 3; g.position = Vector2(x, 146); g.add_theme_constant_override("h_separation", 16); g.add_theme_constant_override("v_separation", 16); page.add_child(g)
-	var w: float = minf(470.0, (get_viewport().get_visible_rect().size.x - x * 2.0 - 32.0) / 3.0)
+	if _open: _town_page(x); return
+	var g := GridContainer.new(); g.columns = 4 if not _long else 3; g.position = Vector2(x, 146); g.add_theme_constant_override("h_separation", 16); g.add_theme_constant_override("v_separation", 16); page.add_child(g)
+	var w: float = minf(470.0, (get_viewport().get_visible_rect().size.x - x * 2.0 - 16.0 * (g.columns - 1)) / g.columns)
 	for m in missions: if m.has("spot") == _long: _card(g, m.title, m.kind, "Beste Note %d" % best[m.id] if best.has(m.id) else "Noch nicht geschafft", w, func(): mission = m; briefing())
 	if _long: _card(g, "Zufallsauftrag", "Jedes Mal anders", "Beste Note %d" % best.zufall_s if best.has("zufall_s") else "Ort, Ziel und Streifen gemischt", w, func(): mission = Missions.random_sniper(level); briefing()); return
 	_card(g, "Zufallseinsatz", "Jedes Mal anders", "Beste Note %d" % best.zufall if best.has("zufall") else "Ort, Ziele und Gegner gemischt", w, func(): mission = Missions.random(level); briefing())
+
+## the quarter from above, the jobs beside it
+var _houses: Array = []
+const TK := 4.6
+func _town_page(x: float) -> void:
+	if mission.get("id", "") != "viertel" or mission.level != level or mission.stage != int(town.stage) or mission.jobs.filter(func(j): return j.before).size() != town.done.size(): mission = Missions.city(level, town)
+	if _houses.is_empty(): _houses = JSON.parse_string(FileAccess.get_file_as_string("res://assets/level/viertel.json")).houses
+	var mp := Control.new(); mp.position = Vector2(x, 146); mp.custom_minimum_size = Vector2(84, 110) * TK; mp.mouse_filter = Control.MOUSE_FILTER_IGNORE; page.add_child(mp)
+	mp.draw.connect(func():
+		mp.draw_rect(Rect2(Vector2.ZERO, Vector2(84, 110) * TK), Color(0.10, 0.12, 0.14, 0.9))
+		for r in _houses: mp.draw_rect(Rect2((r[0] + 3.0) * TK, r[1] * TK, (r[2] - r[0]) * TK, (r[3] - r[1]) * TK), Color(0.27, 0.30, 0.33, 0.55))
+		for i in mission.jobs.size():
+			var j: Dictionary = mission.jobs[i]; var c := Color(0.6, 0.85, 0.65) if j.before else AMB
+			for r in _houses: if absf(j.door[0] - (r[0] + r[2]) * 0.5) < (r[2] - r[0]) * 0.5 + 1.6 and absf(j.door[1] - (r[1] + r[3]) * 0.5) < (r[3] - r[1]) * 0.5 + 1.6: mp.draw_rect(Rect2((r[0] + 3.0) * TK, r[1] * TK, (r[2] - r[0]) * TK, (r[3] - r[1]) * TK), Color(c, 0.30))
+			var q := Vector2(j.door[0] + 3.0, j.door[1]) * TK; mp.draw_circle(q, 13.0, c); mp.draw_string(F, q + Vector2(-5, 8), str(i + 1), HORIZONTAL_ALIGNMENT_CENTER, -1, 22, Color(0.06, 0.07, 0.08))
+		var v := Vector2(mission.van[0] + 3.0, mission.van[1]) * TK; mp.draw_rect(Rect2(v - Vector2(7, 11), Vector2(14, 22)), Color(0.45, 0.7, 1.0)))
+	var b := _box(x + 430, 140, 520, 8); _lab(b, "Das Viertel", 54); _lab(b, "Stufe %d, %d von 6 Häusern frei" % [int(town.stage), town.done.size()], 25, AMB, FM)
+	for i in mission.jobs.size(): var j: Dictionary = mission.jobs[i]; var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 14); b.add_child(r); _lab(r, "%d  %s" % [i + 1, j.name], 27, Color(0.6, 0.85, 0.65) if j.before else INK).custom_minimum_size.x = 230; _lab(r, "frei" if j.before else Missions.JOBS[j.type], 26, Color(INK, 0.75), FM)
+	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 12); b.add_child(h)
+	for i in 3: _btn(h, ["Leicht", "Normal", "Schwer"][i], func(): level = i; _save(); select(), level == i, 150)
+	var h2 := HBoxContainer.new(); h2.add_theme_constant_override("separation", 12); b.add_child(h2); _btn(h2, "Losfahren", play, true, 230); _btn(h2, "Ausrüstung", func(): armory(select), false, 230)
+	var c := _box(x + 990, 150, 420, 9); _lab(c, "So läuft es", 28, AMB)
+	for s in ["Die Reihenfolge bestimmst du. Der gelbe Punkt führt zum nächsten Ziel, Tippen auf die Karte wechselt es", "Jedes Haus hat eigene Uhren. Sie laufen erst, wenn du dort auffällst", "Fallen Schüsse, kommt nach einer Weile Verstärkung über die Straßen", "Am Einsatzwagen gibt es zweimal Munition, aber keine Heilung", "Abfahren geht jederzeit. Nur dann bleiben befreite Häuser frei. Stirbst du, ist alles seit der Abfahrt verloren"]: _lab(c, s, 24, INK, FM, 420)
 
 func _card(p: Node, t1: String, t2: String, t3: String, w: float, cb: Callable) -> void:
 	var b := _btn(p, "", cb, false, w); b.custom_minimum_size.y = 172; var v := VBoxContainer.new(); v.set_anchors_preset(Control.PRESET_FULL_RECT); v.offset_left = 24; v.offset_top = 14; v.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_theme_constant_override("separation", 4); b.add_child(v)
@@ -243,17 +270,25 @@ func _pause_page() -> void:
 	_btn(b, "Einsatz neu starten", func(): get_tree().paused = false; play()); _btn(b, "Einsatz abbrechen", func(): get_tree().paused = false; game.queue_free(); game = null; Sfx.stop_loops(); _backdrop(); select())
 
 func debrief(r: Dictionary) -> void:
-	if r.won: best[mission.id] = mini(r.grade, best.get(mission.id, 9)); _save()
+	if r.has("city"): _town_back(r)
+	elif r.won: best[mission.id] = mini(r.grade, best.get(mission.id, 9)); _save()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; Sfx.stop_loops(); Sfx.loop("rain", -16.0); _clear(); _shade(0.96, 0.8); var x := _left(); var b := _box(x, 80, 560, 10)
 	_lab(b, "Einsatz erfolgreich" if r.won else "Einsatz gescheitert", 62, INK if r.won else Color(0.95, 0.42, 0.32))
 	if r.won:
 		_lab(b, "Note %d" % r.grade, 104, AMB); _lab(b, ["", "Sehr gut", "Gut", "Befriedigend", "Ausreichend", "Mangelhaft", ""][r.grade] + ", %d von 100 Punkten" % r.total, 28, Color(INK, 0.8), FM)
-	else: _lab(b, r.why, 30, Color(INK, 0.85), FM, 540); _lab(b, "Es gibt keinen Kontrollpunkt. Der Einsatz beginnt von vorn.", 25, Color(INK, 0.65), FM, 540)
+	else: _lab(b, r.why, 30, Color(INK, 0.85), FM, 540); _lab(b, "Was du seit der Abfahrt befreit hast, ist wieder verloren." if r.has("city") else "Es gibt keinen Kontrollpunkt. Der Einsatz beginnt von vorn.", 25, Color(INK, 0.65), FM, 540)
 	var sp := Control.new(); sp.custom_minimum_size.y = 12; b.add_child(sp); var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 14); b.add_child(h); _btn(h, "Noch einmal", play, true, 250); _btn(h, "Einsätze", func(): game.queue_free(); game = null; _backdrop(); select(), false, 200)
 	var g := GridContainer.new(); g.columns = 3; g.position = Vector2(x + 680, 96); g.add_theme_constant_override("h_separation", 34); g.add_theme_constant_override("v_separation", 10); page.add_child(g)
 	var p: Dictionary = r.points; var rows := [["Festgenommen", "%d von %d" % [r.arrests, r.enemies], p.arrests], ["Ausgeschaltet", str(r.kills), ""], ["Ziele", "%d von %d" % [r.goals.filter(func(q): return q[2]).size(), r.goals.size()], p.goals], ["Über Funk gemeldet", "%d von %d" % [r.reported, r.to_report], p.report], ["Waffen gesichert", "%d von %d" % [r.guns_safe, r.guns], p.guns], ["Team", ("vollzählig" if r.lost == 0 else "%d ausgefallen" % r.lost) if r.mates > 0 else "allein", p.team if p.team != 0 else ""], ["Eigener Zustand", "", p.self], ["Kein Alarm", "nein" if r.alarm else "ja", p.quiet], ["Unbewaffnete getroffen", str(r.bad), p.bad if r.bad else ""], ["Schüsse", str(r.shots), ""], ["Dauer", "%d:%02d" % [int(r.time) / 60, int(r.time) % 60], ""]]
 	if r.has("sniper"): rows = [["Ziele", "%d von 3" % r.goals.filter(func(q): return q[2]).size(), p.goals], ["Schüsse bis zum Treffer", str(r.rounds) if r.goals[1][2] else "–", p.shot], ["Unentdeckt", "Nein" if r.seen else ("Bis zum Schuss" if r.chased else "Ja"), p.quiet], ["Weitere Tote", str(r.others), p.only], ["Zustand", "Unverletzt" if p.self == 10 else "Getroffen", p.self], ["Zeit", "%d:%02d" % [int(r.time) / 60, int(r.time) % 60], ""]]
+	if r.has("city"): rows = r.jobs.map(func(j): return [j[0], "war frei" if j[2] else {"done": "befreit", "lost": "verloren", "open": "offen"}[j[1]], ""]) + [["Aufträge", "%d erledigt" % r.won_jobs.size(), p.goals], ["Festgenommen", str(r.arrests), p.arrests], ["Ausgeschaltet", str(r.kills), ""], ["Über Funk gemeldet", "%d von %d" % [r.reported, r.to_report], p.report], ["Waffen gesichert", "%d von %d" % [r.guns_safe, r.guns], p.guns], ["Zustand", "", p.self], ["Dauer", "%d:%02d" % [int(r.time) / 60, int(r.time) % 60], ""]]
 	for q in rows: _lab(g, q[0], 27, Color(INK, 0.7), FM); _lab(g, q[1], 27, INK, FM); _lab(g, ("%+d" % q[2]) if q[2] is int and r.won else "", 27, AMB)
+## the freed houses stay free, the sixth one raises the stakes
+func _town_back(r: Dictionary) -> void:
+	if r.won:
+		for k in r.won_jobs: if not town.done.has(k): town.done.append(k)
+		if town.done.size() >= 6: town = {"stage": int(town.stage) + 1, "done": []}; r.full = true
+	mission = Missions.city(level, town); _save()
 func options_t() -> void: options(title)
 func armory_t() -> void: _slot = "rifle"; armory(title)
 func armory_l() -> void: _slot = "long"; armory(title)

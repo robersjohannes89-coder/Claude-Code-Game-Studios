@@ -30,7 +30,7 @@ def tangents(p,n,uv,i):
     # glTF uses V down: bitangent sign flips against our V-down uv maths
     return np.concatenate([ta,-w[:,None]],1).astype(np.float32)
 
-def write_glb(path, meshes, skeleton=None):
+def write_glb(path, meshes, skeleton=None, tan=True):
     """meshes: {name:[Prim]}, skeleton: {names,parents,heads(world)}"""
     buf=bytearray(); views=[]; accs=[]; mats=[]; matid={}
     def acc(a,ct,ty,target=None,mm=False,norm=False):
@@ -59,8 +59,8 @@ def write_glb(path, meshes, skeleton=None):
         for p in prims:
             if p.mat not in matid: matid[p.mat]=len(mats); mats.append({"name":p.mat,"pbrMetallicRoughness":{}})
             at={"POSITION":acc(p.pos,5126,"VEC3",34962,True),"NORMAL":acc(p.nrm.astype(np.float32),5126,"VEC3",34962),
-                "TEXCOORD_0":acc(p.uv.astype(np.float32),5126,"VEC2",34962),
-                "TANGENT":acc(tangents(p.pos,p.nrm,p.uv,p.idx),5126,"VEC4",34962)}
+                "TEXCOORD_0":acc(p.uv.astype(np.float32),5126,"VEC2",34962)}
+            if tan: at["TANGENT"]=acc(tangents(p.pos,p.nrm,p.uv,p.idx),5126,"VEC4",34962) # big levels leave this to the import
             if p.uv2 is not None: at["TEXCOORD_1"]=acc(np.asarray(p.uv2,np.float32),5126,"VEC2",34962)
             if p.col is not None:
                 c=np.clip(np.asarray(p.col),0,1); c=np.concatenate([c,np.ones((len(c),4-c.shape[1]))],1) if c.shape[1]<4 else c

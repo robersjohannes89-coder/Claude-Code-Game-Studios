@@ -37,6 +37,8 @@ var foe: Node3D            ## the officer he is dealing with: the player or a co
 var gunk := {}               ## sound and punch of his weapon
 var shock := false           ## hit by the taser
 var runs := 0                ## how often he may still run
+var asleep := false          ## too far away to matter, see District
+var sham := false            ## kneels among the hostages, but is none
 var by_own := false          ## hit by one of his own people
 var ammo := 0                ## rounds until a hothead has to reload, he does not count
 var blind_t := 0.0
@@ -76,7 +78,8 @@ func init_enemy(d: Dictionary) -> void:
 	if d.has("torch") and not GameAssets.gold: _lamp()
 	if cfg.has("masked"): wear("gasmask")
 	position = Game.me.free_pos(Vector3(d.pos[0], 0, d.pos[1])); voice = 3 if kind == "woman" else (2 if d.kind in ["heavy", "boss"] else Game.me.enemies.size() % 2); rotation.y = deg_to_rad(d.pos[2]); yaw_want = rotation.y; _home = position; _home_yaw = rotation.y; _think = randf() * 0.15; vip = d.get("vip", false)
-	if cfg.has("ambush"): dug = true; st = S.SUSPECT; last_seen = foe.position; meter = 0.2 # lies in wait from the start
+	if d.has("sham"): sham = true; fake = true; relapse = false; runs = 0; st = S.GIVEUP; pose = "kneel_up"; react = 0.0; fake_t = 1.4; _hide_gun(); _cur = _want()
+	elif cfg.has("ambush"): dug = true; st = S.SUSPECT; last_seen = foe.position; meter = 0.2 # lies in wait from the start
 
 ## speaks one of the recorded lines: a name plus how many variants exist
 func say(n: String, variants := 1, db := 3.0, force := false) -> void:
@@ -129,7 +132,9 @@ func _physics_process(dt: float) -> void:
 		position.y = GameAssets.ground(position); _skip += 1 # far away and not in the scope: fewer poses
 		var near := position.distance_to(Game.me.player.position) < 24.0 or Game.me.player.ads_k > 0.5
 		if near or _skip % 3 == 0: apply(dt if near else dt * 3.0)
-	elif visible or st == S.FIGHT: apply(dt)
+	elif visible or st == S.FIGHT:
+		_skip += 1; var near := Game.me.city == null or position.distance_to(Game.me.player.position) < 24.0
+		if near or (_skip + get_index()) % 3 == 0: apply(dt if near else dt * 3.0)
 	if speed > 0.1:
 		_step -= dt * speed
 		if _step <= 0.0: _step = 0.75; Sfx.at("step_%s%d" % [Game.me.floor_at(position), randi() % 4], position, -5.0, 0.92, Game.me.muffled(position))
@@ -198,7 +203,7 @@ func _sense() -> float:
 
 func _look_for(p: Node3D) -> float:
 	var e := eye(); var tg: Vector3 = p.head(); var d := tg - e; var dist := d.length()
-	if dist > (20.0 if Game.me.snipe == null else float(Game.T.sniper.see)): return 0.0
+	if dist > (26.0 if Game.me.city and Game.me.room_at(position) == "aussen" else 20.0 if Game.me.snipe == null else float(Game.T.sniper.see)): return 0.0
 	var ang := rad_to_deg(fwd().angle_to(Vector3(d.x, 0, d.z)))
 	if ang > (85.0 if st == S.FIGHT else 62.0) and dist > 1.1: return 0.0
 	if not Game.me.clear(e, tg) and not Game.me.clear(e, p.position + Vector3(0, 0.9 if p.head().y - p.position.y > 0.7 else 0.25, 0)): return 0.0
@@ -212,6 +217,9 @@ func _look_for(p: Node3D) -> float:
 	return r * Game.T.detect_rate * (3.0 if dist < 2.5 else 1.0)
 
 func hear(pos: Vector3, loud: float, gun := false) -> void:
+	if info.has("civ") and Game.me.snipe == null:
+		if gun and errand == Vector3.INF and active() and position.distance_to(pos) < 40.0: _scatter(pos)
+		return
 	if st == S.FIGHT and tac == "dark" and stun <= 0.0 and position.distance_to(pos) < maxf(loud, 5.0) and loud > 1.4: # cannot see, but can hear
 		last_seen = pos; if weapon and shots_left <= 0 and randf() < 0.25 + courage * 0.5: shots_left = randi_range(2, 5); fire_t = randf_range(0.2, 0.5)
 		return
@@ -228,7 +236,7 @@ func hear(pos: Vector3, loud: float, gun := false) -> void:
 	if cfg.has("hot") and weapon and Game.me.snipe == null and loud > 3.0 and d < 11.0 and st == S.SUSPECT: # shoots at every sound
 		st = S.FIGHT; Game.me.leave_scout(self); last_seen = pos + Vector3.UP; tac = "blind"; shots_left = randi_range(5, 10); tac_t = 3.5; react = 0.3; meter = 1.0; path = []; look_yaw = 0.0; say("rage", 2, 4.0, true); return
 	if Game.me.snipe and gun: cry = 0.5 if cry <= 0.0 else cry
-	elif (gun or loud > 18.0) and not dug: dug = true; cover = Vector3.INF; tac = "stand"; Game.me.leave_scout(self)
+	elif (gun or loud > 18.0) and not dug and not (info.has("late") and d > 9.0): dug = true; cover = Vector3.INF; tac = "stand"; Game.me.leave_scout(self)
 	last_seen = pos; meter = maxf(meter, 0.45); _heard_t = 6.0
 	if st == S.IDLE and loud > 4.5 and not cfg.has("ambush"): say("who", 3)
 	st = S.SUSPECT; wait_t = 0.0; react = 0.6 + randf() * 0.5; goal = Vector3.INF; path = []
@@ -256,7 +264,7 @@ func _calm(dt: float) -> void:
 		# only one of them goes to look, the others stay put and watch
 		if goal == Vector3.INF and not info.has("holds") and not info.has("civ") and not vip and Game.me.take_scout(self): goal = last_seen; _route_to(goal)
 		if goal == Vector3.INF: yaw_want = _yaw_to(last_seen)
-		if _walk(dt, 1.35 if not (Game.me.snipe and Game.me.alarm_on) else 2.3): return
+		if _walk(dt, 2.5 if info.has("late") else 1.35 if not (Game.me.snipe and Game.me.alarm_on) else 2.3): return
 		speed = 0.0; wait_t += dt; look_yaw = sin(wait_t * 1.6) * 0.8
 		if wait_t > 5.0: say("clear"); Game.me.leave_scout(self); st = S.IDLE; meter = 0.0; look_yaw = 0.0; path = []; goal = Vector3.INF; wait_t = 0.0
 		return
@@ -304,6 +312,7 @@ func _enter_fight(delay: float, at: Vector3) -> void:
 ## the officer has been noticed for certain: most hesitate, a few open fire at once
 func _notice() -> void:
 	last_seen = foe.position
+	if info.has("civ") and Game.me.snipe == null: meter = 0.0; return # only somebody on his way home
 	if Game.me.snipe:
 		if cry <= 0.0 and not Game.me.alarm_on: cry = Game.T.sniper.cry
 		if vip or info.has("civ"): say("who", 3, 4.0, true); meter = 0.9; return
@@ -315,12 +324,16 @@ func _notice() -> void:
 	if fake or randf() > courage * (0.75 if Game.me.alarm_on or dug else 0.3) * Game.D.fire: _start_hold()
 	else: _enter_fight(cfg.react * Game.D.react, last_seen)
 
+## a passer-by runs from the shots and ducks somewhere
+func _scatter(from: Vector3) -> void:
+	var a := Vector3(position.x - from.x, 0, position.z - from.z).normalized(); go(Game.me.free_pos((position + a.rotated(Vector3.UP, randf_range(-0.7, 0.7)) * 16.0).clamp(Vector3(5, 0, 5), Vector3(73, 0, 106))), 3.4); say("flee", 2, 4.0)
+
 ## runs for another room and hides there
 func _flee() -> bool:
 	runs -= 1; var best := Vector3.INF; var bs := 3.0
 	for k in GameAssets.level.rooms:
 		var r: Array = GameAssets.level.rooms[k].rect; var c := Game.me.free_pos(Vector3(lerpf(r[0], r[2], randf_range(0.25, 0.75)), 0, lerpf(r[1], r[3], randf_range(0.25, 0.75)))); var d := c.distance_to(foe.position)
-		if k == Game.me.room_at(position) or d < 5.0: continue
+		if k == Game.me.room_at(position) or d < 5.0 or c.distance_to(position) > 24.0: continue
 		var w := Game.me.find_path(position, c); if w.size() < 2 or w[-1].distance_to(c) > 0.6: continue
 		var a := foe.position; var s := d - position.distance_to(c) * 0.5
 		for i in mini(w.size(), 5): s -= maxf(0.0, 2.5 - w[i].distance_to(a)) * 2.0
@@ -506,6 +519,7 @@ func _shoot(dt: float) -> void:
 # ---------- giving up ----------
 func shouted_at(from: Vector3, aimed: bool, weight := 1.0) -> void:
 	if not active() or shout_cd > 0.0: return
+	if info.has("civ") and Game.me.snipe == null: errand = Vector3.INF; give_up(); return
 	shout_cd = 0.9
 	if st == S.HOLD and stun <= 0.0: # already facing each other: words add up instead of a coin toss
 		pressure += 0.36 * maxf(0.15, 1.15 - courage) * (1.0 if aimed else 0.35) * weight * (1.2 if Game.me.alone(self) else 1.0) * Game.D.yield; nerve += 0.4; return
@@ -548,7 +562,8 @@ func _giveup(dt: float) -> void:
 			if alone_t > 3.2: var q := Game.me.props.gun_for(self, 4.5); relapse = false; if not q.is_empty(): _go_grab(q)
 	if fake and pose == "kneel_up":
 		var p := foe
-		if not _watched(): fake_t -= dt
+		if sham and (p.position.distance_to(position) > 6.5 or not Game.me.clear(eye(), p.head())): return
+		if not _watched(): fake_t -= dt * (1.6 if sham and p.position.distance_to(position) < 3.0 else 1.0)
 		nod_tell()
 		if fake_t <= 0.0:
 			fake = false; if weapon: weapon.visible = true
