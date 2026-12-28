@@ -67,16 +67,19 @@ static func stats(slot: String) -> Dictionary:
 
 ## the rifle of the colleagues: red dot, foregrip, and as quiet as yours
 static func issue(quiet := false) -> Node3D:
-	var k := kit; var q := sniper; sniper = false; kit = kit.duplicate(); kit.merge({"rifle": "rifle", "optic": "dot", "grip": "vert", "laser": "none", "mag": "std", "muzzle": "supp" if quiet else kit.muzzle}, true); var n := build("rifle"); kit = k; sniper = q; return n
+	var k := kit; var q := sniper; sniper = false; kit = kit.duplicate(); kit.merge({"rifle": "rifle", "optic": "dot", "grip": "vert", "laser": "none", "mag": "std", "muzzle": "supp" if quiet else kit.muzzle}, true); var n := build("rifle", true); kit = k; sniper = q; return n
 
 const MODEL := {"x15": "x6", "x25": "x10"} ## the variable scopes wear the tubes of the old ones
-static func build(slot: String) -> Node3D:
+static func build(slot: String, plain := false) -> Node3D:
 	if slot == "taser": var z: Node3D = (load("res://assets/models/taser.glb") as PackedScene).instantiate(); GameAssets.dress(z); return z
 	var K := now(); var w: Dictionary = data()[K[slot]]; var side := slot == "pistol"
-	var root: Node3D = (load("res://assets/models/%s.glb" % w.model) as PackedScene).instantiate()
-	var on := {"mag": K.mag == "std", "magbig": K.mag == "big", "iron": K.optic == "iron"}
+	var root: Node3D = GameAssets.gun(w.model) if plain else (load("res://assets/models/%s.glb" % w.model) as PackedScene).instantiate()
+	var on := {"mag": K.mag == "std" or side or root.find_child("magbig", true, false) == null, "magbig": K.mag == "big" and not side, "iron": K.optic == "iron"}
 	for n in on: var q := root.find_child(n, true, false) as Node3D; if q: q.visible = on[n]
-	var add := func(n: String, p: Vector3): var a: Node3D = (load("res://assets/models/att_%s.glb" % n) as PackedScene).instantiate(); a.position = p; root.add_child(a)
+	var lid := root.find_child("cover", true, false) as Node3D # what sits on the feed cover swings with it
+	if lid: var ir := root.find_child("iron", true, false); if ir: ir.get_parent().remove_child(ir); ir.owner = null; lid.add_child(ir)
+	if side: lid = root.find_child("slide", true, false)
+	var add := func(n: String, p: Vector3): var a: Node3D = (load("res://assets/models/att_%s.glb" % n) as PackedScene).instantiate(); a.position = p; (lid if lid and n != "laser" and p.z > w.muzzle[1] + 0.1 and p.y > 0.03 else root).add_child(a)
 	var op: String = K.p_optic if side else K.optic
 	if op != "iron": add.call(MODEL.get(op, op), Vector3(0, w.optic[0], w.optic[1] + (0.02 if op == "x4" else 0.0)))
 	var mz: String = K.p_muzzle if side else K.muzzle; var mp := Vector3(0, w.muzzle[0], w.muzzle[1])

@@ -12,6 +12,9 @@ func _ready() -> void:
 				for i in 2: await RenderingServer.frame_post_draw
 				get_viewport().get_texture().get_image().save_png(c[1])
 			"call": m.call(c[1])
+			"strip": await _strip(g, c)
+			"left": g.player.gun().n = int(c[1]); g.player._rigs[g.player.cur].left = int(c[1]); g.player._rigs[g.player.cur]._shot = 9.0; g.player._rigs[g.player.cur].bolt = g.player._rigs[g.player.cur]._rest()
+			"nohud": g.hud.visible = false
 			"time": Game.daytime = int(c[1]) # 0 as planned, 1 night, 2 evening sun
 			"mission": m.mission = m.missions[c[1]]
 			"sniper": m.mission = Missions.snipers()[c[1]]
@@ -489,3 +492,19 @@ func _guards(g: Game) -> void:
 		p.fire_held = false
 		if e.done(): n += 1
 	print("GUARDS down %d of %d alarm %s after %.0f s over %s others %d rounds %d near %d" % [n, all, g.alarm_on, g.time - t0, g.over, g.snipe.others, g.snipe.rounds, g.snipe.near])
+
+## contact sheet of a movement: ["strip", file, columns, "reload" or "fire", [seconds...]]; needs --fixed-fps 60
+func _strip(g: Game, c: Array) -> void:
+	var out: Image = null; var t := 0.0; var i := 0; var n: int = c[4].size(); var w := 0; var h := 0
+	RenderingServer.render_loop_enabled = false # only the wanted frames are drawn; no GPU particles in this game
+	if c[3] == "fire": g.player._fired = false; g.player.fire_held = true
+	elif c[3] != "": g.player.act(c[3])
+	while i < n:
+		await get_tree().process_frame; t += 1.0 / 60.0
+		if c[3] == "fire" and t > float(c[5]) if c.size() > 5 else false: g.player.fire_held = false
+		if t < c[4][i]: continue
+		RenderingServer.render_loop_enabled = true; await RenderingServer.frame_post_draw; t += 1.0 / 60.0; var im := get_viewport().get_texture().get_image(); RenderingServer.render_loop_enabled = false
+		if c[3] == "reload": var gr: GunRig = g.player._rigs[g.player.cur]; print("U %d %.2f bolt %.2f L %s %s" % [i, gr._u, gr.bolt, gr.hands.L[0].origin, gr.hands.L[1]])
+		im.convert(Image.FORMAT_RGB8); if out == null: w = im.get_width(); h = im.get_height(); out = Image.create(w * int(c[2]), h * ceili(n / float(c[2])), false, Image.FORMAT_RGB8)
+		out.blit_rect(im, Rect2i(0, 0, w, h), Vector2i(i % int(c[2]) * w, i / int(c[2]) * h)); i += 1
+	RenderingServer.render_loop_enabled = true; g.player.fire_held = false; out.save_png(c[1]); print("STRIP ", c[1])

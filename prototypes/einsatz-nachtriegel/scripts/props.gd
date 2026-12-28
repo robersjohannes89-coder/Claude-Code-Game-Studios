@@ -37,7 +37,7 @@ func break_lamp(i: int, at: Vector3) -> void:
 func add_gun(n: Node3D, kind: String, at: Vector3) -> void: guns.append({"node": n, "kind": kind, "pos": at, "safe": false, "t": g.time})
 ## a spare one that nobody holds yet
 func lay(kind: String, at: Vector3) -> void:
-	var n: Node3D = (load("res://assets/models/%s.glb" % kind) as PackedScene).instantiate(); GameAssets.dress(n); add_child(n); var big := n.find_child("magbig", true, false) as Node3D; if big: big.visible = false
+	var n: Node3D = GameAssets.gun(kind); GameAssets.dress(n); add_child(n); var big := n.find_child("magbig", true, false) as Node3D; if big: big.visible = false
 	n.position = at + Vector3(0, 0.03, 0); n.rotation = Vector3(0, randf() * TAU, PI * 0.5); GameAssets.set_probe(n, GameAssets.light_at(at + Vector3(0, 0.4, 0))); add_gun(n, kind, at); guns[-1].t = -9.0
 func loose() -> Array: return guns.filter(func(q): return not q.safe)
 func secure(q: Dictionary) -> void:

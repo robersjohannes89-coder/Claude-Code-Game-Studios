@@ -188,6 +188,11 @@ const DYN := {
 	"helmet": ["polymer", 4.0, Vector3(0.17, 0.18, 0.15), 1.1, 0.0], "mask": ["sleeve", 1.5, Vector3(0.10, 0.10, 0.11), 1.0, 0.0],
 }
 
+## a weapon for other people: all parts in one piece, that is cheaper to draw
+static func gun(kind: String) -> Node3D:
+	var p := "res://assets/models/%s_w.glb" % kind
+	return (load(p if ResourceLoader.exists(p) else "res://assets/models/%s.glb" % kind) as PackedScene).instantiate()
+
 ## Paint every surface of an imported model with our own materials.
 static func dress(root: Node) -> void:
 	for n in root.find_children("*", "MeshInstance3D", true, false):

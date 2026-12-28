@@ -33,6 +33,7 @@
 "Gib mir mehr Munition 6 Magazine mit. Baue eine Maschinengewehr ein. Meine Kollegen sollen nicht in meine Schussbahn laufen. Bei der Kommunikation mit meinen Teammitgliedern will ich sagen können Ziel ausschalten, damit sie auf das Ziel schießen. Bei den Scharfschützenmissionen will ich die Wachen ausschalten können, solange ich keinen Lärm verursachte."
 "Auch in Missionen in denen es nicht regnet, ist ständig ein regengeräusch zu hören"
 "Baue den Sniper Modus herausfordernder. Beziehe wind und ballistische Eigenschaften mit ein. die Ziele sollen deutlich weiter entfernt sein."
+"Die Waffen aken großer und realistischer sein. Alle Teile sollen beweglich sein und sich wie bei einem tatsächlichen Schuss oder nachladen verhalten."
 
 **Pitch:** Nachts allein in eine Villa: schleichen, solange es still ist, stürmen, wenn es kippt, und die Geiseln lebend herausholen.
 
@@ -105,6 +106,10 @@ Der erste bewaffnete Gegner steht im zweiten Raum. Die Weste fängt wenige Treff
 - [x] Scharfschützeneinsätze: Wachen lautlos ausschalten
 - [x] Regen nur hören, wo es regnet
 - [x] Scharfschützeneinsätze auf 310 bis 450 m mit Ballistik und Wind
+- [x] Waffen größer im Bild, neue Visiere; alle Teile beweglich: Verschluss, Abzug, Hahn, Magazin, Deckel, Gurt
+- [x] Nachladen je Waffentyp: leer oder mit Restmunition, Schrotflinte Patrone für Patrone, MG mit Gurt, Repetierer von Hand
+- [x] Bewegliche Hände mit Fingern
+- [x] Hülsen und leere Magazine fallen und bleiben liegen, auch bei Gegnern und Kollegen
 
 ## Avoid
 - automatisches Schießen, Retro-Look, Heilung, Kontrollpunkte, Browser

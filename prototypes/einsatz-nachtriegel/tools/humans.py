@@ -183,28 +183,6 @@ def person(out,sex,suit,shoes,hair,skin,muscle='average',weight='average',vest=F
             if p.mat in('vest','pouch','helmet','mask'): p.mat='p_'+p.mat
     write_glb(f'{OUT}/people/{out}.glb',{k:v for k,v in {'body':[p for p in P if p.mat not in('hair','brows')],'fine':[p for p in P if p.mat in('hair','brows')]}.items() if v},{"names":[nm(b) for b in KEEP],"parents":[kpar(b) for b in KEEP],"heads":hd})
     print(out,sum(len(p.idx)//3 for p in P),'tris h=',max(p.pos[:,1].max() for p in P)); return {'knuckle':hands,'hand':hf,'eye':float(eye[0][1]*.1-oy)}
-def arms():
-    v0=body('male','max','average',curl_=(0,0,0)); res={}
-    for name,s,c,th in(('hand_grip','R',(62,72,48),(18,34,30)),('hand_fore','L',(38,50,34),(4,12,10))):
-        v=curl(v0,c,s,th); H=heads(v0); w=H['wrist.'+s]; f=H['finger3-1.'+s]-w; f/=np.linalg.norm(f)
-        n=np.cross(H['finger2-1.'+s]-w,H['finger5-1.'+s]-w); n/=np.linalg.norm(n); lean=v0[sk['joints'][sk['bones']['finger3-3.'+s]['tail']]].mean(0)-H['finger3-1.'+s]
-        if np.dot(lean-f*np.dot(lean,f),n)<0: n=-n
-        n-=f*np.dot(n,f); n/=np.linalg.norm(n)
-        # canonical: -Z fingers, -Y palm
-        R=np.stack([np.cross(-n,-f),-n,-f]); 
-        p=((v-w)@R.T); hb=[i for i,b in enumerate(order) if b.endswith('.'+s) and(b.startswith('finger') or b.startswith('wrist') or b.startswith('metac'))]; fb=[i for i,b in enumerate(order) if b in('lowerarm01.'+s,'lowerarm02.'+s)]
-        # straighten the forearm to run along +Z
-        e=(H['lowerarm01.'+s]-w)@R.T; e/=np.linalg.norm(e); z=np.array([0,0,1.]); ax=np.cross(e,z); Rf=rot(ax,np.arccos(np.clip(e@z,-1,1))) if np.linalg.norm(ax)>1e-6 else np.eye(3)
-        k=W[:,fb].sum(1,keepdims=True); p=p*(1-k)+(p@Rf.T)*k
-        fc=BF['body']; wh=W[:,hb].sum(1); wa=wh+W[:,fb].sum(1)
-        a=fc[(wa[fc[:,:,0]]>.6).all(1)]; nr=smooth_normals(p.astype(np.float32),fc[:,:,0].reshape(-1))
-        zc=p[a[:,:,0]][:,:,2].mean(1)
-        def pr(mat,vv,ff):
-            q=mk(mat,vv,BU*np.array([5,5]),ff,RW,True); q.joints=q.weights=None; return q
-        g=pr('glove',p+nr*.022,a[zc<.55]); sl=pr('sleeve',p+nr*(.10+.03*np.sin(p[:,2:3]*7+p[:,0:1]*3)),a[zc>.25])
-        # cuff strap
-        res[name]=[g,sl]
-    write_glb(f'{OUT}/models/hands.glb',res); print('hands',{k:sum(len(p.idx)//3 for p in v) for k,v in res.items()})
 def tex(src,dst,size=1024,ao=None,tint=(1,1,1),sat=1,br=1,alpha=False):
     im=Image.open(f'{TX}/{src}').convert('RGBA' if alpha else 'RGB').resize((size,size),Image.LANCZOS); a=np.asarray(im).astype(float)
     if ao: a[...,:3]*=(np.asarray(Image.open(f'{TX}/{ao}').convert('L').resize((size,size)))[...,None]/255.)**.8
@@ -223,7 +201,7 @@ if __name__=='__main__':
     M['jacket']=person('jacket','male','male_casualsuit05','shoes02','short02','x',curl_=F)
     M['woman']=person('woman','female','female_casualsuit01','shoes01','ponytail01','x',curl_=F)
     M['officer']=person('officer','male','male_casualsuit01','shoes02',None,'x',muscle='max',vest=True,helmet=True,mask=True,curl_=F,police=True)
-    json.dump(M,open(f'{OUT}/people/meta.json','w')); arms()
+    json.dump(M,open(f'{OUT}/people/meta.json','w'))
     tex('male_casualsuit04_diffuse.png','guard_suit.jpg',ao='male_casualsuit04_ao.png',sat=.6,br=.75); tex('male_casualsuit04_normal.png','guard_suit_n.jpg')
     tex('male_casualsuit06_diffuse.png','shooter_suit.jpg',ao='male_casualsuit06_ao.png',sat=.4,br=.6); tex('male_casualsuit06_normal.png','shooter_suit_n.jpg')
     tex('male_worksuit01_diffuse.png','heavy_suit.jpg',ao='male_worksuit01_ao.png',sat=.25,br=.5); tex('male_worksuit01_normal.png','heavy_suit_n.jpg')

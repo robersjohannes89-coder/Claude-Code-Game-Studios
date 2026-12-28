@@ -92,7 +92,7 @@ func setup(k: String, wpn := "") -> void:
 	_arml = [(_rest.loarm_L - _rest.uparm_L).length(), (_rest.hand_L - _rest.loarm_L).length()]
 	if wpn != "":
 		pistol = wpn.begins_with("pistol"); short = wpn in ["pdw", "bullpup"]
-		weapon = (load("res://assets/models/%s.glb" % wpn) as PackedScene).instantiate()
+		weapon = GameAssets.gun(wpn)
 		GameAssets.dress(weapon); skel.add_child(weapon)
 		var big := weapon.find_child("magbig", true, false) as Node3D; if big: big.visible = false
 		muzzle = Vector3(0, 0.03, -0.14) if pistol else Vector3(0, 0.03, TIPS.get(wpn, -0.55))
@@ -237,6 +237,12 @@ func bone(n: String) -> Vector3:
 
 func head_pos() -> Vector3:
 	return bone("head") + (skel.global_transform.basis * skel.get_bone_global_pose(_b.head).basis).y * 0.09
+
+## the spent case, if anybody is near enough to see it
+func spit(gun: String) -> void:
+	var p := Game.me.player; if weapon == null or p == null or p.brass == null or p.position.distance_to(position) > 16.0: return
+	var d: Dictionary = GunRig.data().get(gun, {}); if d.get("action", "") in ["pump", "bolt"]: return
+	var t := weapon.global_transform.orthonormalized(); p.brass.spit(d.get("case", "556"), Transform3D(t.basis, t * GunRig.v(d.get("port", [0.018, 0.03, -0.07]))), t.basis * (GunRig.v(d.get("eject", [2.2, 1.4, 0.6])) * Vector3(randf_range(0.8, 1.2), randf_range(0.8, 1.2), 1.0)))
 
 func muzzle_pos() -> Vector3:
 	return weapon.global_transform * muzzle if weapon else bone("hand_R")

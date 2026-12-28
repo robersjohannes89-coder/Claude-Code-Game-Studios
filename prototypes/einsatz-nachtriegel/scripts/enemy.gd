@@ -172,7 +172,7 @@ func _spray(dt: float, wide: float) -> void:
 	blind_t += dt; yaw_want = _yaw_to(last_seen) + sin(blind_t * 2.1) * wide; aim_pitch = sin(blind_t * 3.3) * 0.14; fire_t -= dt
 	if fire_t > 0.0 or weapon == null: return
 	shots_left -= 1; fire_t = maxf(cfg.rate, 0.13) * randf_range(0.8, 1.9); if info.weapon == "shotgun": fire_t = 0.9
-	var m := muzzle_pos(); flinch = 0.4; Sfx.shot(gunk.sound, m, 4.0, randf_range(0.94, 1.05), Game.me.muffled(position)); Game.me.muzzle_flash(m); Game.me.alarm()
+	var m := muzzle_pos(); flinch = 0.4; Sfx.shot(gunk.sound, m, 4.0, randf_range(0.94, 1.05), Game.me.muffled(position)); Game.me.muzzle_flash(m); spit(info.weapon); Game.me.alarm()
 	var d := (fwd() + Vector3(0, aim_pitch, 0) + Vector3(randfn(0, 0.07), randfn(0, 0.05), randfn(0, 0.07))).normalized(); Game.me.bullet(eye() + fwd() * 0.2, d, self, -1.0, true)
 
 func _breathe(dt: float) -> void:
@@ -516,7 +516,7 @@ func _shoot(dt: float) -> void:
 	burst -= 1; shots_left -= 1; fire_t = cfg.rate if burst > 0 else cfg.gap * randf_range(0.8, 1.3)
 	var p := foe; var m := muzzle_pos(); var o := eye() + fwd() * 0.2
 	flinch = 0.35
-	Sfx.shot(gunk.sound, m, 4.0, randf_range(0.94, 1.05), Game.me.muffled(position)); Game.me.muzzle_flash(m)
+	Sfx.shot(gunk.sound, m, 4.0, randf_range(0.94, 1.05), Game.me.muffled(position)); Game.me.muzzle_flash(m); spit(info.weapon)
 	Game.me.alarm()
 	var tgt := p.position + Vector3(0, 0.95 if p.crouched else 1.3, 0)
 	var sp: float = cfg.spread * Game.D.spread * spread_k * (1.35 if p.moving() else 1.0)

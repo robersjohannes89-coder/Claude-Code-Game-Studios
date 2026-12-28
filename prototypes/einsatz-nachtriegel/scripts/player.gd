@@ -57,7 +57,11 @@ var _run_k := 0.0
 var run_key := false
 var _fired := false
 var _models := {}
-var _hands := {}
+var _hands := {}            ## R, L: FpHand
+var _rigs := {}             ## slot -> GunRig
+var _skin := {}             ## slot or hand -> its meshes
+var brass: Brass
+var reload_len := 1.0
 var _mflash: MeshInstance3D
 var _ml: OmniLight3D
 var C: Dictionary
@@ -76,16 +80,9 @@ func setup(p: Array) -> void:
 	for g in ["rifle", "pistol", "taser"]:
 		var n := Node3D.new(); rig.add_child(n); _models[g] = n
 		n.add_child(Loadout.build(g))
-	var h: Node3D = (load("res://assets/models/hands.glb") as PackedScene).instantiate(); GameAssets.dress(h)
-	for nm in ["hand_grip", "hand_fore"]:
-		var q := h.find_child(nm, true, false) as Node3D
-		for g in ["rifle", "pistol", "taser"]:
-			var d := q.duplicate(); _models[g].add_child(d); _hands[g + nm] = d
-	h.free()
-	_hands["riflehand_grip"].transform = _hand(_v(W.rifle.hand), Vector3(-0.12, -0.16, -1), Vector3(1, 0.1, 0))
-	_hands["riflehand_fore"].transform = _hand(_v(W.rifle.fore), Vector3(0.42, 0.18, -1), Vector3(-0.35, -1, 0))
-	for g in ["pistol", "taser"]: _hands[g + "hand_grip"].transform = _hand(Vector3(0.03, -0.045, 0.115), Vector3(-0.1, -0.12, -1), Vector3(1, 0.1, 0))
-	for g in ["pistol", "taser"]: _hands[g + "hand_fore"].transform = _hand(Vector3(-0.045, -0.085, 0.09), Vector3(0.38, 0.1, -1), Vector3(-1, -0.4, 0))
+	for g in ["rifle", "pistol", "taser"]: _rigs[g] = GunRig.new(_models[g], String(W[g].model), W[g], g); _skin[g] = _models[g].find_children("*", "MeshInstance3D", true, false)
+	for q in ["R", "L"]: var h := FpHand.new(); rig.add_child(h); h.setup(q); _hands[q] = h; _skin[q] = h.find_children("*", "MeshInstance3D", true, false)
+	brass = Brass.new(); Game.me.add_child(brass)
 	for n in rig.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D; mi.layers = 2; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.extra_cull_margin = 2.0
 	_mflash = MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(0.24, 0.24); _mflash.mesh = qm; _mflash.material_override = Game.flash_mat(); _mflash.layers = 2; _mflash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; rig.add_child(_mflash); _mflash.visible = false
@@ -107,6 +104,7 @@ func laser() -> bool: return W[cur].laser_on
 
 func _select(g: String) -> void:
 	cur = g; for k in _models: _models[k].visible = k == g
+	_rigs[g].drawn(); _rigs[g].left = guns[g].n
 
 func look(d: Vector2) -> void:
 	var k: float = C.look * Game.sens * (lerpf(1.0, C.ads_look * (W[cur].fov / 54.0 if W[cur].zoom > 1.0 else 1.0), ads_k))
@@ -118,7 +116,7 @@ func act(a: String) -> void:
 	match a:
 		"reload":
 			var g := gun()
-			if reload_t <= 0.0 and switch_t <= 0.0 and g.mags > 0 and g.n < int(W[cur].mag): reload_t = W[cur].reload; ads = false; _rl = 0
+			if reload_t <= 0.0 and switch_t <= 0.0 and g.mags > 0 and g.n < int(W[cur].mag): var miss := maxi(1, int(W[cur].mag) - g.n); reload_len = float(W[cur].reload) * _rigs[cur].share(miss); reload_t = reload_len; ads = false; _rigs[cur].left = g.n; _rigs[cur].reload(miss)
 		"swap": _draw(_back if cur == "taser" else ("pistol" if cur == "rifle" else "rifle"))
 		"taser": _draw(_back if cur == "taser" else "taser")
 		"team": Game.me.hud.toggle_menu()
@@ -138,7 +136,7 @@ var _back := "rifle"
 func _draw(g: String) -> void:
 	if switch_t > 0.0 or peek: return
 	if cur != "taser": _back = cur
-	_next = g; reload_t = 0.0; switch_t = 0.5; ads = false; Sfx.ui("switch", -6.0)
+	_next = g; reload_t = 0.0; _rigs[cur].stop(); switch_t = 0.5; ads = false; Sfx.ui("switch", -6.0)
 
 func _shout() -> void:
 	if Game.me.shout_cd > 0.0: return
@@ -216,16 +214,21 @@ func _physics_process(dt: float) -> void:
 	if alive: _air(dt); _guns(dt)
 	else: fire_held = false
 
-## what the hands do, one after the other: magazine out, magazine in, action
-var _rl := 0
-func _load_sounds(u: float) -> void:
+## what the moving parts have to say: sounds, jolts, spent cases, an empty magazine that falls
+func _parts(r: GunRig) -> void:
 	var h: String = W[cur].hands
-	if h == "shell":
-		var n := int(W[cur].mag); var last := _rl >= n
-		if u > (0.93 if last else 0.06 + 0.84 * _rl / n) and _rl <= n: Sfx.ui("pump" if last else "shell", -5.0, randf_range(0.94, 1.06)); _rl += 1
-	elif _rl < 3 and u > [0.10, 0.58, 0.86][_rl]:
-		if not (cur == "taser" and _rl == 2): Sfx.ui(h + ["_out", "_in", "_bolt"][_rl], -4.0, randf_range(0.96, 1.04))
-		_rl += 1
+	for e in r.ev:
+		match e:
+			"s:out": Sfx.ui(h + "_out", -4.0, randf_range(0.96, 1.04))
+			"s:in": Sfx.ui(h + "_in", -4.0, randf_range(0.96, 1.04))
+			"s:bolt": Sfx.ui("bolt" if r.busy() else h + "_bolt", -4.0, randf_range(0.96, 1.04))
+			"s:shell": Sfx.ui("shell", -5.0, randf_range(0.94, 1.06)); gun().n = mini(gun().n + 1, int(W[cur].mag))
+			"s:pump": Sfx.ui("pump", -5.0)
+			"jolt": _recv += Vector3(0.7, randf_range(-0.25, 0.25), 0.7)
+			"case":
+				var t := rig.global_transform; var o := t * r.port(); var v := t.basis * (r.throw() * Vector3(randf_range(0.85, 1.2), randf_range(0.8, 1.25), randf_range(0.6, 1.5))) + velocity
+				brass.spit(r.case_kind(), Transform3D(t.basis, o), v)
+			"drop": if r.mag: brass.drop(r.mag, rig.global_transform * r.mag.transform, velocity + rig.global_transform.basis * Vector3(randf_range(-0.2, 0.0), -0.7, 0.1))
 
 func _guns(dt: float) -> void:
 	fire_t -= dt
@@ -234,8 +237,8 @@ func _guns(dt: float) -> void:
 		if b > 0.25 and switch_t <= 0.25: _select(_next)
 		return
 	if reload_t > 0.0:
-		reload_t -= dt; _load_sounds(1.0 - reload_t / float(W[cur].reload))
-		if reload_t <= 0.0: var g := gun(); g.mags -= 1; g.n = int(W[cur].mag)
+		reload_t -= dt
+		if reload_t <= 0.0: var g := gun(); var extra := 1 if g.n > 0 and _rigs[cur].chambers() else 0; g.mags -= 1; g.n = int(W[cur].mag) + extra; _rigs[cur].done(g.n) # the round in the chamber stays there
 		return
 	if not fire_held: _fired = false; return
 	if fire_t > 0.0 or peek or _block > 0.6 or mask_t > 0.0: return
@@ -243,11 +246,10 @@ func _guns(dt: float) -> void:
 	_fired = true
 	var g := gun(); var t: Dictionary = W[cur]
 	if g.n <= 0: Sfx.ui("dry", 0.0); fire_t = 0.35; act("reload"); return
-	g.n -= 1; fire_t = 60.0 / t.rpm
+	g.n -= 1; fire_t = 60.0 / t.rpm; _rigs[cur].left = g.n + 1; _rigs[cur].fire()
 	if cur == "taser": _recv += Vector3(0.5, 0, 0.8); Input.vibrate_handheld(40); Game.me.taser_shot(cam.global_position, (aim_dir() + Vector3(randfn(0, 0.004), randfn(0, 0.004), 0)).normalized(), self); return
-	Game.me.grace = 0.0; Sfx.shot(t.sound + ("_s" if t.suppressed else ""), Vector3.INF, 0.0, randf_range(0.97, 1.03) * float(t.get("pitch", 1.0))); if kit_is("shotgun"): Sfx.ui("pump", -5.0)
+	Game.me.grace = 0.0; Sfx.shot(t.sound + ("_s" if t.suppressed else ""), Vector3.INF, 0.0, randf_range(0.97, 1.03) * float(t.get("pitch", 1.0)))
 	if Loadout.sniper and cur == "rifle":
-		if not t.has("semi"): get_tree().create_timer(0.32).timeout.connect(func(): Sfx.ui("bolt", -4.0))
 		if Game.me.snipe: Game.me.snipe.fired(t.suppressed)
 	Input.vibrate_handheld(18)
 	var sp: float = lerpf(t.spread_hip * (1.5 if moving() else 1.0), t.spread_ads, ads_k) + choke * 0.06
@@ -348,16 +350,14 @@ func _process(dt: float) -> void:
 	p.y += sin(Game.me.time * 1.3) * 0.0015 * (1.0 - e * 0.6)
 	if mask_t > 0.0: var s := sin(PI * mask_t / 0.95); p.y -= 0.26 * s; r.x -= 0.5 * s
 	if switch_t > 0.0: var s := 1.0 - absf(switch_t - 0.25) / 0.25; p.y -= 0.24 * s; r.x -= 0.7 * s
-	var lh := 0.0
-	if reload_t > 0.0:
-		var u: float = 1.0 - reload_t / W[cur].reload; var s := sin(PI * clampf(u, 0, 1)); s = minf(1.0, s * 1.8); p += Vector3(-0.02, -0.045, 0.03) * s; r += Vector3(0.28, 0.12, 0.42) * s; lh = maxf(0.0, sin(PI * clampf((u - 0.08) / 0.8, 0, 1)))
+	var gr: GunRig = _rigs[cur]; gr.tick(dt, fire_held and switch_t <= 0.0, ads, 1.0 - reload_t / reload_len if reload_t > 0.0 else -1.0); _parts(gr); var hd := gr.hold(); p += hd[0]; r += hd[1]
 	rig.position = p; rig.rotation = r
 	# the lamp is dimmed on near surfaces, the way eyes adapt
 	var near := Game.me.ray(cam.global_position, cam.global_position + aim_dir() * 9.0, 1 | 2 | 8 | Game.GND)
 	_near = lerpf(_near, 9.0 if near.is_empty() else (near.position - cam.global_position).length(), 1.0 - exp(-dt * 7.0)); torch.light_energy = lerpf(0.75, 8.5, clampf(_near / 9.0, 0.0, 1.0))
-	var hf: Node3D = _hands[cur + "hand_fore"]; var home := _v(W[cur].fore)
-	hf.position = home + Vector3(-0.02, -0.20, 0.10) * lh
+	for q in ["R", "L"]: _hands[q].transform = gr.hands[q][0]; _hands[q].pose(gr.hands[q][1], dt); _hands[q].elbow(cam.global_transform * Vector3(0.30 if q == "R" else -0.30, -0.34, 0.22), dt)
 	_mflash.position = W[cur].tip
 	_mflash.visible = _ml.light_energy > (0.3 if W[cur].suppressed else 2.5); _ml.light_energy = move_toward(_ml.light_energy, 0.0, dt * 90.0)
 	var l := GameAssets.light_at(cam.global_position - Vector3(0, 0.3, 0)) * 0.75 + Vector3.ONE * (0.016 + (0.02 if torch_on else 0.0) + _ml.light_energy * 0.12)
-	GameAssets.set_probe(rig, l, GameAssets.sun_at(cam.global_position))
+	var sv := GameAssets.sun_at(cam.global_position)
+	for q in [cur, "R", "L"]: for m in _skin[q]: m.set_instance_shader_parameter("probe", l); m.set_instance_shader_parameter("sunv", sv)

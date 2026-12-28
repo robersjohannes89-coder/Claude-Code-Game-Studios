@@ -30,6 +30,11 @@ def tangents(p,n,uv,i):
     # glTF uses V down: bitangent sign flips against our V-down uv maths
     return np.concatenate([ta,-w[:,None]],1).astype(np.float32)
 
+def quat(R):
+    """rotation matrix -> [x,y,z,w]"""
+    K=np.array([[R[0,0]-R[1,1]-R[2,2],0,0,0],[R[0,1]+R[1,0],R[1,1]-R[0,0]-R[2,2],0,0],[R[0,2]+R[2,0],R[1,2]+R[2,1],R[2,2]-R[0,0]-R[1,1],0],[R[2,1]-R[1,2],R[0,2]-R[2,0],R[1,0]-R[0,1],R[0,0]+R[1,1]+R[2,2]]])/3
+    q=np.linalg.eigh(K)[1][:,-1]; q=-q if q[3]<0 else q; return [float(x) for x in q]
+
 def write_glb(path, meshes, skeleton=None, tan=True):
     """meshes: {name:[Prim]}, skeleton: {names,parents,heads(world)}"""
     buf=bytearray(); views=[]; accs=[]; mats=[]; matid={}
@@ -46,13 +51,16 @@ def write_glb(path, meshes, skeleton=None, tan=True):
     skin=None
     if skeleton:
         base=len(nodes); H=np.asarray(skeleton["heads"],np.float32); P=skeleton["parents"]
+        G=np.asarray(skeleton.get("rots",np.tile(np.eye(3),(len(P),1,1))),float) # global rest rotations, columns = bone axes
         for i,n in enumerate(skeleton["names"]):
-            t=H[i]-(H[P[i]] if P[i]>=0 else 0)
+            Gp=G[P[i]] if P[i]>=0 else np.eye(3); t=Gp.T@(H[i]-(H[P[i]] if P[i]>=0 else 0))
             nodes.append({"name":n,"translation":[float(x) for x in t]})
+            if "rots" in skeleton: nodes[-1]["rotation"]=quat(Gp.T@G[i])
         for i,p in enumerate(P):
             if p>=0: nodes[base+p].setdefault("children",[]).append(base+i)
             else: roots.append(base+i)
-        ibm=np.tile(np.eye(4,dtype=np.float32),(len(P),1,1)); ibm[:,3,:3]=-H
+        ibm=np.tile(np.eye(4,dtype=np.float32),(len(P),1,1))
+        for i in range(len(P)): M=np.eye(4); M[:3,:3]=G[i].T; M[:3,3]=-G[i].T@H[i]; ibm[i]=M.T # column major
         skin=[{"joints":[base+i for i in range(len(P))],"inverseBindMatrices":acc(ibm.reshape(-1,16),5126,"MAT4")}]
     for name,prims in meshes.items():
         pj=[]

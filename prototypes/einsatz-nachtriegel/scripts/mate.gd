@@ -276,7 +276,7 @@ func _shoot(at: Vector3) -> void:
 		if x.dead: continue
 		var cp := Geometry3D.get_closest_points_between_segments(o, o + d * 40.0, x.node.bone("hips"), x.node.head_pos())
 		if cp[0].distance_to(cp[1]) < 0.4: _burst = 0; _fire = 0.4; return
-	flinch = 0.3; var m := muzzle_pos(); Sfx.shot("rifle_s" if quiet else "rifle", m, 4.0, randf_range(0.95, 1.04), g.muffled(position)); if not quiet: g.muzzle_flash(m)
+	flinch = 0.3; var m := muzzle_pos(); Sfx.shot("rifle_s" if quiet else "rifle", m, 4.0, randf_range(0.95, 1.04), g.muffled(position)); spit("rifle"); if not quiet: g.muzzle_flash(m)
 	g.noise(position, 26.0 * (float(Game.T.suppressor.noise) if quiet else 1.0), true)
 	g.bullet(o, d, self, c.damage)
 
