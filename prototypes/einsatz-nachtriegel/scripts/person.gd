@@ -273,6 +273,7 @@ func drop_weapon(world: Node3D) -> Vector3:
 	var tw := w.create_tween().set_parallel()
 	var to := Vector3(t.origin.x, 0, t.origin.z) - global_transform.basis.z * 0.35
 	if Game.me and not Game.me.clear(global_position + Vector3(0, 0.9, 0), to + Vector3(0, 0.3, 0)): to = Vector3(global_position.x, 0, global_position.z) + global_transform.basis.x * 0.3 # not into the wall
+	if Game.me and not Game.me.walkable(to): to = Game.me.free_pos(to if Game.me.room_at(to) == Game.me.room_at(global_position) else global_position) # never where nobody can pick it up
 	to.y = GameAssets.ground(to) + 0.025
 	tw.tween_property(w, "global_position", to, 0.45).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	tw.tween_property(w, "rotation", Vector3(0, randf() * TAU, PI * 0.5), 0.45)
