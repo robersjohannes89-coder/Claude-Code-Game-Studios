@@ -7,7 +7,8 @@ def paint(x,z,slope):
     n=noise2(x,z,2.2,11)*.6+noise2(x,z,.9,12)*.4; tr=ss(2.6,.5,np.abs(x-(43-np.clip(z-34,0,80)*.09+3*np.sin(z*.07)))+(n-.5)*1.6)*(z>30); yard=(z<34)&(x>14)&(x<71)&(z>3); rut=.75+.25*np.abs(np.sin(2.2*(x-(43-np.clip(z-34,0,80)*.09+3*np.sin(z*.07)))))
     g=np.stack([.80+.45*n,.92+.35*n,.72+.25*n],-1); t=np.array([1.75,1.45,1.15])*rut[...,None] if np.ndim(x) else 1; g=g*(1-tr[...,None])+t*tr[...,None]
     return np.where(yard,'gravel','field'),np.where(yard[...,None],np.stack([.8+.4*n]*3,-1),g)
-CLEAR+=[(11,61,2.6),(12,58,2.2),(13.5,55.5,2),(68,65,2.6),(65.5,62.5,2.2),(63.5,60,2)]
+ZC,GAP,RISE,DEEP=36,264,20,8 # the valley between the farm and the wood
+CLEAR+=[(11,61,2.6),(12,58,2.2),(13.5,55.5,2),(68,65,2.6),(65.5,62.5,2.2),(63.5,60,2)]+[(a+(39-a)*.0009*k,b-k,1.8) for a,b in((11,61),(68,65)) for k in range(2,28)]
 # house
 bx('plaster_cream',(24,0,5),(38,3.4,14),.03,.8); solid((24,0,5),(38,6,14)); bx('stone',(23.9,0,4.9),(38.1,.5,14.1),.02,1)
 for s,z in((1,14.6),(-1,4.4)): quad('roof',(23.4,3.25,z) if s>0 else (38.6,3.25,z),(15.2*s,0,0),(0,3.1,-5.1*s),.9); quad('planks',(38.6,3.2,z) if s>0 else (23.4,3.2,z),(-15.2*s,0,0),(0,3.1,-5.1*s),1.5)
@@ -36,4 +37,4 @@ wallrow(36,49,43,50,1.0)
 for a in((18,46,27,53),(28,59,37,66),(44,51,54,57),(56,45,64,51),(38,68,50,76),(4,72,18,80),(8,57,14,63),(65,61,71,68),(58,74,70,82),(22,78,34,86)): grass(*a)
 grass(16,35,70,70,.5,False)
 VAN=[(11,61),(68,65)]; START=[(40,104),(10,104),(70,104)]
-forest(150,lambda x,z:(z>74 and abs(x-(43-(z-34)*.09+3*np.sin(z*.07)))>2.2 and all(np.hypot(x-a,z-b)>3.5 for a,b in START) and all(np.hypot(x-a,z-b)>12 for a,b in VAN)) or (z<3.4) or (x<12 and z<48) or (x>74 and z<52))
+forest(150,lambda x,z:(z>74 and abs(x-(43-(z-34)*.09+3*np.sin(z*.07)))>2.2 and all(np.hypot(x-a,z-b)>3.5 for a,b in START) and all(np.hypot(x-a,z-b)>12 for a,b in VAN)) or (z<3.4) or (x<12 and z<35) or (x>74 and z<35))

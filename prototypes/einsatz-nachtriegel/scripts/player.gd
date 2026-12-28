@@ -70,7 +70,7 @@ func setup(p: Array) -> void:
 	collision_layer = 32; collision_mask = 1 | 2 | 4 | 16
 	_cs = CollisionShape3D.new(); _shape = CapsuleShape3D.new(); _shape.radius = 0.26; _shape.height = 1.75; _cs.shape = _shape; _cs.position.y = 0.875; add_child(_cs)
 	position = Vector3(p[0], 0.02 + GameAssets.ground(Vector3(p[0], 0, p[1])), p[1]); yaw = deg_to_rad(p[2]); _pp = position; _pc = position
-	cam = Camera3D.new(); cam.near = 0.03; cam.far = 160.0 if Loadout.sniper else (85.0 if GameAssets.level.has("open") else 60.0 if GameAssets.level.get("yard", true) else 170.0); cam.fov = 72.0; cam.cull_mask = 0xFFFFF; cam.top_level = true; add_child(cam); cam.current = true
+	cam = Camera3D.new(); cam.near = 0.03; cam.far = 900.0 if Loadout.sniper else (85.0 if GameAssets.level.has("open") else 60.0 if GameAssets.level.get("yard", true) else 170.0); cam.fov = 72.0; cam.cull_mask = 0xFFFFF; cam.top_level = true; add_child(cam); cam.current = true
 	torch = GameAssets.make_torch(); cam.add_child(torch); torch.position = Vector3(0.08, -0.08, -0.25)
 	rig = Node3D.new(); cam.add_child(rig)
 	for g in ["rifle", "pistol", "taser"]:
@@ -90,7 +90,7 @@ func setup(p: Array) -> void:
 		var mi := n as MeshInstance3D; mi.layers = 2; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.extra_cull_margin = 2.0
 	_mflash = MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(0.24, 0.24); _mflash.mesh = qm; _mflash.material_override = Game.flash_mat(); _mflash.layers = 2; _mflash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; rig.add_child(_mflash); _mflash.visible = false
 	_ml = OmniLight3D.new(); _ml.light_color = Color(1, 0.75, 0.42); _ml.omni_range = 9.0; _ml.light_energy = 0.0; cam.add_child(_ml); _ml.position = Vector3(0, 0, -0.7)
-	_select("rifle")
+	_select("rifle"); set_zoom(1)
 
 static func _v(a: Array) -> Vector3: return Vector3(a[0], a[1], a[2])
 static func _hand(pos: Vector3, fingers: Vector3, back: Vector3) -> Transform3D:
@@ -195,7 +195,7 @@ func _physics_process(dt: float) -> void:
 	velocity = velocity.lerp(Vector3(w.x, 0, w.z), 1.0 - exp(-dt * float(C.accel))); velocity.y = -2.0
 	var was := position; move_and_slide()
 	if Game.me.snipe:
-		position.x = clampf(position.x, -1.8, 79.8); position.z = clampf(position.z, 1.2, 108.8); var to := Game.on_ground(position)
+		position.x = clampf(position.x, -1.8, 79.8); var south := GameAssets.gap_z + GameAssets.gap + 1.5 if GameAssets.gap > 0.0 else 1.2; position.z = clampf(position.z, south, GameAssets.gap + 108.8); var to := Game.on_ground(position)
 		if to.y > was.y + 0.004 and Game.steep(to): to = Game.on_ground(Vector3(to.x, 0, was.z)); if Game.steep(to) and to.y > was.y: to = Game.on_ground(Vector3(was.x, 0, position.z)); if Game.steep(to) and to.y > was.y: to = Game.on_ground(was)
 		position = to; puff = move_toward(puff, 1.0 if sprinting else 0.0, dt * (0.22 if sprinting else 0.12))
 	else: position.y = maxf(position.y, 0.0)
@@ -212,6 +212,7 @@ func _physics_process(dt: float) -> void:
 			var fl := Game.me.floor_at(position)
 			Sfx.ui("step_%s%d" % [fl, randi() % 4], linear_to_db(clampf(loud, 0.08, 1.0)) - 10.0, randf_range(0.94, 1.05))
 			Game.me.noise(position, loud * loud * (4.2 if fl != "carpet" else 2.2))
+	if measuring > 0.0: measuring -= dt; if measuring <= 0.0 and alive: _measured()
 	if alive: _air(dt); _guns(dt)
 	else: fire_held = false
 
@@ -251,23 +252,64 @@ func _guns(dt: float) -> void:
 	Input.vibrate_handheld(18)
 	var sp: float = lerpf(t.spread_hip * (1.5 if moving() else 1.0), t.spread_ads, ads_k) + choke * 0.06
 	_recv += Vector3(1.6, randf_range(-0.5, 0.5), 1.9) * (float(t.recoil) / 0.017 if cur == "rifle" else 1.5) * lerpf(1.0, 0.55, ads_k)
-	_kick += Vector2(randf_range(-0.35, 0.35), 1.0) * t.recoil * (0.75 if crouched else 1.0)
+	var held := (0.08 if prone else (0.3 if crouched else 0.6)) if long_gun() else (0.75 if crouched else 1.0) # lying behind the long rifle one sees the strike
+	_kick += Vector2(randf_range(-0.35, 0.35), 1.0) * t.recoil * held
 	_mflash.visible = true; _mflash.rotation.z = randf() * TAU; _mflash.scale = Vector3.ONE * randf_range(0.7, 1.2) * (0.3 if t.suppressed else 1.0); _ml.light_energy = 0.8 if t.suppressed else 5.0
 	Game.me.shots += 1; var hush: bool = Game.me.snipe != null and t.suppressed; Game.me.team.hot = 2.5; Game.me.noise(position, minf(t.noise, 8.0) if hush else float(t.noise), not hush)
-	for i in int(t.pellets): Game.me.bullet(cam.global_position, (aim_dir() + Vector3(randfn(0, sp), randfn(0, sp), randfn(0, sp)) * 0.6).normalized(), null)
+	for i in int(t.pellets):
+		var dir := (aim_dir() + Vector3(randfn(0, sp), randfn(0, sp), randfn(0, sp)) * 0.6).normalized()
+		if long_gun(): Game.me.launch(cam.global_position, dir, t, elev)
+		else: Game.me.bullet(cam.global_position, dir, null)
+
+# ---------- the long rifle: turret, zoom, range ----------
+var elev := 0.0              ## turret, mil above the 100 m zero
+var zoom_i := 1              ## step of the variable scope
+var range_m := -1.0          ## last measurement, held until the next one
+var range_new := false       ## true once a measurement has been taken
+var solution := ""           ## what the ballistic computer makes of it
+var measuring := 0.0
+func long_gun() -> bool: return Game.me.snipe != null and cur == "rifle" and W.rifle.has("v0")
+func set_zoom(i: int) -> void:
+	if not W.rifle.has("steps"): return
+	var l: Array = W.rifle.steps; zoom_i = clampi(i, 0, l.size() - 1); W.rifle.zoom = float(l[zoom_i]); W.rifle.fov = 83.0 / float(l[zoom_i])
+func zoom_by(n: int) -> void:
+	var was := zoom_i; set_zoom(zoom_i + n); if was != zoom_i: Sfx.ui("dry", -16.0, 1.6)
+func set_elev(v: float) -> void:
+	var was := elev; elev = clampf(snappedf(v, 0.1), 0.0, 15.0); if absf(was - elev) > 0.01: Sfx.ui("dry", -18.0, 2.2)
+func elev_by(n: int) -> void: set_elev(elev + n * 0.1)
+func measure() -> void:
+	if measuring > 0.0 or not long_gun(): return
+	measuring = 0.6; Sfx.ui("beep", -20.0, 1.5)
+func _measured() -> void:
+	var o := cam.global_position; var d := aim_dir(); var r := Game.me.range_to(o, d); range_new = true; solution = ""
+	range_m = -1.0 if r < 0.0 else roundf(r + randf_range(-1.0, 1.0)); Sfx.ui("beep", -18.0, 2.0)
+	if range_m < 0.0 or not Sniper.computer: return
+	# it only knows the wind where he lies, so it is only roughly right
+	var w := Game.me.snipe.wind(position); var s := Ballistic.solve(W.rifle, o, o + d * range_m, func(_q): return w)
+	var side := "" if absf(s.hold) < 0.05 else (" rechts" if s.hold > 0 else " links")
+	solution = ("nötig: Höhe %.1f · Wind ~%.1f%s" % [clampf(s.elev, 0.0, 15.0), absf(s.hold), side]).replace(".", ",")
+
+## how far the aim wanders at rest (rad), before breath and pulse
+func sway_amp() -> float:
+	var S: Dictionary = Game.T.sniper; var a: float = S.sway_prone if prone else (S.sway_crouch if crouched else S.sway_stand)
+	if cur == "rifle":
+		var pod: bool = Loadout.kit.s_pod == "bipod"
+		if prone and not pod: a *= 1.35
+		if crouched and not prone and pod: a *= 0.55
+		a *= float(W.rifle.get("sway", 1.0))
+	return a
 
 ## the crosshair is never quite still: stance, bipod, pulse and a held breath decide how much
 var _spent := 0.0
 func _wander(dt: float) -> void:
 	if Game.me.snipe == null: return
-	var S: Dictionary = Game.T.sniper; var a: float = (S.sway_prone if prone else (S.sway_crouch if crouched else S.sway_stand)) * ads_k; var t := Game.me.time
-	if crouched and Loadout.kit.s_pod == "bipod" and cur == "rifle": a *= 0.55
+	var S: Dictionary = Game.T.sniper; var a := sway_amp() * ads_k; var t := Game.me.time
 	if moving(): a *= 2.2
 	a *= 1.0 + puff * 1.6
 	var can := hold_b and ads_k > 0.8 and breath > 0.0 and _spent <= 0.0; _spent -= dt
 	if can:
 		if breath >= 1.0: Sfx.ui("breath_in", -9.0)
-		breath -= dt / float(S.breath); a *= 0.12
+		breath -= dt / float(S.breath); a *= float(S.sway_hold)
 		if breath <= 0.0: _spent = 2.6; Sfx.ui("breath_out", -6.0)
 	else: breath = minf(1.0, breath + dt * 0.3)
 	if _spent > 0.0: a *= 1.7
@@ -278,8 +320,8 @@ func _process(dt: float) -> void:
 	ads_k = move_toward(ads_k, 1.0 if ads and _block < 0.4 and switch_t <= 0.0 else 0.0, dt * float(W[cur].ads_t))
 	flash = move_toward(flash, 0.0, dt * (0.12 if flash > 0.6 else 0.3)); hurt = move_toward(hurt, 0.0, dt * 0.8); _sway = _sway.lerp(Vector2.ZERO, 1.0 - exp(-dt * 9.0))
 	var k := _kick * (1.0 - exp(-dt * 16.0)); _kick -= k; pitch = clampf(pitch + k.y, -1.35, 1.35); yaw += k.x * 0.4
-	# recoil spring
-	_recv += (-_rec * 260.0 - _recv * 24.0) * dt; _rec += _recv * dt
+	# recoil spring (long frames would make it swing itself up)
+	var rdt := minf(dt, 0.04); _recv += (-_rec * 260.0 - _recv * 24.0) * rdt; _rec += _recv * rdt
 	var e := ads_k * ads_k * (3.0 - 2.0 * ads_k)
 	_wander(dt)
 	var bobk := clampf(Vector2(velocity.x, velocity.z).length() / 2.7, 0.0, 1.0)
@@ -292,6 +334,7 @@ func _process(dt: float) -> void:
 	_run_k = move_toward(_run_k, 1.0 if sprinting else 0.0, dt * 5.0)
 	cam.global_position = _pp.lerp(_pc, Engine.get_physics_interpolation_fraction()) + Vector3(0, _eye, 0) + Basis(Vector3.UP, yaw) * alt * (1.0 - e * 0.7)
 	cam.rotation = Vector3(pitch + drift.y + _rec.x * 0.02, yaw + drift.x, sin(_bob * 0.5) * 0.003 * bobk + sin(Game.me.time * 2.2) * 0.035 * choke + (0.0 if hp > 0.0 else 0.6))
+	cam.near = 1.2 if scoped and Game.me.snipe else 0.03 # through the glass nothing is close: depth stays exact at 450 m
 	cam.fov = lerpf(72.0, W[cur].fov if scoped or W[cur].zoom == 1.0 else 48.0, e)
 	# push the weapon back from walls
 	var hit := Game.me.ray(cam.global_position, cam.global_position + aim_dir() * 0.72, 1 | 2 | 4 | 8)

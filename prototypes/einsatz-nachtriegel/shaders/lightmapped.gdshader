@@ -11,7 +11,7 @@ void fragment() {
 	vec2 uv = UV * uv_scale;
 	vec3 a = texture(tex_a, uv).rgb * tint;
 	vec3 n = texture(tex_n, uv).rgb; n.b = clamp(n.b * rough_mul, 0.05, 1.0); float me = metal;
-	layers(a, n, me, flat_uv(wp, wn), wp.y, wn.y);
+	layers(a, n, me, flat_uv(wp, wn), wp.y, wn.y, 1.0);
 	vec3 e = baked(texture(lightmap, UV2), wn);
 	ALBEDO = a; ROUGHNESS = n.b; METALLIC = me;
 	vec3 nm = vec3(n.rg * 2.0 - 1.0, 0.0);

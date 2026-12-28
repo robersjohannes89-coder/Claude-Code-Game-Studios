@@ -16,13 +16,14 @@ static func snipers() -> Array:
 	for c in J.missions: var m: Dictionary = c.duplicate(true); m.kind = J.maps[c.map].name; l.append(_frame(m, J))
 	return l
 static func _frame(m: Dictionary, J: Dictionary) -> Dictionary:
-	var M: Dictionary = J.maps[m.map]; m.cfg = {"spot": m.spot, "start": m.start}; m.look = J.looks[m.body][0]; m.where = M.spots[m.spot][3]; m.spot = M.spots[m.spot]; m.start = M.starts[m.start]; m.car = M.car
+	var M: Dictionary = J.maps[m.map]; m.cfg = {"spot": m.spot, "start": m.start}; m.look = J.looks[m.body][0]; m.where = M.spots[m.spot][3]; m.spot = M.spots[m.spot]; m.start = M.starts[m.start]; m.car = M.car; m.flags = M.get("flags", [])
 	m.merge({"goals": ["sniper"], "radio": "sn_start", "hostages": [], "objects": [], "enemies": []}, true); return m
 static func random_sniper(level: int, sd := 0) -> Dictionary:
 	var r := RandomNumberGenerator.new(); r.seed = sd if sd else int(Time.get_unix_time_from_system() * 1000.0); var J := _sj(); var mn: String = J.maps.keys()[r.randi() % 2]; var M: Dictionary = J.maps[mn]
 	var m := {"id": "zufall_s", "map": mn, "kind": "Zufallsauftrag", "spot": r.randi() % M.spots.size(), "start": r.randi() % M.starts.size(), "body": J.looks.keys()[r.randi() % J.looks.size()], "posts": 2 + level, "patrols": 2 + level, "civs": r.randi() % 3, "depart": 560 - level * 70 - r.randi() % 60}
 	m.title = ["Langer Atem", "Schwarzes Glas", "Eine Kugel", "Nordwind", "Kaltes Auge", "Letzter Gang", "Fadenkreuz", "Tote Stunde"][r.randi() % 8]; m.brief = [M.name + ". %d Bewaffnete, davon %d auf Streife." % [m.posts + m.patrols + 1, m.patrols], "Ort, Ziel, Streifen und Abfahrt werden jedes Mal neu gemischt."]
 	if r.randf() < 0.4: m.time = "gold"
+	m.wind = [[1, 3], [2, 5], [4, 8]][level]
 	return _frame(m, J)
 ## who stands and walks where tonight
 static func cast(m: Dictionary) -> Dictionary:

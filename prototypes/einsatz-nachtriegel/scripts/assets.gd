@@ -24,8 +24,26 @@ static func load_level(n := "villa", evening := false) -> void:
 	_p = level.probes; var su: Dictionary = level.get("sun", {}); _vis = PackedFloat32Array(su.get("vis", []))
 	sun = Vector3(su.dir[0], su.dir[1], su.dir[2]) if gold else Vector3.UP; sun_col = Vector3(su.col[0], su.col[1], su.col[2]) if gold else Vector3.ZERO; if level.has("off_tint"): _off_tint = Vector3(level.off_tint[0], level.off_tint[1], level.off_tint[2])
 	RenderingServer.global_shader_parameter_set("sun_dir", sun); RenderingServer.global_shader_parameter_set("sun_col", sun_col); RenderingServer.global_shader_parameter_set("off_tint", _off_tint); RenderingServer.global_shader_parameter_set("rain", 0.0 if gold or n in DRY else 1.0)
+	var gp: Dictionary = level.get("gap", {}); gap_z = gp.get("z", 0.0); gap = gp.get("len", 0.0)
+	_far = level.get("far", {}); _fh = PackedFloat32Array(_far.get("h", []))
 	_off = PackedFloat32Array(_p.get("off", [])); _make_dim()
 	_probe = PackedFloat32Array(_p.rgb); _h = PackedFloat32Array(level.height.h) if level.has("height") else PackedFloat32Array()
+
+## A valley between two blocks (sniper maps): baked grids are folded, they skip it.
+static var gap_z := 0.0            ## where the north block ends
+static var gap := 0.0              ## how wide the valley is, 0 = none
+static var _far := {}
+static var _fh: PackedFloat32Array
+## world z -> z of the folded grids
+static func fold(z: float) -> float:
+	if gap == 0.0 or z <= gap_z: return z
+	return z - gap if z >= gap_z + gap else gap_z
+static func unfold(z: float) -> float: return z if gap == 0.0 or z <= gap_z else z + gap
+## the land anywhere: the baked blocks, and the coarse heights around and between them
+static func land(p: Vector3) -> float:
+	if _fh.is_empty() or (p.x >= -3.0 and p.x <= 81.0 and (p.z >= 0.0 and p.z <= gap_z or p.z >= gap_z + gap + 1.0 and p.z <= 110.0 + gap)): return ground(p)
+	var st: float = _far.step; var nx := int(_far.nx); var fx := clampf((p.x - _far.x0) / st, 0.0, nx - 1.001); var fz := clampf((p.z - _far.z0) / st, 0.0, _far.nz - 1.001); var x := int(fx); var z := int(fz); fx -= x; fz -= z; var i := z * nx + x
+	return lerpf(lerpf(_fh[i], _fh[i + 1], fx), lerpf(_fh[i + nx], _fh[i + nx + 1], fx), fz)
 
 ## Lamps that can be shot. Each fitting knows its share of the light at every place (baked by tools/villa.py).
 static var _off: PackedFloat32Array
@@ -69,12 +87,12 @@ static var _room: ImageTexture
 ## 1 = all lamps around here burn, 0 = none
 static func lit(p: Vector3) -> float:
 	if _off.is_empty(): return 1.0
-	var i := clampi(roundi((p.z - _p.z0) / _p.step), 0, int(_p.nz) - 1) * int(_p.nx) + clampi(roundi((p.x - _p.x0) / _p.step), 0, int(_p.nx) - 1)
+	var i := clampi(roundi((fold(p.z) - _p.z0) / _p.step), 0, int(_p.nz) - 1) * int(_p.nx) + clampi(roundi((p.x - _p.x0) / _p.step), 0, int(_p.nx) - 1)
 	return maxf(_k[i], clampf(_off[i + int(_p.nx) * int(_p.nz)] * 7.0, 0.0, 1.0)) if gold else _k[i] # by day the windows are enough to see
 ## 1 = full sun, 0 = shade
 static func sun_at(p: Vector3) -> float:
 	if _vis.is_empty(): return 0.0
-	var fx := clampf((p.x - _p.x0) / _p.step, 0, _p.nx - 1.001); var fz := clampf((p.z - _p.z0) / _p.step, 0, _p.nz - 1.001); var nx := int(_p.nx); var x := int(fx); var z := int(fz); fx -= x; fz -= z
+	var fx := clampf((p.x - _p.x0) / _p.step, 0, _p.nx - 1.001); var fz := clampf((fold(p.z) - _p.z0) / _p.step, 0, _p.nz - 1.001); var nx := int(_p.nx); var x := int(fx); var z := int(fz); fx -= x; fz -= z
 	var i := (nx * int(_p.nz) if p.y - ground(p) > 0.9 else 0) + z * nx + x
 	return lerpf(lerpf(_vis[i], _vis[i + 1], fx), lerpf(_vis[i + nx], _vis[i + nx + 1], fx), fz)
 
@@ -82,7 +100,7 @@ static func sun_at(p: Vector3) -> float:
 static var _h: PackedFloat32Array
 static func ground(p: Vector3) -> float:
 	if _h.is_empty(): return 0.0
-	var H: Dictionary = level.height; var fx := clampf(p.x - H.x0, 0, H.nx - 1.001); var fz := clampf(p.z - H.z0, 0, H.nz - 1.001); var x := int(fx); var z := int(fz); fx -= x; fz -= z; var n := int(H.nx); var i := z * n + x
+	var H: Dictionary = level.height; var fx := clampf(p.x - H.x0, 0, H.nx - 1.001); var fz := clampf(fold(p.z) - H.z0, 0, H.nz - 1.001); var x := int(fx); var z := int(fz); fx -= x; fz -= z; var n := int(H.nx); var i := z * n + x
 	return lerpf(lerpf(_h[i], _h[i + 1], fx), lerpf(_h[i + n], _h[i + n + 1], fx), fz)
 static func in_grass(p: Vector3) -> bool:
 	for r in level.get("grass", []): if p.x > r[0] and p.x < r[2] and p.z > r[1] and p.z < r[3]: return true
@@ -91,7 +109,7 @@ static func in_grass(p: Vector3) -> bool:
 ## Baked light (linear RGB) at a point, for things that move.
 static func light_at(p: Vector3) -> Vector3:
 	var fx := clampf((p.x - _p.x0) / _p.step, 0, _p.nx - 1.001)
-	var fz := clampf((p.z - _p.z0) / _p.step, 0, _p.nz - 1.001)
+	var fz := clampf((fold(p.z) - _p.z0) / _p.step, 0, _p.nz - 1.001)
 	var nx := int(_p.nx); var nz := int(_p.nz)
 	var x := int(fx); var z := int(fz); fx -= x; fz -= z
 	var lay := clampf((p.y - ground(p) - 0.4) / 1.0, 0, 1)
@@ -199,6 +217,7 @@ static func make_env() -> WorldEnvironment:
 	e.glow_enabled = true; e.glow_intensity = 0.55; e.glow_bloom = 0.04; e.glow_hdr_threshold = 1.1; e.glow_strength = 0.95
 	e.fog_enabled = true; e.fog_light_color = Color(0.05, 0.07, 0.10); e.fog_density = 0.0055 if level.has("height") or not level.get("yard", true) else 0.012; e.fog_sky_affect = 0.0
 	if gold: e.fog_light_color = Color(0.62, 0.40, 0.24); e.fog_density *= 0.55; e.fog_sun_scatter = 0.0
+	if level.has("gap"): e.fog_density = 0.0008 if gold else 0.0013 # one has to see across the valley
 	_nv_env(false); w.environment = e
 	return w
 

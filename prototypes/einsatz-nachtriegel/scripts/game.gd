@@ -151,30 +151,44 @@ func _build_solids() -> void:
 	var gs: Array = GameAssets.level.get("grid", [104, 110]); _astar.region = Rect2i(0, 0, int(gs[0]), int(gs[1])); _astar.cell_size = Vector2(0.25, 0.25); _astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES; _astar.update()
 	for s in GameAssets.level.solids:
 		var cs := CollisionShape3D.new(); var bx := BoxShape3D.new(); bx.size = Vector3(s[3] - s[0], s[4] - s[1], s[5] - s[2]); cs.shape = bx; cs.position = Vector3(s[0] + s[3], s[1] + s[4], s[2] + s[5]) * 0.5; bodies[s[6]].add_child(cs)
-		if s[1] < 1.2 and s[4] > 0.15:
+		var base := GameAssets.ground(cs.position) # the south block lies high up
+		if s[1] - base < 1.2 and s[4] - base > 0.15:
 			var r := 0.24
 			for x in range(int(ceil((s[0] - r + 3.0) / 0.25)), int(floor((s[3] + r + 3.0) / 0.25)) + 1):
-				for z in range(int(ceil((s[2] - r) / 0.25)), int(floor((s[5] + r) / 0.25)) + 1):
+				for z in range(int(ceil((GameAssets.fold(s[2] - r)) / 0.25)), int(floor((GameAssets.fold(s[5] + r)) / 0.25)) + 1):
 					if _astar.is_in_bounds(x, z): _astar.set_point_solid(Vector2i(x, z))
 	if GameAssets.level.has("height"): # terrain: too steep is impassable, the surface stops sight and bullets
-		var H: Dictionary = GameAssets.level.height; var hs := HeightMapShape3D.new(); hs.map_width = int(H.nx); hs.map_depth = int(H.nz); hs.map_data = GameAssets._h; var tb := StaticBody3D.new(); tb.collision_layer = GND; tb.collision_mask = 0; add_child(tb); var tc := CollisionShape3D.new(); tc.shape = hs; tb.add_child(tc); tb.position = Vector3(H.x0 + (H.nx - 1) * 0.5, 0, H.z0 + (H.nz - 1) * 0.5)
+		var H: Dictionary = GameAssets.level.height; var rows := int(H.nz)
+		if GameAssets.gap > 0.0: var cut := int(GameAssets.gap_z - H.z0) + 1; _terrain(0, cut, 0.0); _terrain(cut, rows - cut, GameAssets.gap) # two blocks, the valley between them
+		else: _terrain(0, rows, 0.0)
+		var zc := GameAssets.gap_z
 		for x in int(gs[0]):
-			for z in int(gs[1]): if x < 4 or z < 4 or x > int(gs[0]) - 5 or z > int(gs[1]) - 5 or steep(Vector3(x * 0.25 - 3.0, 0, z * 0.25)): _astar.set_point_solid(Vector2i(x, z))
+			for z in int(gs[1]): if x < 4 or z < 4 or x > int(gs[0]) - 5 or z > int(gs[1]) - 5 or GameAssets.gap > 0.0 and z * 0.25 >= zc - 0.5 and z * 0.25 <= zc + 1.5 or steep(Vector3(x * 0.25 - 3.0, 0, GameAssets.unfold(z * 0.25))): _astar.set_point_solid(Vector2i(x, z))
 		return
 	var f := StaticBody3D.new(); f.collision_layer = 1; add_child(f); var c := CollisionShape3D.new(); var fb := BoxShape3D.new(); fb.size = Vector3(200, 1, 200); c.shape = fb; c.position.y = -0.5; f.add_child(c)
 
 const GND := 64
+## the ground for sight and bullets: rows of the baked heights, moved south by dz
+func _terrain(first: int, rows: int, dz: float) -> void:
+	var H: Dictionary = GameAssets.level.height; var n := int(H.nx); var hs := HeightMapShape3D.new(); hs.map_width = n; hs.map_depth = rows; hs.map_data = GameAssets._h.slice(first * n, (first + rows) * n)
+	var tb := StaticBody3D.new(); tb.collision_layer = GND; tb.collision_mask = 0; add_child(tb); var tc := CollisionShape3D.new(); tc.shape = hs; tb.add_child(tc); tb.position = Vector3(H.x0 + (n - 1) * 0.5, 0, H.z0 + first + (rows - 1) * 0.5 + dz)
+## one on each side of the valley
+static func across(a: Vector3, b: Vector3) -> bool:
+	if GameAssets.gap == 0.0: return false
+	var mid := GameAssets.gap_z + GameAssets.gap * 0.5; return (a.z < mid) != (b.z < mid)
 static func steep(p: Vector3) -> bool:
 	var a := GameAssets.ground(p + Vector3(0.4, 0, 0)) - GameAssets.ground(p - Vector3(0.4, 0, 0)); var b := GameAssets.ground(p + Vector3(0, 0, 0.4)) - GameAssets.ground(p - Vector3(0, 0, 0.4)); return Vector2(a, b).length() > 0.76
 static func on_ground(p: Vector3) -> Vector3: return Vector3(p.x, GameAssets.ground(p), p.z)
 
 func free_pos(p: Vector3) -> Vector3: return on_ground(_free_pos(p))
 func _free_pos(p: Vector3) -> Vector3:
-	var i := _free(p); return p if walkable(p) else Vector3(i.x * 0.25 - 3.0, 0, i.y * 0.25)
+	var i := _free(p); return p if walkable(p) else _at(i)
+## the place of a cell of the walking grid
+static func _at(c: Vector2i) -> Vector3: return Vector3(c.x * 0.25 - 3.0, 0, GameAssets.unfold(c.y * 0.25))
 
 func find_path(a: Vector3, b: Vector3) -> PackedVector3Array:
 	var ia := _free(a); var ib := _free(b); var out := PackedVector3Array()
-	for p in _astar.get_id_path(ia, ib, true): out.append(Vector3(p.x * 0.25 - 3.0, 0, p.y * 0.25))
+	for p in _astar.get_id_path(ia, ib, true): out.append(_at(p))
 	# drop points in straight lines
 	var s := PackedVector3Array()
 	for i in out.size():
@@ -183,13 +197,13 @@ func find_path(a: Vector3, b: Vector3) -> PackedVector3Array:
 	return s
 
 func _free(p: Vector3) -> Vector2i:
-	var i := Vector2i(roundi((p.x + 3.0) / 0.25), roundi(p.z / 0.25)).clamp(Vector2i.ZERO, _astar.region.size - Vector2i.ONE)
+	var i := _cell(p).clamp(Vector2i.ZERO, _astar.region.size - Vector2i.ONE)
 	if not _astar.is_point_solid(i): return i
 	for r in range(1, 9):
 		for x in range(-r, r + 1):
 			for y in range(-r, r + 1):
 				var q := i + Vector2i(x, y)
-				if maxi(absi(x), absi(y)) == r and _astar.is_in_boundsv(q) and not _astar.is_point_solid(q) and room_at(Vector3(q.x * 0.25 - 3.0, 0, q.y * 0.25)) == room_at(p): return q
+				if maxi(absi(x), absi(y)) == r and _astar.is_in_boundsv(q) and not _astar.is_point_solid(q) and room_at(_at(q)) == room_at(p): return q
 	return i
 
 # ---------- queries ----------
@@ -246,11 +260,11 @@ func leave_push(e: Enemy) -> void: if pusher == e: pusher = null
 func cover_slot() -> bool:
 	var f := Engine.get_physics_frames(); if f == _slot: return false
 	_slot = f; return true
-func _cell(p: Vector3) -> Vector2i: return Vector2i(roundi((p.x + 3.0) / 0.25), roundi(p.z / 0.25))
+func _cell(p: Vector3) -> Vector2i: return Vector2i(roundi((p.x + 3.0) / 0.25), roundi(GameAssets.fold(p.z) / 0.25))
 func walkable(p: Vector3) -> bool: var c := _cell(p); return _astar.is_in_boundsv(c) and not _astar.is_point_solid(c)
 ## from where the officer will appear: himself if there is a line, else the door on his way in
 func threat_point(from: Vector3, seen: Vector3) -> Vector3:
-	if clear(from + Vector3(0, 1.5, 0), seen + Vector3(0, 1.5, 0)): return seen + Vector3(0, 1.55, 0)
+	if across(from, seen) or clear(from + Vector3(0, 1.5, 0), seen + Vector3(0, 1.5, 0)): return seen + Vector3(0, 1.55, 0)
 	for q in find_path(from, seen):
 		var d := door_near(q, 0.45)
 		if d: return d.mid + d.normal * signf((from - d.mid).dot(d.normal)) * 0.2 + Vector3(0, 1.55, 0)
@@ -261,7 +275,7 @@ func cover_for(e: Enemy, threat: Vector3, radius: float) -> Dictionary:
 	for i in 90:
 		var c := c0 + Vector2i(randi_range(-n, n), randi_range(-n, n)) if i > 0 else c0
 		if not _astar.is_in_boundsv(c) or _astar.is_point_solid(c): continue
-		var p := on_ground(Vector3(c.x * 0.25 - 3.0, 0, c.y * 0.25)); var dt := Vector2(p.x - threat.x, p.z - threat.z).length(); var de := p.distance_to(e.position)
+		var p := on_ground(_at(c)); var dt := Vector2(p.x - threat.x, p.z - threat.z).length(); var de := p.distance_to(e.position)
 		var s := de + (4.0 - dt) * 1.5 * float(dt < 4.0) + (0.0 if room_at(p) == room else 2.5)
 		if s >= bs or door_near(p, 0.7) or enemies.any(func(o): return o != e and o.active() and (o.position.distance_to(p) < 1.0 or (o.cover != Vector3.INF and o.cover.distance_to(p) < 1.0))): continue
 		if clear(threat, p + Vector3(0, 1.1, 0)) or clear(threat, p + Vector3(0, 0.6, 0)): continue
@@ -341,21 +355,155 @@ func bullet(o: Vector3, d: Vector3, src: Person, dmg := -1.0, wild := false) -> 
 		_impact(h, d); var miss := (player.head() - o).cross(d).length()
 		if miss < 0.8 and lim > o.distance_to(player.head()): Sfx.ui("impact", -10.0, 1.6)
 		return
-	var best: Enemy = null; var part := ""; var dm: float = player.W[player.cur].damage if src == null else dmg
-	for e in enemies:
-		var q := e.hit_test(o, d)
-		if not q.is_empty() and q.t > 0.0 and q.t < lim: lim = q.t; best = e; part = q.part
-	for x in hostages:
-		if x.dead: continue
-		var n: Person = x.node; var a := n.bone("hips"); var b := n.head_pos()
-		var cp := Geometry3D.get_closest_points_between_segments(o, o + d * lim, a, b)
-		if cp[0].distance_to(cp[1]) < 0.17: _kill_hostage(x, "Du hast eine Geisel getroffen." if src == null else "Eine Geisel wurde getroffen."); return
+	var dm: float = player.W[player.cur].damage if src == null else dmg
+	var b := _body(o, d, lim, 160.0); lim = b.lim; var best: Enemy = b.e; var part: String = b.part
+	if not b.host.is_empty(): _kill_hostage(b.host, "Du hast eine Geisel getroffen." if src == null else "Eine Geisel wurde getroffen."); return
 	if best:
 		_puff(o + d * lim, Color(0.25, 0.02, 0.02)); best.damage(dm, part, d); if src == null: hud.hit = 1.0
 		elif best.st == Enemy.S.DEAD: (src as Mate).say("down", 1, "Verdächtiger am Boden.")
 	elif mate: if src == null: mate.shot_at(d, 1.0, true)
 	else:
 		_impact(h, d); if snipe and src == null and not h.is_empty(): snipe.missed(h.position)
+
+## who is in the way of a straight piece of a bullet's path, nearer than lim: {lim, e, part, host}
+func _body(o: Vector3, d: Vector3, lim: float, reach: float) -> Dictionary:
+	var best: Enemy = null; var part := ""
+	for e in enemies:
+		if reach < 20.0 and e.position.distance_squared_to(o) > (reach + 2.5) * (reach + 2.5): continue
+		var q := e.hit_test(o, d, reach)
+		if not q.is_empty() and q.t > 0.0 and q.t < lim: lim = q.t; best = e; part = q.part
+	for x in hostages:
+		if x.dead: continue
+		var n: Person = x.node; var cp := Geometry3D.get_closest_points_between_segments(o, o + d * lim, n.bone("hips"), n.head_pos())
+		if cp[0].distance_to(cp[1]) < 0.17: return {"lim": (cp[0] - o).dot(d), "e": null, "part": "", "host": x}
+	return {"lim": lim, "e": best, "part": part, "host": {}}
+
+# ---------- the long rifle: bullets that take their time ----------
+var flights: Array = []
+## o: the eye, aim: where the cross points. dry: only report what it would have met (dev)
+func launch(o: Vector3, aim: Vector3, w: Dictionary, elev: float, dry := false) -> Dictionary:
+	var f := {"b": Ballistic.new(w, o, Ballistic.tilt(aim, Ballistic.zero(w) + elev * 0.001)), "o": o, "aim": aim, "w": w, "pts": PackedVector3Array([o]), "dry": dry, "done": false, "hit": null, "part": "", "at": o, "t": 0.0, "v": 0.0}
+	flights.append(f)
+	if not dry and not w.suppressed: # the report crosses the valley as fast as sound does
+		for e in enemies: if across(o, e.position): get_tree().create_timer(o.distance_to(e.position) / 340.0, false).timeout.connect(_report_heard.bind(e, o))
+	return f
+func _report_heard(e: Enemy, from: Vector3) -> void:
+	if not over and is_instance_valid(e): e.hear(from, 10000.0, true)
+
+## one physics step of a bullet; true when it has come to rest
+func _advance(f: Dictionary, dt: float) -> bool:
+	var b: Ballistic = f.b; var left := dt
+	while left > 0.00001:
+		var h := minf(Ballistic.STEP, left); left -= h; var a := b.p; b.step(h, snipe.wind(a)); var seg := b.p - a; var ln := seg.length(); var d := seg / ln
+		var hit := ray(a, b.p, 1 | 2 | 8 | GND); var lim := ln if hit.is_empty() else a.distance_to(hit.position)
+		if b.p.y < GameAssets.land(b.p): # the land outside the two blocks has no collision
+			var lo := 0.0; var hi := 1.0
+			for i in 8:
+				var m := (lo + hi) * 0.5; var q := a + seg * m
+				if q.y < GameAssets.land(q): hi = m
+				else: lo = m
+			if hi * ln < lim: lim = hi * ln; hit = {"position": a + d * lim, "normal": Vector3.UP, "collider": null}
+		if not f.dry: props.shoot_lamps(a, d, lim)
+		var back := a - d * 0.3; var bd := _body(back, d, lim + 0.3, ln + 0.3) # overlap, nothing slips between two pieces
+		if bd.e or not bd.host.is_empty():
+			var at: Vector3 = back + d * bd.lim; f.done = true; f.hit = bd.e; f.part = bd.part; f.at = at; f.pts.append(at); f.t = b.t; f.v = b.v.length()
+			if f.dry: return true
+			_trace(f.pts); _thud(at)
+			if not bd.host.is_empty(): _kill_hostage(bd.host, "Du hast eine Geisel getroffen."); return true
+			var e: Enemy = bd.e; _puff(at, Color(0.25, 0.02, 0.02), clampf(f.o.distance_to(at) * 0.003, 0.3, 1.1)); if e == snipe.mark: snipe.hit_range = f.o.distance_to(at)
+			e.damage(float(f.w.damage) * maxf(0.45, pow(b.v.length() / b.v0, 2.0)), bd.part, d); hud.hit = 1.0; return true
+		if not hit.is_empty():
+			var at: Vector3 = hit.position; f.done = true; f.at = at; f.pts.append(at); f.t = b.t
+			if f.dry: return true
+			_trace(f.pts); _dust(at, hit.normal, f.o.distance_to(at)); if hit.collider != null: _impact(hit, d, false)
+			_thud(at); snipe.missed(at, f.pts); _spot(f); return true
+		f.pts.append(b.p)
+		if b.t > 3.5 or b.p.y < -80.0:
+			f.done = true; f.at = b.p; f.t = b.t
+			if not f.dry: _trace(f.pts); _spot(f)
+			return true
+	return false
+
+## the spotter: where did the shot pass the man, the mark first
+func _spot(f: Dictionary) -> void:
+	var u := Vector3(f.aim.x, 0, f.aim.z).normalized(); var right := u.cross(Vector3.UP); var pts: PackedVector3Array = f.pts
+	var best := Vector2.INF; var marked := false
+	for e in enemies:
+		if not e.active() or e.info.has("civ"): continue
+		for tg in [e.bone("chest"), e.head_pos()]:
+			var along: float = (tg - f.o).dot(u); if along < 5.0: continue
+			var x := Vector3.INF
+			for i in range(1, pts.size()):
+				var s1: float = (pts[i] - f.o).dot(u)
+				if s1 >= along: var s0: float = (pts[i - 1] - f.o).dot(u); x = pts[i - 1].lerp(pts[i], clampf((along - s0) / maxf(s1 - s0, 0.001), 0.0, 1.0)); break
+			if x == Vector3.INF: # stopped short: where it would have been at his distance
+				var q := Ballistic.new(f.w); q.p = f.b.p; q.v = f.b.v
+				while (q.p - f.o).dot(u) < along and q.t < 2.0: q.step(Ballistic.STEP, snipe.wind(q.p))
+				x = q.p
+			var off := Vector2((x - tg).dot(right), x.y - tg.y)
+			if off.length() > 4.0: continue
+			if e == snipe.mark:
+				if not marked or off.length() < best.length(): best = off; marked = true
+			elif not marked and off.length() < best.length(): best = off
+	if best == Vector2.INF: return
+	var t := PackedStringArray(); var m := func(v: float) -> String: return ("%.1f m " % absf(v)).replace(".", ",")
+	if absf(best.x) >= 0.05: t.append(m.call(best.x) + ("rechts" if best.x > 0 else "links"))
+	if absf(best.y) >= 0.05: t.append(m.call(best.y) + ("zu hoch" if best.y > 0 else "zu tief"))
+	f.say = "Daneben: " + ("ganz knapp." if t.is_empty() else ", ".join(t) + ".")
+	get_tree().create_timer(0.5, false).timeout.connect(sub.bind(f.say))
+
+## the arrival, faint and late from far away
+func _thud(at: Vector3) -> void:
+	var d := player.position.distance_to(at)
+	if d < 45.0: Sfx.at("impact", at, 0.0, randf_range(0.85, 1.2))
+	else: get_tree().create_timer(d / 343.0, false).timeout.connect(Sfx.ui.bind("impact", -22.0, 0.7))
+
+## a puff of dirt large enough to be read through the glass from the other side; it drifts with the wind there.
+## Dark earth with a pale cloud above it shows against a lit yard as well as against the night
+func _dust(p: Vector3, n: Vector3, dist: float) -> void:
+	var s := clampf(dist * 0.0065, 0.6, 3.0); var w := snipe.wind(p)
+	if _dt == null: _dt = GradientTexture2D.new(); var gr := Gradient.new(); gr.set_color(0, Color.WHITE); gr.set_color(1, Color(1, 1, 1, 0)); gr.add_point(0.55, Color(1, 1, 1, 0.92)); _dt.gradient = gr; _dt.fill = GradientTexture2D.FILL_RADIAL; _dt.fill_from = Vector2(0.5, 0.5); _dt.fill_to = Vector2(1.0, 0.5); _dt.width = 64; _dt.height = 64
+	for i in 2: # 0 the earth thrown up, 1 the cloud that hangs on
+		var q := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(0.8 if i == 0 else 1.0, 1.0); q.mesh = qm; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED; m.billboard_keep_scale = true; m.albedo_texture = _dt; m.disable_fog = true; m.render_priority = i
+		m.albedo_color = Color(0.20, 0.14, 0.09, 1.0) if i == 0 else (Color(0.72, 0.62, 0.46, 0.6) if GameAssets.gold else Color(0.42, 0.42, 0.40, 0.6)); q.material_override = m; add_child(q)
+		var from := p + n * 0.15 + Vector3(0, s * (0.15 + 0.45 * i), 0); q.position = from; q.scale = Vector3.ONE * s * 0.45; var life := 1.2 + i * 1.0
+		var t := create_tween().set_parallel(); t.tween_property(q, "scale", Vector3.ONE * s * (0.8 + i * 0.35), life).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUART); t.tween_property(q, "position", from + w * life * 0.5 + Vector3(0, s * (0.15 + 0.3 * i), 0), life); t.tween_property(m, "albedo_color:a", 0.0, life).set_ease(Tween.EASE_IN); t.chain().tween_callback(q.queue_free)
+static var _dt: GradientTexture2D
+
+## the disturbed air along the last path, gone in a moment
+func _trace(pts: PackedVector3Array) -> void:
+	if pts.size() < 3: return
+	var cp := player.cam.global_position; var im := ImmediateMesh.new(); var n := pts.size(); var first := 0
+	while first < n - 2 and pts[first].distance_to(pts[0]) < 30.0: first += 1
+	if n - first < 2: return
+	im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+	for i in range(first, n):
+		var d := pts[mini(i + 1, n - 1)] - pts[maxi(i - 1, 0)]; var side := d.cross(cp - pts[i]).normalized() * cp.distance_to(pts[i]) * 0.00011
+		var a := pow(float(i - first) / maxf(1.0, n - 1 - first), 2.0) * 0.75
+		for s in [-1.0, 1.0]: im.surface_set_color(Color(0.85, 0.9, 1.0, a)); im.surface_add_vertex(pts[i] + side * s)
+	im.surface_end()
+	var q := MeshInstance3D.new(); q.mesh = im; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.cull_mode = BaseMaterial3D.CULL_DISABLED; m.vertex_color_use_as_albedo = true; m.disable_fog = true; q.material_override = m; add_child(q)
+	var t := create_tween(); t.tween_property(m, "albedo_color:a", 0.0, 1.1).set_delay(0.25); t.tween_callback(q.queue_free)
+
+## what is under the cross, out to 700 m; -1 = nothing
+func range_to(o: Vector3, d: Vector3) -> float:
+	var h := ray(o, o + d * 700.0, 1 | 2 | GND); var lim := 700.0 if h.is_empty() else o.distance_to(h.position)
+	var s := 4.0
+	while s < lim:
+		if (o + d * s).y < GameAssets.land(o + d * s):
+			var lo := s - 2.0; var hi := s
+			for i in 8:
+				var m := (lo + hi) * 0.5
+				if (o + d * m).y < GameAssets.land(o + d * m): hi = m
+				else: lo = m
+			lim = hi; break
+		s += 2.0
+	for e in enemies:
+		var q := e.hit_test(o, d, lim)
+		if not q.is_empty() and q.t > 0.0 and q.t < lim: lim = q.t
+	return lim if lim < 700.0 else -1.0
 
 ## two darts on wires: whoever is hit in reach goes down for a few seconds
 func taser_shot(o: Vector3, d: Vector3, _by: Node3D) -> void:
@@ -374,15 +522,15 @@ func taser_shot(o: Vector3, d: Vector3, _by: Node3D) -> void:
 		if a.distance_to(b) > 0.05: m.look_at_from_position((a + b) * 0.5, b, Vector3.UP if absf(d.y) < 0.95 else Vector3.RIGHT)
 		get_tree().create_timer(1.4 if best else 0.7).timeout.connect(m.queue_free)
 
-func _impact(h: Dictionary, d: Vector3) -> void:
+func _impact(h: Dictionary, d: Vector3, loud := true) -> void:
 	if h.is_empty(): return
 	var m := _holes[_hi]; _hi = (_hi + 1) % _holes.size()
 	m.visible = h.collider is StaticBody3D
 	var n: Vector3 = h.normal; m.global_transform = Transform3D(Basis.looking_at(-n, Vector3.UP if absf(n.y) < 0.9 else Vector3.RIGHT), h.position + n * 0.004); m.scale = Vector3.ONE * randf_range(0.7, 1.2)
-	Sfx.at("impact", h.position, 0.0, randf_range(0.85, 1.2)); _puff(h.position + n * 0.05, Color(0.5, 0.48, 0.44))
+	if loud: Sfx.at("impact", h.position, 0.0, randf_range(0.85, 1.2)); _puff(h.position + n * 0.05, Color(0.5, 0.48, 0.44))
 
-func _puff(p: Vector3, c: Color) -> void:
-	var q := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(0.3, 0.3); q.mesh = qm; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+func _puff(p: Vector3, c: Color, size := 0.3) -> void:
+	var q := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(size, size); q.mesh = qm; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED; m.billboard_keep_scale = true; m.albedo_texture = _soft(); m.albedo_color = Color(c, 0.5); q.material_override = m; add_child(q); q.position = p; q.scale = Vector3.ONE * 0.3
 	var t := create_tween().set_parallel(); t.tween_property(q, "scale", Vector3.ONE * 1.3, 0.45).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC); t.tween_property(m, "albedo_color:a", 0.0, 0.45); t.chain().tween_callback(q.queue_free)
 
@@ -449,6 +597,8 @@ func _physics_process(dt: float) -> void:
 		for x in hostages: x.node.apply(dt)
 		return
 	_mission_t += dt
+	for f in flights.duplicate(): if _advance(f, dt): flights.erase(f)
+	if over: return
 	_visibility(); _find_use(dt); _clocks(dt); _goals(dt)
 	if not _settled and _mission_t > 0.05: _settled = true; if snipe == null: _settle()
 	if grace > 0.0 and (_mission_t > (30.0 if waiting() else 5.0) or alarm_on): grace = 0.0

@@ -13,7 +13,7 @@ void fragment() {
 	vec2 uv = UV * uv_scale;
 	vec3 a = texture(tex_a, uv).rgb * tint;
 	vec3 n = texture(tex_n, uv).rgb; n.b = clamp(n.b * rough_mul, 0.05, 1.0); float me = metal;
-	layers(a, n, me, flat_uv(wp, wn), wp.y, wn.y);
+	layers(a, n, me, flat_uv(wp, wn), wp.y, wn.y, 1.0 - smoothstep(35.0, 90.0, distance(wp, CAMERA_POSITION_WORLD)));
 	vec3 e = baked(vl, wn);
 	float on = glow > 0.0 ? texture(lamps, vec2(COLOR.r, 0.5)).r : 1.0;
 	ALBEDO = a * (glow > 0.0 ? 0.3 : 1.0); ROUGHNESS = n.b; METALLIC = me;

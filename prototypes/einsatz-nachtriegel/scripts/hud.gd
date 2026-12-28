@@ -76,6 +76,12 @@ func _layout() -> void:
 		btn["prone"] = {"c": Vector2(e.x - 58, e.y - 306), "r": 40.0, "i": "prone", "on": p.prone}
 		if p.W[p.cur].zoom > 1.0 and p.ads_k > 0.8: btn["breath"] = {"c": Vector2(s.position.x + 96, s.position.y + 270), "r": 56.0, "i": "breath", "on": p.hold_b, "l": "LUFT ANHALTEN", "p": p.breath if p.breath < 1.0 else 0.0}
 		elif p.hold_b and not fingers.values().has("breath"): p.hold_b = false
+	if g.snipe and p.long_gun() and p.ads_k > 0.8: # in the glass: zoom, turret and rangefinder instead of the rest
+		for k in ["shout", "swap", "taser", "torch", "nv", "run"]: btn.erase(k)
+		var top: float = s.position.y + 172.0
+		btn["zoom_out"] = {"c": Vector2(e.x - 220, top), "r": 38.0, "i": "minus"}; btn["zoom_in"] = {"c": Vector2(e.x - 58, top), "r": 38.0, "i": "plus"}
+		btn["elev_down"] = {"c": Vector2(e.x - 220, top + 100), "r": 38.0, "i": "minus"}; btn["elev_up"] = {"c": Vector2(e.x - 58, top + 100), "r": 38.0, "i": "plus"}
+		btn["measure"] = {"c": Vector2(s.position.x + 286, s.position.y + 270), "r": 48.0, "i": "range", "l": "MESSEN", "on": p.measuring > 0.0}
 	if not g.team.alive().is_empty(): btn["team"] = {"c": Vector2(s.position.x + 78, e.y - 404), "r": 40.0, "i": "team", "on": menu_t > 0.0, "l": "TEAM"}
 	if not Loadout.has_nv(): btn.erase("nv")
 	if not Loadout.has_mask(): btn.erase("mask")
@@ -107,7 +113,10 @@ func _input(ev: InputEvent) -> void:
 		elif r in ["look", "fire", "ads", "d_peek", "run"]: g.player.look(ev.relative)
 	elif touch: return
 	elif ev is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: g.player.look(ev.relative * 0.6)
+	elif ev is InputEventKey and ev.physical_keycode in [KEY_PAGEUP, KEY_PAGEDOWN]:
+		if ev.pressed and g.snipe: g.player.elev_by(1 if ev.physical_keycode == KEY_PAGEUP else -1)
 	elif ev is InputEventMouseButton:
+		if ev.pressed and g.snipe and g.player.ads and ev.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]: g.player.zoom_by(1 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
 		if ev.button_index == MOUSE_BUTTON_LEFT: g.player.fire_held = ev.pressed
 		elif ev.button_index == MOUSE_BUTTON_RIGHT and ev.pressed: g.player.act("ads")
 	elif ev is InputEventKey and not ev.echo:
@@ -136,9 +145,13 @@ func _input(ev: InputEvent) -> void:
 					if g.city: g.city.leave()
 					else: g.end_mission()
 				KEY_TAB: if g.city: g.city.next()
-				KEY_B: g.door_action("ram")
+				KEY_B, KEY_L:
+					if g.snipe: g.player.measure()
+					else: g.door_action("ram")
 				KEY_ESCAPE: pause_pressed.emit()
 
+var _held := 0.0
+var _next_tick := 0.0
 var menu_t := 0.0            ## the team menu closes by itself
 func toggle_menu() -> void: menu_t = 0.0 if menu_t > 0.0 or g.team.alive().is_empty() else 9.0
 func pick_order(k: String) -> void: menu_t = 0.0; g.team.command(k)
@@ -153,6 +166,10 @@ func _down(i: int, p: Vector2) -> void:
 				"fire", "fire2": g.player.fire_held = true; fingers[i] = "fire"
 				"use": g.use_held = true
 				"breath": g.player.hold_b = true
+				"zoom_in": g.player.zoom_by(1)
+				"zoom_out": g.player.zoom_by(-1)
+				"elev_up", "elev_down": g.player.elev_by(1 if k == "elev_up" else -1); _held = 0.0; _next_tick = 0.45
+				"measure": g.player.measure()
 				"d_open": g.door_action("open")
 				"d_ram": g.door_action("ram")
 				"d_peek": g.set_peek(true)
@@ -191,6 +208,10 @@ func _process(dt: float) -> void:
 	if not touch and g.snipe: p.hold_b = Input.is_physical_key_pressed(KEY_SHIFT) and p.ads
 	if not touch and not g.hold_input: p.run_key = Input.is_physical_key_pressed(KEY_SHIFT)
 	if not touch and not g.hold_input: p.move_in = Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))).limit_length(1.0)
+	var turn := int(fingers.values().has("elev_up")) - int(fingers.values().has("elev_down"))
+	if turn != 0: # held: it keeps clicking, faster after a while
+		_held += dt
+		if _held >= _next_tick: g.player.elev_by(turn); _next_tick += 0.12 if _held < 1.5 else 0.045
 	_layout(); draw.queue_redraw()
 
 # ---------- drawing ----------
@@ -205,17 +226,50 @@ func txt(pos: Vector2, t: String, sz: int, col := INK, al := HORIZONTAL_ALIGNMEN
 func _scope(c: Vector2, zoom: float) -> void:
 	var r := c.y * 0.90; var bl := Color(0, 0, 0, 1); draw.draw_arc(c, r + 1500.0, 0, TAU, 96, bl, 3000.0); draw.draw_arc(c, r - 9.0, 0, TAU, 96, Color(0, 0, 0, 0.45), 20.0, true); draw.draw_arc(c, r - 26.0, 0, TAU, 96, Color(0, 0, 0, 0.18), 22.0, true)
 	var k := Color(0, 0, 0, 0.85)
-	if zoom >= 6.0: # fine cross with mil marks, no light in it
-		for a in 4:
-			var d := Vector2.from_angle(a * PI / 2); var n := Vector2(-d.y, d.x); draw.draw_line(c + d * r * 0.62, c + d * r, k, 7.0); draw.draw_line(c + d * 7, c + d * r * 0.62, k, 1.6, true)
-			for i in range(1, 6): draw.draw_line(c + d * r * 0.1 * i - n * (8 if i % 2 else 13), c + d * r * 0.1 * i + n * (8 if i % 2 else 13), k, 1.6, true)
-		draw.draw_circle(c, 1.6, k); var p := g.player; var h := g.ray(p.cam.global_position, p.cam.global_position + p.aim_dir() * 150.0, 1 | 2 | Game.GND)
-		txt(c + Vector2(r * 0.34, r * 0.52), "%d m" % (h.position.distance_to(p.cam.global_position)) if not h.is_empty() else "– m", 24, Color(0.75, 0.95, 0.8, 0.8), HORIZONTAL_ALIGNMENT_LEFT, FM)
-		if p.breath < 0.99: draw.draw_line(c + Vector2(-90, r * 0.8), c + Vector2(90, r * 0.8), Color(0, 0, 0, 0.5), 8.0); draw.draw_line(c + Vector2(-90, r * 0.8), c + Vector2(-90 + 180 * p.breath, r * 0.8), WARN if p._spent > 0.0 else Color(0.75, 0.95, 0.8, 0.8), 5.0)
-		return
+	if g.player.W[g.player.cur].has("steps"): _mil(c, r); return
 	for a in 4: var d := Vector2.from_angle(a * PI / 2); draw.draw_line(c + d * r * 0.42, c + d * r, k, 7.0); draw.draw_line(c + d * 16, c + d * r * 0.42, k, 2.0, true)
 	for i in range(1, 5): draw.draw_line(c + Vector2(-9, i * 8.0 * zoom), c + Vector2(9, i * 8.0 * zoom), k, 2.0, true)
 	draw.draw_circle(c, 5.0, Color(1, 0.15, 0.08, 0.25)); draw.draw_circle(c, 2.4, Color(1, 0.25, 0.15))
+
+## the long rifle's glass: a mil cross, true to scale at every zoom (1 mil = 1 m at 1000 m), and what he has dialled
+func _mil(c: Vector2, r: float) -> void:
+	var p := g.player; var w: Dictionary = p.W[p.cur]; var ppm := draw.get_viewport_rect().size.y * 0.5 / tan(deg_to_rad(float(w.fov)) * 0.5) * 0.001
+	var dark := Color(0, 0, 0, 0.92); var halo := Color(0.62, 0.72, 0.62, 0.17); var end := maxf(12.0 * ppm, r * 0.5)
+	var line := func(a: Vector2, b: Vector2): draw.draw_line(a, b, halo, 3.0); draw.draw_line(a, b, dark, 1.0)
+	var digit := func(at: Vector2, n: int): draw.draw_string_outline(FM, at, str(n), HORIZONTAL_ALIGNMENT_CENTER, 24.0, 13, 3, halo); draw.draw_string(FM, at, str(n), HORIZONTAL_ALIGNMENT_CENTER, 24.0, 13, dark)
+	for d in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+		line.call(c + d * 2.0, c + d * end); draw.draw_line(c + d * end, c + d * r, dark, 6.0)
+	draw.draw_circle(c, 1.0, dark)
+	var step := 0.5 if w.zoom >= 15.0 else 1.0
+	if step * ppm < 4.0: step = 2.0
+	var every := 2 if ppm * 2.0 >= 9.0 else 4
+	for arm in [[Vector2.DOWN, 10.0], [Vector2.LEFT, 5.0], [Vector2.RIGHT, 5.0]]:
+		var d: Vector2 = arm[0]; var n := d.orthogonal(); var m := step
+		while m <= float(arm[1]) + 0.01:
+			var whole := absf(m - roundf(m)) < 0.01; var num := whole and int(roundf(m)) % every == 0; var h := 6.0 if num else (4.0 if whole else 2.0); var at := c + d * m * ppm
+			line.call(at - n * h, at + n * h)
+			if num and d == Vector2.DOWN: digit.call(at + Vector2(-33.0 if int(m) % (every * 2) else 9.0, 4.0), int(roundf(m))) # left and right in turn
+			elif num and ppm * every >= 14.0: digit.call(at + Vector2(-12.0, 20.0), int(roundf(m)))
+			m += step
+	var x := c + Vector2(r * 0.30, r * 0.50); var col := Color(0.75, 0.95, 0.8, 0.9)
+	if not touch: txt(x, "%d×   Höhe %s" % [int(w.zoom), _num(p.elev)], 23, col, HORIZONTAL_ALIGNMENT_LEFT, FM)
+	txt(x + Vector2(0, 28), "misst …" if p.measuring > 0.0 else ("Entf. – m" if p.range_m < 0.0 else "Entf. %d m" % p.range_m), 25, col, HORIZONTAL_ALIGNMENT_LEFT, FM)
+	if p.solution != "" and Sniper.computer: txt(c + Vector2(0, r * 0.71), p.solution, 23, AMB, HORIZONTAL_ALIGNMENT_CENTER, FM)
+	if p.breath < 0.99: draw.draw_line(c + Vector2(-90, r * 0.8), c + Vector2(90, r * 0.8), Color(0, 0, 0, 0.5), 8.0); draw.draw_line(c + Vector2(-90, r * 0.8), c + Vector2(-90 + 180 * p.breath, r * 0.8), WARN if p._spent > 0.0 else Color(0.75, 0.95, 0.8, 0.8), 5.0)
+	if not Sniper.computer: # the range card from his notebook
+		var o := Vector2(c.x - r - 116, c.y + 42); draw.draw_rect(Rect2(o + Vector2(-12, -24), Vector2(122, 170)), Color(0.05, 0.06, 0.07, 0.8)); txt(o, "Höhe (mil)", 20, AMB, HORIZONTAL_ALIGNMENT_LEFT, FM)
+		var i := 1
+		for q in Sniper.card(w): txt(o + Vector2(0, i * 27), "%d m" % q[0], 21, INK, HORIZONTAL_ALIGNMENT_LEFT, FM); txt(o + Vector2(98, i * 27), _num(q[1]), 21, INK, HORIZONTAL_ALIGNMENT_RIGHT, FM); i += 1
+
+static func _num(v: float) -> String: return ("%.1f" % v).replace(".", ",")
+
+## what his hand anemometer says: the wind where he is, seen from where he looks
+func _anemometer(s: Rect2) -> void:
+	var p := g.player; var w := g.snipe.wind(p.position); var f := Vector2(-sin(p.yaw), -cos(p.yaw)); var v := Vector2(w.x, w.z); var a := atan2(v.dot(Vector2(-f.y, f.x)), v.dot(f))
+	var at := Vector2(s.end.x - 346, s.position.y + 92); var d := Vector2.UP.rotated(a); var n := d.orthogonal()
+	draw.draw_circle(at, 30.0, Color(0.03, 0.045, 0.06, 0.55)); draw.draw_arc(at, 30.0, 0, TAU, 40, Color(INK, 0.3), 2.0, true)
+	draw.draw_line(at - d * 19, at + d * 10, INK, 4.0, true); draw.draw_colored_polygon(PackedVector2Array([at + d * 23, at + d * 6 + n * 10, at + d * 6 - n * 10]), INK)
+	txt(at + Vector2(0, 55), _num(w.length()) + " m/s", 24, INK, HORIZONTAL_ALIGNMENT_CENTER, FM)
 
 func _paint() -> void:
 	var s := _safe(); var p := g.player; var c := draw.get_viewport_rect().size * 0.5
@@ -230,7 +284,7 @@ func _paint() -> void:
 		elif w.laser_on and p.reload_t <= 0.0 and not p.sprinting: draw.draw_circle(c, 7.0, Color(1, 0.1, 0.05, 0.22)); draw.draw_circle(c, 2.8, Color(1, 0.2, 0.12))
 		elif p.ads_k < 0.4: draw.draw_circle(c, 2.6, Color(0, 0, 0, 0.35)); draw.draw_circle(c, 1.7, Color(1, 1, 1, 0.7))
 		if hit > 0.0: for a in 4: var d := Vector2.from_angle(PI / 4 + a * PI / 2); draw.draw_line(c + d * 9, c + d * 17, Color(1, 1, 1, hit), 2.0, true)
-	if g.snipe: _paint_snipe(c, s)
+	if g.snipe: _paint_snipe(c, s); _anemometer(s)
 	elif g.city: _marker(g.city.aim_point(), c, s); _map(Vector2(s.position.x + 356, s.position.y + 8))
 	# goals
 	var y := s.position.y + 24.0
@@ -346,6 +400,8 @@ func _paint_touch() -> void:
 		_icon(q.i, q.c, q.r * 0.52, Color(INK, a))
 		if q.has("l"): txt(q.c + Vector2(0, q.r + 24), q.l, 20, INK, HORIZONTAL_ALIGNMENT_CENTER)
 		if q.has("n"): txt(q.c + Vector2(q.r * 0.72, q.r * 0.9), q.n, 22, Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER)
+	if btn.has("zoom_in"): # what the two pairs turn
+		for q in [["zoom_in", "%d×" % int(g.player.W.rifle.zoom)], ["elev_up", "Höhe " + _num(g.player.elev)]]: txt(Vector2(btn[q[0]].c.x - 81, btn[q[0]].c.y + 8), q[1], 22, INK, HORIZONTAL_ALIGNMENT_CENTER)
 
 func _icon(i: String, c: Vector2, r: float, col: Color) -> void:
 	var w := maxf(2.5, r * 0.11); var L := func(a: Array, cl := false):
@@ -387,6 +443,9 @@ func _icon(i: String, c: Vector2, r: float, col: Color) -> void:
 		"gas":
 			P.call([[-0.3, 0.0], [0.3, 0.0], [0.3, 0.98], [-0.3, 0.98]]); P.call([[-0.16, -0.26], [0.16, -0.26], [0.16, -0.05], [-0.16, -0.05]])
 			for q in [[-0.5, -0.5, 0.26], [0.0, -0.7, 0.34], [0.5, -0.46, 0.24]]: draw.draw_arc(c + Vector2(q[0], q[1]) * r, r * q[2], 0, TAU, 24, col, w * 0.9, true)
+		"plus": L.call([[-0.7, 0], [0.7, 0]]); L.call([[0, -0.7], [0, 0.7]])
+		"minus": L.call([[-0.7, 0], [0.7, 0]])
+		"range": L.call([[-0.95, -0.35], [-0.95, -0.75], [-0.55, -0.75]]); L.call([[0.95, -0.35], [0.95, -0.75], [0.55, -0.75]]); L.call([[-0.95, 0.35], [-0.95, 0.75], [-0.55, 0.75]]); L.call([[0.95, 0.35], [0.95, 0.75], [0.55, 0.75]]); draw.draw_arc(c, r * 0.3, 0, TAU, 20, col, w, true); draw.draw_circle(c, w * 0.8, col)
 		"pause": for x in [-0.32, 0.32]: P.call([[x - 0.16, -0.6], [x + 0.16, -0.6], [x + 0.16, 0.6], [x - 0.16, 0.6]])
 		"door": L.call([[-0.5, 0.85], [-0.5, -0.85], [0.5, -0.85], [0.5, 0.85]]); P.call([[-0.38, -0.72], [0.18, -0.48], [0.18, 0.98], [-0.38, 0.8]]); draw.draw_circle(c + Vector2(0.04, 0.2) * r, w * 0.7, Color(0, 0, 0, 0.7))
 		"eye":

@@ -27,7 +27,7 @@ func _ready() -> void:
 	add_child(Sfx.new()); Game.load_tuning(); GameAssets.load_level()
 	missions = Missions.all() + Missions.snipers(); mission = missions[0]
 	var c := ConfigFile.new()
-	if c.load("user://settings.cfg") == OK: Game.sens = c.get_value("s", "sens", 1.0); quality = c.get_value("s", "quality", 1); GameAssets.bright = c.get_value("s", "bright", 1.0); Loadout.adopt(c.get_value("s", "kit", {})); level = c.get_value("s", "level", 1); town = c.get_value("s", "town", town); Game.pace = c.get_value("s", "pace", 1.0); Game.foes = c.get_value("s", "foes", 1); fps = c.get_value("s", "fps", 3 if quality == 0 else 1); Beams.level = c.get_value("s", "beams", 2); Hud.blur = c.get_value("s", "blur", 1.0); Game.daytime = c.get_value("s", "daytime", 0); Sfx.voice_vol = c.get_value("s", "voice", 1.0); best = c.get_value("s", "best", {})
+	if c.load("user://settings.cfg") == OK: Game.sens = c.get_value("s", "sens", 1.0); quality = c.get_value("s", "quality", 1); GameAssets.bright = c.get_value("s", "bright", 1.0); Loadout.adopt(c.get_value("s", "kit", {})); level = c.get_value("s", "level", 1); town = c.get_value("s", "town", town); Game.pace = c.get_value("s", "pace", 1.0); Game.foes = c.get_value("s", "foes", 1); fps = c.get_value("s", "fps", 3 if quality == 0 else 1); Beams.level = c.get_value("s", "beams", 2); Hud.blur = c.get_value("s", "blur", 1.0); Game.daytime = c.get_value("s", "daytime", 0); Sfx.voice_vol = c.get_value("s", "voice", 1.0); best = c.get_value("s", "best", {}); Sniper.computer = c.get_value("s", "calc", true)
 	_apply_quality()
 	ui = CanvasLayer.new(); ui.layer = 20; add_child(ui)
 	for a in OS.get_cmdline_user_args():
@@ -47,7 +47,7 @@ func _apply_quality() -> void:
 	Engine.max_fps = [30, 60, 90, 120][fps]
 
 func _save() -> void:
-	var c := ConfigFile.new(); c.set_value("s", "sens", Game.sens); c.set_value("s", "quality", quality); c.set_value("s", "bright", GameAssets.bright); c.set_value("s", "kit", Loadout.kit); c.set_value("s", "level", level); c.set_value("s", "town", town); c.set_value("s", "pace", Game.pace); c.set_value("s", "foes", Game.foes); c.set_value("s", "fps", fps); c.set_value("s", "beams", Beams.level); c.set_value("s", "blur", Hud.blur); c.set_value("s", "daytime", Game.daytime); c.set_value("s", "voice", Sfx.voice_vol); c.set_value("s", "best", best); c.save("user://settings.cfg")
+	var c := ConfigFile.new(); c.set_value("s", "sens", Game.sens); c.set_value("s", "quality", quality); c.set_value("s", "bright", GameAssets.bright); c.set_value("s", "kit", Loadout.kit); c.set_value("s", "level", level); c.set_value("s", "town", town); c.set_value("s", "pace", Game.pace); c.set_value("s", "foes", Game.foes); c.set_value("s", "fps", fps); c.set_value("s", "beams", Beams.level); c.set_value("s", "blur", Hud.blur); c.set_value("s", "daytime", Game.daytime); c.set_value("s", "voice", Sfx.voice_vol); c.set_value("s", "best", best); c.set_value("s", "calc", Sniper.computer); c.save("user://settings.cfg")
 
 func _process(dt: float) -> void:
 	t += dt
@@ -206,16 +206,21 @@ func briefing() -> void:
 	for s in ["Spähen: unter der Tür durchsehen, bevor du öffnest", "Zögert einer: auf ihn zielen und rufen, dann gibt er eher auf", "Lampen ausschießen: im Dunkeln sehen sie nichts, du mit Nachtsicht schon", "Liegende Waffen sichern, sonst greift jemand danach", "Tote und Geiseln über Funk melden: gibt Punkte", "Kopf und Rumpf schalten sofort aus, Westen halten mehr"]: _lab(c, s, 26, INK, FM, 560)
 
 func _brief_long() -> void:
-	_clear(); _shade(0.95, 0.7); var x := _left(); var b := _box(x, 50, 640, 11); var rnd: bool = mission.id == "zufall_s"; var again := func(): mission = Missions.random_sniper(level); briefing()
+	_clear(); _shade(0.95, 0.7); var x := _left(); var rnd: bool = mission.id == "zufall_s"; var again := func(): mission = Missions.random_sniper(level); briefing()
+	var b := _box(x, 24 if rnd else 36, 640, 6)
 	_lab(b, mission.kind, 25, AMB); _lab(b, mission.title, 60)
 	for s in mission.brief: _lab(b, s, 26, Color(INK, 0.86), FM, 640)
 	_lab(b, "Abends, tief stehende Sonne" if Game.is_gold(mission) else "Nachts, trocken" if mission.map in GameAssets.DRY else "Nachts, Regen", 24, AMB, FM)
+	var far := Vector2(mission.spot[0] - mission.car[0], mission.spot[1] - mission.car[1]).length(); var wd: Array = mission.wind
+	_lab(b, "Entfernung zum Ziel etwa %d m, Wind %d–%d m/s" % [snappedi(roundi(far), 10), wd[0], wd[1]], 25, INK, FM)
 	if rnd:
 		var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 12); b.add_child(r)
 		for i in 3: _btn(r, ["Leicht", "Normal", "Schwer"][i], func(): level = i; _save(); again.call(), level == i, 150)
 	_lab(b, "Auftrag", 28, AMB)
 	for s in Missions.goal_text(mission) + ["Abfahrt der Zielperson in etwa %d Minuten" % roundi(mission.depart / 60.0)]: _lab(b, s, 25, INK, FM, 640)
-	_btn(b, "Ausrüstung", func(): _slot = "long"; armory(briefing), false, 240).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	var g := HBoxContainer.new(); g.add_theme_constant_override("separation", 14); b.add_child(g)
+	_btn(g, "Ausrüstung", func(): _slot = "long"; armory(briefing), false, 240)
+	_btn(g, "Ballistikrechner: " + ("An" if Sniper.computer else "Aus"), func(): Sniper.computer = not Sniper.computer; _save(); briefing(), false, 340)
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 14); b.add_child(h); _btn(h, "Los", play, true, 240); _btn(h, "Zurück", select_s, false, 200)
 	if rnd: _btn(h, "Neu mischen", again, false, 220)
 	# the picture to recognise the target by
@@ -226,8 +231,15 @@ func _brief_long() -> void:
 	for i in 40: m.apply(0.05)
 	m.set_light(Vector3(0.5, 0.52, 0.55)); var cam := Camera3D.new(); cam.fov = 24; sv.add_child(cam); cam.look_at_from_position(Vector3(0, 1.4, 3.0), Vector3(0, 1.23, 0)); cam.current = true
 	_lab(c, mission.look, 25, INK, FM, 300)
+	if not Sniper.computer: _lab(c, _card_text(), 21, Color(INK, 0.75), FM, 300)
 	var d := _box(x + 1070, 60, 380, 9); _lab(d, "So gehst du vor", 28, AMB)
-	for s in ["Hocken und Liegen macht dich fast unsichtbar, hohes Gras noch mehr", "Meide Lichtkegel. Halte still, wenn eine Streife hersieht", "Der gelbe Bogen zeigt, wer Verdacht schöpft", "Im Fernrohr: Luft anhalten, dann abdrücken", "Wirst du entdeckt, flieht das Ziel zum Wagen"]: _lab(d, s, 25, INK, FM, 380)
+	for s in ["Liegen im hohen Gras macht dich fast unsichtbar. Meide Lichtkegel, der gelbe Bogen zeigt Verdacht", "Im Fernrohr zuerst MESSEN, dann die Höhe am Turm einstellen", "Die Fahnen zeigen den Wind drüben: je waagrechter, desto stärker (ganz waagrecht ab 7 m/s)", "In den Wind vorhalten" + (": „Wind ~0,9 links“ heißt 0,9 Striche links zielen" if Sniper.computer else ""), "Auf eine Flaute warten, Luft anhalten, abdrücken", "Der Staub am Einschlag zeigt, wie du verbessern musst", "Wirst du entdeckt, flieht das Ziel zum Wagen"]: _lab(d, s, 23, INK, FM, 380)
+
+## the turret settings of the chosen rifle, for those who count for themselves
+func _card_text() -> String:
+	Game.load_tuning(); Loadout.sniper = true; var w := Loadout.stats("rifle")
+	var l := Sniper.card(w).map(func(q): return "%d m %s" % [q[0], ("%.1f" % q[1]).replace(".", ",")])
+	return "Schusstafel, Höhe in mil:\n" + "   ".join(l.slice(0, 3)) + "\n" + "   ".join(l.slice(3))
 
 func _slide(b: Node, lo: float, hi: float, v: float, text: Callable, set_: Callable) -> void:
 	var l := _lab(b, text.call(v), 26, INK, FM); var s := HSlider.new(); s.min_value = lo; s.max_value = hi; s.step = 0.05; s.value = v; s.custom_minimum_size = Vector2(580, 50); s.value_changed.connect(func(x): set_.call(x); l.text = text.call(x)); b.add_child(s)
@@ -267,6 +279,7 @@ func pause() -> void:
 func _pause_page() -> void:
 	_clear(); _shade(0.9, 0.6); var b := _box(_left(), 130, 500); _lab(b, "Pause", 62)
 	_btn(b, "Weiter", func(): page.queue_free(); page = null; get_tree().paused = false; if not game.hud.touch: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED, true); _btn(b, "Einstellungen", func(): options(_pause_page))
+	if game.snipe and not Sniper.computer: _lab(b, _card_text(), 22, Color(INK, 0.8), FM, 500)
 	_btn(b, "Einsatz neu starten", func(): get_tree().paused = false; play()); _btn(b, "Einsatz abbrechen", func(): get_tree().paused = false; game.queue_free(); game = null; Sfx.stop_loops(); _backdrop(); select())
 
 func debrief(r: Dictionary) -> void:
@@ -280,7 +293,7 @@ func debrief(r: Dictionary) -> void:
 	var sp := Control.new(); sp.custom_minimum_size.y = 12; b.add_child(sp); var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 14); b.add_child(h); _btn(h, "Noch einmal", play, true, 250); _btn(h, "Einsätze", func(): game.queue_free(); game = null; _backdrop(); select(), false, 200)
 	var g := GridContainer.new(); g.columns = 3; g.position = Vector2(x + 680, 96); g.add_theme_constant_override("h_separation", 34); g.add_theme_constant_override("v_separation", 10); page.add_child(g)
 	var p: Dictionary = r.points; var rows := [["Festgenommen", "%d von %d" % [r.arrests, r.enemies], p.arrests], ["Ausgeschaltet", str(r.kills), ""], ["Ziele", "%d von %d" % [r.goals.filter(func(q): return q[2]).size(), r.goals.size()], p.goals], ["Über Funk gemeldet", "%d von %d" % [r.reported, r.to_report], p.report], ["Waffen gesichert", "%d von %d" % [r.guns_safe, r.guns], p.guns], ["Team", ("vollzählig" if r.lost == 0 else "%d ausgefallen" % r.lost) if r.mates > 0 else "allein", p.team if p.team != 0 else ""], ["Eigener Zustand", "", p.self], ["Kein Alarm", "nein" if r.alarm else "ja", p.quiet], ["Unbewaffnete getroffen", str(r.bad), p.bad if r.bad else ""], ["Schüsse", str(r.shots), ""], ["Dauer", "%d:%02d" % [int(r.time) / 60, int(r.time) % 60], ""]]
-	if r.has("sniper"): rows = [["Ziele", "%d von 3" % r.goals.filter(func(q): return q[2]).size(), p.goals], ["Schüsse bis zum Treffer", str(r.rounds) if r.goals[1][2] else "–", p.shot], ["Unentdeckt", "Nein" if r.seen else ("Bis zum Schuss" if r.chased else "Ja"), p.quiet], ["Wachen ausgeschaltet", str(r.others), p.only], ["Zustand", "Unverletzt" if p.self == 10 else "Getroffen", p.self], ["Zeit", "%d:%02d" % [int(r.time) / 60, int(r.time) % 60], ""]]
+	if r.has("sniper"): rows = [["Ziele", "%d von 3" % r.goals.filter(func(q): return q[2]).size(), p.goals], ["Schüsse bis zum Treffer", str(r.rounds) if r.goals[1][2] else "–", p.shot], ["Entfernung", "%d m" % r.range if r.range > 0 else "–", ""], ["Unentdeckt", "Nein" if r.seen else ("Bis zum Schuss" if r.chased else "Ja"), p.quiet], ["Wachen ausgeschaltet", str(r.others), p.only], ["Zustand", "Unverletzt" if p.self == 10 else "Getroffen", p.self], ["Zeit", "%d:%02d" % [int(r.time) / 60, int(r.time) % 60], ""]]
 	if r.has("city"): rows = r.jobs.map(func(j): return [j[0], "war frei" if j[2] else {"done": "befreit", "lost": "verloren", "open": "offen"}[j[1]], ""]) + [["Aufträge", "%d erledigt" % r.won_jobs.size(), p.goals], ["Festgenommen", str(r.arrests), p.arrests], ["Ausgeschaltet", str(r.kills), ""], ["Über Funk gemeldet", "%d von %d" % [r.reported, r.to_report], p.report], ["Waffen gesichert", "%d von %d" % [r.guns_safe, r.guns], p.guns], ["Zustand", "", p.self], ["Dauer", "%d:%02d" % [int(r.time) / 60, int(r.time) % 60], ""]]
 	for q in rows: _lab(g, q[0], 27, Color(INK, 0.7), FM); _lab(g, q[1], 27, INK, FM); _lab(g, ("%+d" % q[2]) if q[2] is int and r.won else "", 27, AMB)
 ## the freed houses stay free, the sixth one raises the stakes

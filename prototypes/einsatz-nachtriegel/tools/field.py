@@ -119,11 +119,62 @@ def forest(n,ok,hmin=6,hmax=11,gap=2.4):
 def window(x,z,face,y=1.0,w=1.1,h=1.25,on=True):
     b=B(); b.box('trim',(0,h/2,0),(w+.16,h+.16,.08),.01); b.box('glow_warm' if on else 'glass',(0,h/2,.03),(w,h,.05),.004); b.box('trim',(0,h/2,.06),(.05,h,.03),.004); b.box('trim',(0,h*.62,.06),(w,.04,.03),.004); V.merge(b,T3(x,y,z,face))
 exec(open(HERE+f'/levels/{LEVEL}.py').read())
+# ---------- the valley: everything south of ZC moves GAP metres away and RISE metres up ----------
+def shift(p,z): s=np.asarray(z)>ZC; p=np.array(p,float); p[...,1]+=s*RISE; p[...,2]+=s*GAP; return p
+for k,L in V.m.items():
+    for i,p in enumerate(L[0]):
+        c=np.repeat(p[:,2].reshape(-1,4).mean(1),4) if k=='grass' else np.full(len(p),p[:,2].mean()); L[0][i]=shift(p,c)
+for s in SOLID:
+    if (s[2]+s[5])/2>ZC: s[1]=round(s[1]+RISE,2); s[4]=round(s[4]+RISE,2); s[2]=round(s[2]+GAP,2); s[5]=round(s[5]+GAP,2)
+LAMPS=[(l[0],l[1]+RISE,l[2]+GAP,*l[3:]) if l[2]>ZC else l for l in LAMPS]
+GRASS=[[g[0],g[1]+GAP,g[2],g[3]+GAP] if (g[1]+g[3])/2>ZC else g for g in GRASS]
+def slope_(t): return RISE*t**2.2-DEEP*np.sin(np.pi*t)
+def land(x,z):
+    """height anywhere in the world"""
+    x=np.asarray(x,float); z=np.asarray(z,float); xf=np.clip(x,X0,X1); t=np.clip((z-ZC)/GAP,0,1); zf=np.where(z<ZC,np.clip(z,Z0,ZC),np.clip(z-GAP,ZC,Z1)); mid=np.sin(np.pi*t)
+    E=hat(xf,zf)*(1-mid*.8)+slope_(t)+mid*(noise2(x,z,34,21)*5+noise2(x,z,11,22)*1.2-2.5)
+    W=slope_(t)+noise2(x,z,62,23)*15+noise2(x,z,24,24)*4-3+ss(50,190,np.abs(x-39))*20+ss(0,120,-z)*24
+    d=np.hypot(np.maximum(np.maximum(X0-x,x-X1),0),np.maximum(np.maximum(-z,z-Z1-GAP),0)); k=ss(0,50,d); return E*(1-k)+W*k
+def inside(x,z,m=0.): return (x>X0+m)&(x<X1-m)&(((z>Z0+m)&(z<ZC-m))|((z>ZC+GAP+m)&(z<Z1+GAP-m)))
+FS=4; FX=np.arange(-183,262,FS); FZ=np.arange(-160,Z1+GAP+90,FS); FGX,FGZ=np.meshgrid(FX,FZ); FAR=land(FGX,FGZ)
+def fartree(x,z,h):
+    b=B(); y=float(land(x,z))-.2; r=.02*h+.05; q=np.arange(5)*1.2566; c=np.stack([np.cos(q),0*q,np.sin(q)],1); j=np.arange(5); b.add('bark',np.concatenate([c*r,c*r*.3+[0,h*.9,0]]),np.stack([j,j+5,(j+1)%5,(j+1)%5,j+5,(j+1)%5+5],1),np.concatenate([c,c]),np.concatenate([np.stack([j/2,0*j],1),np.stack([j/2,0*j+h*.4],1)])); P=[];N=[];U=[];I=[]; a0=rnd.rand()*6.28; n=int(6+h*.35)
+    for i in range(n):
+        t=i/n; yb=h*(.10+.84*t); L=h*.30*(1-t)**.8+.45
+        for q in range(4):
+            a=a0+i*2.399+q*1.571; d=np.array([np.cos(a),0,np.sin(a)]); v=np.array([-d[2],rnd.uniform(-.3,.3),d[0]]); w=L*.62; k=len(P)
+            for f,dy in((.0,.10),(1.,-.22)):
+                for sg in(-1,1): P.append(d*L*f+[0,yb+dy*L,0]+v*w*sg); U.append([.5+.5*sg,1-f]); m=d*.6+[0,.8,0]; N.append(m/np.linalg.norm(m))
+            I+=[k,k+1,k+3,k,k+3,k+2]
+    b.add('needle',np.array(P),I,np.array(N),np.array(U)); V.merge(b,T3(x,y,z))
+def farwood(n):
+    P=np.zeros((0,2)); k=0
+    while len(P)<n and k<n*60:
+        k+=1; x=rnd.uniform(-130,208); z=rnd.uniform(-110,Z1+GAP+50)
+        if inside(x,z,-1.5) or (0<=x<=81 and Z0<=z<=ZC+4): continue
+        near=max(X0-x,x-X1,0,-z,z-Z1-GAP); mid=X0-2<x<X1+2 and ZC<z<ZC+GAP
+        if noise2(x,z,30,31)*.7+noise2(x,z,9,32)*.3<(.60 if mid else .36+.0012*near): continue
+        h=rnd.uniform(7,14)
+        if mid: t=(z-ZC)/GAP; h=min(h,RISE*t-1.0-float(land(x,z))) # never into the line of sight
+        if h<3 or len(P) and ((P-[x,z])**2).sum(1).min()<9: continue
+        P=np.vstack([P,[x,z]]); fartree(x,z,h)
+farwood(1100)
 # ---------- ground ----------
-st=.5; xs=np.arange(X0,X1+.01,st); zs=np.arange(Z0,Z1+.01,st); GX,GZ=np.meshgrid(xs,zs); GY=hat(GX,GZ); P=np.stack([GX,GY,GZ],-1).reshape(-1,3); w=len(xs)
-i=(np.arange(len(zs)-1)[:,None]*w+np.arange(w-1)).reshape(-1); q=np.stack([i,i+w,i+w+1,i,i+w+1,i+1],1); cm=P[q[:,0]]+[st/2,0,st/2]; mat,_=paint(cm[:,0],cm[:,2],P[q].reshape(-1,6,3)[:,:,1].max(1)-P[q].reshape(-1,6,3)[:,:,1].min(1)); GTINT=paint(P[:,0],P[:,2],np.zeros(len(P)))[1]; GN=smooth_normals(P.astype(np.float32),q.reshape(-1))
-TINT={}
-for m in sorted(set(mat)): f=q[mat==m]; u,inv=np.unique(f,return_inverse=True); at=sum(len(a) for a in V.m[m][0]) if m in V.m else 0; TINT[m]=(at,GTINT[u]); V.add(m,P[u],inv.reshape(-1),GN[u],P[u][:,[0,2]])
+TINT=[]
+def put_ground(P,q,mat,tint):
+    n=smooth_normals(P.astype(np.float32),q.reshape(-1))
+    for m in sorted(set(mat)): f=q[mat==m]; u,inv=np.unique(f,return_inverse=True); at=sum(len(a) for a in V.m[m][0]) if m in V.m else 0; TINT.append((m,at,tint[u])); V.add(m,P[u],inv.reshape(-1),n[u],P[u][:,[0,2]])
+def block(a,b,dz,dy):
+    st=.5; xs=np.arange(X0,X1+.01,st); zs=np.arange(a,b+.01,st); GX,GZ=np.meshgrid(xs,zs); P=np.stack([GX,hat(GX,GZ),GZ],-1).reshape(-1,3); w=len(xs)
+    i=(np.arange(len(zs)-1)[:,None]*w+np.arange(w-1)).reshape(-1); q=np.stack([i,i+w,i+w+1,i,i+w+1,i+1],1); cm=P[q[:,0]]+[st/2,0,st/2]; y=P[q].reshape(-1,6,3)[:,:,1]; mat,_=paint(cm[:,0],cm[:,2],y.max(1)-y.min(1)); tint=paint(P[:,0],P[:,2],np.zeros(len(P)))[1]
+    put_ground(P+[0,dy,dz],q,mat,tint); R=np.arange(len(P)).reshape(len(zs),w) # a skirt hides the seam to the coarse land
+    for e in(R[0],R[-1][::-1],R[:,0][::-1],R[:,-1]): S=P[e]+[0,dy,dz]; k=len(S); j=np.arange(k-1); V.add(mat[0],np.concatenate([S,S-[0,3,0]]),np.stack([j,j+1,j+k+1,j,j+k+1,j+k],1),np.tile([0,1.,0],(2*k,1)),np.concatenate([S,S])[:,[0,2]])
+block(Z0,ZC,0,0); block(ZC,Z1,GAP,RISE)
+def vista():
+    w=len(FX); P=np.stack([FGX,FAR-1.2*inside(FGX,FGZ,.1),FGZ],-1).reshape(-1,3); i=(np.arange(len(FZ)-1)[:,None]*w+np.arange(w-1)).reshape(-1); c=P[i]+[FS/2,0,FS/2]; i=i[~(inside(c[:,0]-FS/2+.01,c[:,2]-FS/2+.01,-.02)&inside(c[:,0]+FS/2,c[:,2]+FS/2,-.02))]
+    q=np.stack([i,i+w,i+w+1,i,i+w+1,i+1],1); y=P[q].reshape(-1,6,3)[:,:,1]; steep=y.max(1)-y.min(1)>FS*.75; n=noise2(P[:,0],P[:,2],38,41)*.6+noise2(P[:,0],P[:,2],9,42)*.4
+    put_ground(P,q,np.where(steep&(LEVEL=='steinbruch'),'rock','field'),np.stack([.62+.55*n,.74+.45*n,.50+.35*n],-1))
+vista()
 # ---------- light ----------
 VP=V.prims(); vtx=np.concatenate([p.pos for p in VP]); vn=np.concatenate([p.nrm for p in VP]); vm=np.concatenate([[k]*len(p.pos) for k,p in enumerate(VP)]); off=np.cumsum([0]+[len(p.pos) for p in VP]); tri=np.concatenate([p.idx.reshape(-1,3)+o for p,o in zip(VP,off)]); solidtri=np.array([VP[m].mat not in GLOW and VP[m].mat not in('grass','hedge') for m in vm[tri[:,0]]])
 MOON=np.array([.45,.62,.52]); MOON/=np.linalg.norm(MOON); MCOL=np.array([.46,.58,.86])*.62; SKY=np.array([.12,.16,.24])*.62; GOLD=False; DIM=1.
@@ -161,23 +212,39 @@ def sunny(P):
 def main():
     t=time.time(); print(LEVEL,'verts',len(vtx),'tris',len(tri),'solids',len(SOLID),'lamps',len(LAMPS),flush=True)
     def run(ex,P,N,ns,full): c=np.array_split(np.arange(len(P)),32); return np.concatenate(list(ex.map(light,[(P[i].astype(float),N[i].astype(float),k,ns,full) for k,i in enumerate(c)])))
-    px,pz=np.meshgrid(np.arange(X0,X1+1),np.arange(Z0,Z1+1)); g=hat(px,pz); pp=np.concatenate([np.stack([px,g+y,pz],-1).reshape(-1,3) for y in(.4,1.4)])
+    px,pz=np.meshgrid(np.arange(X0,X1+1),np.arange(Z0,Z1+1)); g=hat(px,pz); g=g+(pz>ZC)*RISE; pp=np.concatenate([np.stack([px,g+y,pz+(pz>ZC)*GAP],-1).reshape(-1,3) for y in(.4,1.4)])
     from PIL import Image; VH=int(np.ceil(len(vtx)/1024)); vuv=np.stack([(np.arange(len(vtx))%1024+.5)/1024,(np.arange(len(vtx))//1024+.5)/VH],1)
     def bake(tag):
         with ProcessPoolExecutor(4) as ex: E=run(ex,vtx,vn,40,False); PR=run(ex,pp,np.tile([0,1.,0],(len(pp),1)),40,True); vis=np.concatenate(list(ex.map(sunny,np.array_split(pp,16)))) if GOLD else None
         for k,p in enumerate(VP):
-            if p.mat in TINT: at,tn=TINT[p.mat]; E[off[k]+at:off[k]+at+len(tn)]*=tn
+            for m,at,tn in TINT:
+                if m==p.mat: E[off[k]+at:off[k]+at+len(tn)]*=tn
         q=np.zeros((VH*1024,4)); q[:,3]=1; q[:len(E),:3]=np.clip(np.sqrt(np.clip(E,0,4)/4),0,1); Image.fromarray((q.reshape(VH,1024,4)*255+.5).astype(np.uint8),'RGBA').save(f'{OUT}/level/{LEVEL}{tag}_v.png')
         J={'probes':{'x0':X0,'z0':Z0,'step':1,'nx':NX,'nz':NZ,'rgb':[round(float(c),3) for c in PR.reshape(-1)]}}
         if GOLD: J['sun']={'dir':[round(float(v),4) for v in SUN],'col':[float(v) for v in SCOL],'vis':[round(float(v),2) for v in vis]}
         print(tag or 'night',round(time.time()-t,1),flush=True); return J
     night=bake(''); evening(); json.dump(bake('_gold'),open(f'{OUT}/level/{LEVEL}_gold.json','w'),separators=(',',':'))
-    cen=vtx[tri].mean(1); S=21; key=((cen[:,0]-X0)//S).astype(int).clip(0,3)*10+((cen[:,2]-Z0)//S).astype(int).clip(0,5); tm=vm[tri[:,0]]; ms={}
+    cen=vtx[tri].mean(1); S=21; cz=np.where(cen[:,2]>ZC+GAP,cen[:,2]-GAP,cen[:,2]); key=np.where(inside(cen[:,0],cen[:,2]),((cen[:,0]-X0)//S).astype(int).clip(0,3)*10+((cz-Z0)//S).astype(int).clip(0,5),1000+((cen[:,0]+183)//112).astype(int)*10+((cen[:,2]+160)//112).astype(int)); tm=vm[tri[:,0]]; ms={}
     for k in sorted(set(key)):
         L=[]
         for m in sorted(set(tm[key==k])): f=tri[(key==k)&(tm==m)]; u,inv=np.unique(f,return_inverse=True); L.append(Prim('V_'+VP[m].mat,vtx[u],inv.reshape(-1),vn[u],VP[m].uv[u-off[m]],uv2=vuv[u]))
         ms[f'feld_{k}']=L
     write_glb(f'{OUT}/level/{LEVEL}.glb',ms); used={p.mat for p in VP}
     json.dump({'rooms':{},'doors':[],'glass':[],'solids':SOLID,'grass':GRASS,'grid':[(X1-X0)*4+1,(Z1-Z0)*4+1],'height':{'x0':X0,'z0':Z0,'nx':NX,'nz':NZ,'h':[round(float(v),3) for v in g.reshape(-1)]},
+      'gap':{'z':ZC,'len':GAP},'far':{'x0':int(FX[0]),'z0':int(FZ[0]),'step':FS,'nx':len(FX),'nz':len(FZ),'h':[round(float(v),2) for v in FAR.reshape(-1)]},
       'mats':{k:{'tex':v[0],'scale':v[1],'tint':v[2],'rough':v[3],'metal':v[4],'glow':GLOW.get(k,0),'two':int(k in('grass','needle','hedge'))} for k,v in MATS.items() if k in used},**night},open(f'{OUT}/level/{LEVEL}.json','w'),separators=(',',':')); print('done',round(time.time()-t,1))
-if __name__=='__main__': main()
+def look():
+    J=json.load(open(HERE+'/../data/sniper.json'))['maps'][LEVEL]
+    from embreex import rtcore_scene; from embreex.mesh_construction import TriangleMesh
+    s=rtcore_scene.EmbreeScene(); ok=np.array([VP[m].mat!='grass' for m in vm[tri[:,0]]]); keep=TriangleMesh(s,vtx[tri[ok]].astype(np.float32))
+    for sp in J['spots']:
+        for eye in(.42,1.0):
+            out=[]
+            for m in J['mark']:
+                k=0;n=0
+                for dx,dz in((0,0),(1.2,-1),(-1.2,-1),(0,-2.2),(0,1.2)):
+                    x,z=sp[0]+dx,sp[1]+dz; o=np.array([x,float(hat(x,z-GAP))+RISE+eye,z])
+                    for h in(.9,1.2,1.6): e=np.array([m[0],float(hat(m[0],m[1]))+h,m[1]]); d=e-o; l=np.linalg.norm(d); n+=1; k+=int(s.run(o[None].astype(np.float32),(d/l)[None].astype(np.float32),dists=np.array([l-.3],np.float32),query='OCCLUDED')[0]<0)
+                out.append(f'{k}/{n}')
+            print('look',sp[3],'eye',eye,'dist',round(l),out)
+if __name__=='__main__': look() if os.environ.get('LOOK') else main()

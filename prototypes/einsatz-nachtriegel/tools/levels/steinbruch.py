@@ -9,7 +9,8 @@ def hat(x,z):
 def paint(x,z,slope):
     n=noise2(x,z,2.6,11)*.6+noise2(x,z,.9,12)*.4; gr=ss(.40,.62,noise2(x,z,7,9)+(n-.5)*.5)*ss(38,60,z); g=np.stack([.95+.55*n,.90+.50*n,.82+.42*n],-1); m=np.array([.52,.56,.40])*(.7+.6*n[...,None]); g=g*(1-gr[...,None])+m*gr[...,None]
     return np.where(slope>.62,'rock','gravel'),np.where((slope>.62)[...,None],np.stack([.8+.45*n]*3,-1),g)
-CLEAR+=[(13,53.5,2.8),(15,51,2.4),(63.8,62,2.8),(61.5,59.5,2.4),(60,57,2)]
+ZC,GAP,RISE,DEEP=36,400,26,11
+CLEAR+=[(13,53.5,2.8),(15,51,2.4),(63.8,62,2.8),(61.5,59.5,2.4),(60,57,2)]+[(a+(42-a)*.0009*k,b-k,1.8) for a,b in((13,53.5),(63.8,62)) for k in range(2,24)]
 # site office, crusher, silo
 def office(x,z,on):
     put(*container('white',7.0),x,z)

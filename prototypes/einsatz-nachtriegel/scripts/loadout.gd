@@ -4,7 +4,7 @@ extends RefCounted
 ## What the player carries: numbers for the game and a finished model for hands and menu.
 
 static var DATA := {}
-static var kit := {"rifle": "rifle", "optic": "dot", "muzzle": "supp", "grip": "none", "laser": "none", "mag": "std", "pistol": "p9", "p_optic": "iron", "p_muzzle": "supp", "team": "2", "s_rifle": "sr", "s_optic": "x10", "s_muzzle": "supp", "s_pod": "bipod", "gren": "mix", "head": "both"}
+static var kit := {"rifle": "rifle", "optic": "dot", "muzzle": "supp", "grip": "none", "laser": "none", "mag": "std", "pistol": "p9", "p_optic": "iron", "p_muzzle": "supp", "team": "2", "s_rifle": "sr", "s_optic": "x25", "s_muzzle": "supp", "s_pod": "bipod", "gren": "mix", "head": "both"}
 static var sniper := false   ## on a precision mission the long rifle replaces the main weapon
 static func now() -> Dictionary:
 	if not sniper: return kit
@@ -21,7 +21,7 @@ const SIDE := [["pistol", "Waffe", [["p9", "Dienst", "15 Schuss, gut zu beherrsc
 	["p_muzzle", "Mündung", [["none", "Ohne", "Laut, volle Wucht"], ["supp", "Schalldämpfer", "Leise Schüsse, etwas weniger Wucht"], ["comp", "Kompensator", "Weniger Rückstoß, lauter"]]]]
 
 const LONG := [["s_rifle", "Gewehr", [["sr", "Repetierer", "Sehr präzise, nach jedem Schuss wird repetiert"], ["wa", "WA 2000", "Halbautomat mit 6 Schuss: schneller zweiter Schuss, etwas mehr Streuung"]]],
-	["s_optic", "Fernrohr", [["x6", "6-fach", "Mehr Überblick, wirkt ruhiger"], ["x10", "10-fach", "Gesichter und Kleidung auch auf Distanz erkennbar"]]],
+	["s_optic", "Fernrohr", [["x15", "5–15-fach", "Leichter und schneller im Anschlag, für den Überblick"], ["x25", "5–25-fach", "Gesichter auf große Distanz, langsamer und etwas unruhiger"]]],
 	["s_muzzle", "Mündung", [["none", "Ohne", "Der Knall verrät dich auf dem ganzen Gelände"], ["supp", "Schalldämpfer", "Kaum zu hören: Wachen fallen unbemerkt, solange niemand sie findet"]]],
 	["s_pod", "Auflage", [["none", "Ohne", "Schneller im Anschlag"], ["bipod", "Zweibein", "Ruhig im Hocken und Liegen"]]]]
 const TEAM := [["team", "Kollegen", [["0", "Allein", "Du gehst allein rein"], ["1", "Einer", "Ein Kollege deckt dich"], ["2", "Zwei", "Zwei Kollegen, einer sichert nach hinten"], ["3", "Drei", "Volles Team, in engen Räumen wird es eng"]]]]
@@ -57,8 +57,9 @@ static func stats(slot: String) -> Dictionary:
 		if w.laser_on: w.spread_hip *= 0.55 if w.pellets == 1 else 0.8
 		if K.optic == "x2": w.fov = 30.0; w.zoom = 2.0; w.ads_t *= 0.85; w.spread_ads *= 0.85
 		if K.optic == "x4": w.fov = 16.0; w.zoom = 4.0; w.ads_t *= 0.65; w.spread_ads *= 0.7
-		if K.optic == "x6": w.fov = 13.8; w.zoom = 6.0
-		if K.optic == "x10": w.fov = 8.3; w.zoom = 10.0; w.ads_t *= 0.85
+		if K.optic == "x15" or K.optic == "x25": # variable: the game sets zoom and fov by the step, it starts at 10
+			w.fov = 8.3; w.zoom = 10.0; w.steps = [5, 10, 15] if K.optic == "x15" else [5, 10, 15, 20, 25]
+			if K.optic == "x25": w.ads_t *= 0.85; w.sway = 1.1
 		if K.optic == "iron": w.ads_t *= 1.1
 	var line: float = 0.0404 if not side else (0.0475 - w.optic[0] if K.p_optic == "iron" else 0.0205)
 	w.sight = Vector3(0, -(w.optic[0] + line), w.eye); w.tip = Vector3(0, w.muzzle[0], w.muzzle[1] - (w.supp[1] if mz == "supp" else 0.03) - 0.02)
@@ -68,6 +69,7 @@ static func stats(slot: String) -> Dictionary:
 static func issue(quiet := false) -> Node3D:
 	var k := kit; var q := sniper; sniper = false; kit = kit.duplicate(); kit.merge({"rifle": "rifle", "optic": "dot", "grip": "vert", "laser": "none", "mag": "std", "muzzle": "supp" if quiet else kit.muzzle}, true); var n := build("rifle"); kit = k; sniper = q; return n
 
+const MODEL := {"x15": "x6", "x25": "x10"} ## the variable scopes wear the tubes of the old ones
 static func build(slot: String) -> Node3D:
 	if slot == "taser": var z: Node3D = (load("res://assets/models/taser.glb") as PackedScene).instantiate(); GameAssets.dress(z); return z
 	var K := now(); var w: Dictionary = data()[K[slot]]; var side := slot == "pistol"
@@ -76,7 +78,7 @@ static func build(slot: String) -> Node3D:
 	for n in on: var q := root.find_child(n, true, false) as Node3D; if q: q.visible = on[n]
 	var add := func(n: String, p: Vector3): var a: Node3D = (load("res://assets/models/att_%s.glb" % n) as PackedScene).instantiate(); a.position = p; root.add_child(a)
 	var op: String = K.p_optic if side else K.optic
-	if op != "iron": add.call(op, Vector3(0, w.optic[0], w.optic[1] + (0.02 if op == "x4" else 0.0)))
+	if op != "iron": add.call(MODEL.get(op, op), Vector3(0, w.optic[0], w.optic[1] + (0.02 if op == "x4" else 0.0)))
 	var mz: String = K.p_muzzle if side else K.muzzle; var mp := Vector3(0, w.muzzle[0], w.muzzle[1])
 	if mz == "supp": add.call(w.supp[0], mp)
 	elif mz == "comp": add.call("comp9" if side else "comp", mp - Vector3(0, 0, 0.006))

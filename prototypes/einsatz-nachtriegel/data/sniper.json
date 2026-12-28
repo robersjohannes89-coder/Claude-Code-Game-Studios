@@ -1,18 +1,20 @@
 {
  "maps": {
   "gehoeft": {"name": "Abgelegenes Gehöft", "car": [40.6, 14.6],
-   "spots": [[11, 61, 4, "die Kuppe im Westen"], [68, 65, 4, "die Kuppe im Osten"]],
-   "starts": [[40, 104, 0], [10, 104, 0], [70, 104, 0]],
+   "flags": [[45.8, 27.6, 4.6], [44, 170, 7]],
+   "spots": [[11, 325, 4, "die Kuppe im Westen"], [68, 329, 4, "die Kuppe im Osten"]],
+   "starts": [[40, 368, 0], [10, 368, 0], [70, 368, 0]],
    "mark": [[31.4, 17.4], [42, 20.5], [55, 20.4], [36.5, 22.6], [27, 18.2], [49, 21.8]],
    "posts": [[29, 16.4, 180], [52.4, 19.6, 180], [45, 27.4, 180], [36.2, 16.2, 200], [59.4, 20.2, 150]],
-   "patrols": [[[22, 40], [31, 53], [18, 53.5]], [[46, 40], [57, 57], [41, 46.5]], [[62, 40], [66, 54], [58, 48.5]], [[30, 66], [45, 64], [41, 77]], [[43, 88], [29, 80], [50, 74]], [[20, 66], [24, 78], [14, 71]], [[60, 72], [56, 62], [67, 56]]],
+   "patrols": [[[22, 304], [31, 317], [18, 317.5]], [[46, 304], [57, 321], [41, 310.5]], [[62, 304], [66, 318], [58, 312.5]], [[30, 330], [45, 328], [41, 341]], [[43, 352], [29, 344], [50, 338]], [[20, 330], [24, 342], [14, 335]], [[60, 336], [56, 326], [67, 320]]],
    "civs": [[33.6, 17.2, 170], [38.2, 21.6, 210], [60.4, 23.4, 200], [27, 16.6, 160]]},
   "steinbruch": {"name": "Stillgelegter Steinbruch", "car": [43.6, 13.4],
-   "spots": [[13, 53.5, 3.5, "die Terrasse an der Westwand"], [63.8, 62, 4, "die Halde im Osten"]],
-   "starts": [[40, 103, 0], [24, 103, 0], [62, 102, 0]],
+   "flags": [[43.4, 27.6, 4.6], [44, 230, 8]],
+   "spots": [[13, 453.5, 3.5, "die Terrasse an der Westwand"], [63.8, 462, 4, "die Halde im Osten"]],
+   "starts": [[40, 503, 0], [24, 503, 0], [62, 502, 0]],
    "mark": [[32, 12.6], [38, 21], [45.5, 23.5], [57, 18.4], [33.5, 24.4], [52.5, 26]],
    "posts": [[28.4, 13.6, 180], [54, 18.4, 180], [40, 31.6, 180], [61.4, 20, 190], [31.4, 21.6, 170]],
-   "patrols": [[[30, 40], [22, 50], [33, 53]], [[48, 40], [56, 44], [44, 45]], [[20, 68], [30, 72], [24, 77]], [[44, 62], [56, 68], [50, 82]], [[40, 90], [28, 88.5], [52, 89]], [[16, 90], [18, 78], [26, 88]]],
+   "patrols": [[[30, 440], [22, 450], [33, 453]], [[48, 440], [56, 444], [44, 445]], [[20, 468], [30, 472], [24, 477]], [[44, 462], [56, 468], [50, 482]], [[40, 490], [28, 488.5], [52, 489]], [[16, 490], [18, 478], [26, 488]]],
    "civs": [[34.6, 13, 180], [39.6, 24.6, 200], [55.6, 21.4, 190]]}
  },
  "looks": {
@@ -23,13 +25,13 @@
   "jacket": ["Offene grüne Jacke", "pistol"]
  },
  "missions": [
-  {"id": "kalter_acker", "title": "Kalter Acker", "map": "gehoeft", "spot": 0, "start": 0, "body": "hostage_m", "posts": 2, "patrols": 2, "civs": 1, "depart": 540,
+  {"id": "kalter_acker", "title": "Kalter Acker", "map": "gehoeft", "spot": 0, "start": 0, "body": "hostage_m", "posts": 2, "patrols": 2, "civs": 1, "depart": 540, "wind": [1, 3],
    "brief": ["Ein Waffenhändler übergibt heute Nacht auf einem Hof eine Lieferung Sprengstoff.", "Schleich dich durch Wald und Felder zur Kuppe im Westen. Von dort siehst du den ganzen Hof."]},
-  {"id": "bruchkante", "title": "Bruchkante", "map": "steinbruch", "spot": 1, "start": 1, "body": "jacket", "posts": 3, "patrols": 3, "civs": 1, "depart": 480,
+  {"id": "bruchkante", "title": "Bruchkante", "map": "steinbruch", "spot": 1, "start": 1, "body": "jacket", "posts": 3, "patrols": 3, "civs": 1, "depart": 480, "wind": [2, 5],
    "brief": ["Im alten Steinbruch trifft sich der Kopf der Bande mit seinen Leuten.", "Die Halde im Osten liegt hoch genug für einen sicheren Schuss."]},
-  {"id": "ohne_echo", "title": "Ohne Echo", "map": "gehoeft", "spot": 1, "start": 1, "body": "sweater", "posts": 3, "patrols": 4, "civs": 2, "depart": 450,
+  {"id": "ohne_echo", "title": "Ohne Echo", "map": "gehoeft", "spot": 1, "start": 1, "body": "sweater", "posts": 3, "patrols": 4, "civs": 2, "depart": 450, "wind": [2, 5],
    "brief": ["Der Bombenbauer hat sich auf dem Hof versteckt. Er trägt den Fernzünder bei sich.", "Unbeteiligte laufen zwischen den Wachen herum. Sieh genau hin, bevor du schießt."]},
-  {"id": "tiefe_schicht", "title": "Tiefe Schicht", "map": "steinbruch", "spot": 0, "start": 2, "body": "woman", "posts": 4, "patrols": 4, "civs": 2, "depart": 420,
+  {"id": "tiefe_schicht", "title": "Tiefe Schicht", "map": "steinbruch", "spot": 0, "start": 2, "body": "woman", "posts": 4, "patrols": 4, "civs": 2, "depart": 420, "wind": [4, 8],
    "brief": ["Die Anführerin will heute Nacht verschwinden. Eine zweite Gelegenheit gibt es nicht.", "Der Weg zur Terrasse ist lang und führt an mehreren Streifen vorbei."]}
  ]
 }

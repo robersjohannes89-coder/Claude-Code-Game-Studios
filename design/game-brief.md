@@ -31,6 +31,8 @@
 "Der Spieler soll nur rennen wenn ich eine Sprinttaste drücke. Nur dann soll es den Blur durch das Rennen geben"
 "Achte darauf, dass man immer in einem sicheren Bereich spawned. Bitte füge realistischere schussgeräusche ein. Suche hierfür im Internet echte Pistolen, Sturmgewehr und Scharfschützengewehrgeräusche"
 "Gib mir mehr Munition 6 Magazine mit. Baue eine Maschinengewehr ein. Meine Kollegen sollen nicht in meine Schussbahn laufen. Bei der Kommunikation mit meinen Teammitgliedern will ich sagen können Ziel ausschalten, damit sie auf das Ziel schießen. Bei den Scharfschützenmissionen will ich die Wachen ausschalten können, solange ich keinen Lärm verursachte."
+"Auch in Missionen in denen es nicht regnet, ist ständig ein regengeräusch zu hören"
+"Baue den Sniper Modus herausfordernder. Beziehe wind und ballistische Eigenschaften mit ein. die Ziele sollen deutlich weiter entfernt sein."
 
 **Pitch:** Nachts allein in eine Villa: schleichen, solange es still ist, stürmen, wenn es kippt, und die Geiseln lebend herausholen.
 
@@ -101,6 +103,8 @@ Der erste bewaffnete Gegner steht im zweiten Raum. Die Weste fängt wenige Treff
 - [x] Sechs Ersatzmagazine, Maschinengewehr
 - [x] Befehl "Ziel ausschalten"; Kollegen meiden die Schusslinie
 - [x] Scharfschützeneinsätze: Wachen lautlos ausschalten
+- [x] Regen nur hören, wo es regnet
+- [x] Scharfschützeneinsätze auf 310 bis 450 m mit Ballistik und Wind
 
 ## Avoid
 - automatisches Schießen, Retro-Look, Heilung, Kontrollpunkte, Browser

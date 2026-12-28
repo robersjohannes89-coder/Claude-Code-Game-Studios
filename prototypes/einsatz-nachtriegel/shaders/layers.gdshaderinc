@@ -12,7 +12,7 @@ uniform vec4 soil = vec4(0.0); // dirt from the floor up, stains, dust, scratche
 uniform float outdoor = 0.0;
 vec2 flat_uv(vec3 p, vec3 n) { vec3 b = abs(n); return b.y > 0.6 ? p.xz : (b.x > b.z ? vec2(p.z, -p.y) : vec2(p.x, -p.y)); }
 // q: place on the surface in metres, h: height above the floor, up: 1 = faces the sky; n: normal.xy + roughness
-void layers(inout vec3 a, inout vec3 n, inout float me, vec2 q, float h, float up) {
+void layers(inout vec3 a, inout vec3 n, inout float me, vec2 q, float h, float up, float wet) { // wet: puddles only near by, from afar they would be a pattern
 	if (detail < 0.5 || soil.x + soil.y + soil.z + soil.w + under.w <= 0.0) return;
 	vec3 m = texture(tex_m, q * 0.31).rgb; vec3 f = texture(tex_m, q * 1.73 + 0.37).rgb; float foot = up > 0.6 ? 0.35 : exp(-h * 2.6);
 	float g = clamp(soil.x * foot * smoothstep(0.1, 0.9, m.b * 0.6 + f.b * 0.4) + soil.y * smoothstep(0.62, 1.0, m.b * 0.75 + f.b * 0.25), 0.0, 0.85);
@@ -26,5 +26,5 @@ void layers(inout vec3 a, inout vec3 n, inout float me, vec2 q, float h, float u
 		}
 	}
 	float d = soil.z * smoothstep(0.6, 0.95, up) * (0.4 + 0.6 * f.b); a = mix(a, vec3(0.26, 0.24, 0.21), d * 0.35); n.b = mix(n.b, 0.95, d * 0.6);
-	if (rain * outdoor > 0.0) { float w = smoothstep(0.58, 0.74, m.b) * smoothstep(0.7, 0.95, up); a *= mix(0.72, 0.42, w); n.b = mix(n.b * 0.62, 0.05, w); n.rg = mix(n.rg, vec2(0.5), w * 0.92); }
+	if (rain * outdoor > 0.0) { float w = smoothstep(0.58, 0.74, m.b) * smoothstep(0.7, 0.95, up); w = mix(0.12, w, wet); a *= mix(0.72, 0.42, w); n.b = mix(n.b * 0.62, 0.05, w); n.rg = mix(n.rg, vec2(0.5), w * 0.92); }
 }

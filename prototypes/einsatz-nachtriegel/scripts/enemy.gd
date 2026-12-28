@@ -202,7 +202,7 @@ func _sense() -> float:
 	sees = best > 0.0; return best
 
 func _look_for(p: Node3D) -> float:
-	if Game.me.grace > 0.0: return 0.0
+	if Game.me.grace > 0.0 or Game.across(position, p.position): return 0.0
 	var e := eye(); var tg: Vector3 = p.head(); var d := tg - e; var dist := d.length()
 	if dist > (26.0 if Game.me.city and Game.me.room_at(position) == "aussen" else 20.0 if Game.me.snipe == null else float(Game.T.sniper.see)): return 0.0
 	var ang := rad_to_deg(fwd().angle_to(Vector3(d.x, 0, d.z)))
@@ -219,6 +219,11 @@ func _look_for(p: Node3D) -> float:
 
 func hear(pos: Vector3, loud: float, gun := false) -> void:
 	if Game.me.grace > 0.0 and not gun: return
+	if Game.across(position, pos): # over the valley only a loud shot carries: they take cover where they are
+		if gun and Game.me.snipe and active() and stun <= 0.0 and errand == Vector3.INF:
+			cry = 0.5 if cry <= 0.0 else cry; last_seen = pos; meter = maxf(meter, 0.45); _heard_t = 6.0
+			if not dug: dug = true; cover = Vector3.INF; tac = "stand"; st = S.SUSPECT; react = 0.4 + randf() * 0.5; goal = Vector3.INF; path = []; Game.me.leave_scout(self)
+		return
 	if info.has("civ") and Game.me.snipe == null:
 		if gun and errand == Vector3.INF and active() and position.distance_to(pos) < 40.0: _scatter(pos)
 		return
@@ -481,7 +486,7 @@ func _fight(dt: float) -> void:
 				_shoot(dt)
 				if shots_left <= 0: react = cfg.gap; tac = "cover"; tac_t = 0.5
 			elif tac_t <= 0.0:
-				if lost_t > 14.0 and cfg.push >= 1.0 and not info.has("holds") and Game.me.take_push(self): tac = "push"; _route_to(last_seen); tac_t = 7.0
+				if lost_t > 14.0 and cfg.push >= 1.0 and not info.has("holds") and not Game.across(position, last_seen) and Game.me.take_push(self): tac = "push"; _route_to(last_seen); tac_t = 7.0
 				elif lost_t > 9.0: # stays put and lets the officer come
 					tac_t = randf_range(2.0, 5.0)
 					if randf() < 0.35: say("taunt", 2)
@@ -581,13 +586,13 @@ func cuff() -> void:
 
 # ---------- getting hit ----------
 ## nearest body part hit by a ray: {t, part} or empty
-func hit_test(o: Vector3, d: Vector3) -> Dictionary:
+func hit_test(o: Vector3, d: Vector3, reach := 160.0) -> Dictionary:
 	if st == S.DEAD: return {}
 	if (position + Vector3(0, 0.9, 0) - o).cross(d).length() > 1.4: return {}
 	var best := {}
 	var h := head_pos()
 	for q in [["head", h, h + Vector3(0, 0.03, 0), 0.125], ["torso", bone("hips"), bone("neck"), 0.185], ["leg", bone("upleg_L"), bone("loleg_L"), 0.1], ["leg", bone("upleg_R"), bone("loleg_R"), 0.1], ["leg", bone("loleg_L"), bone("foot_L"), 0.08], ["leg", bone("loleg_R"), bone("foot_R"), 0.08]]:
-		var cp := Geometry3D.get_closest_points_between_segments(o, o + d * 160.0, q[1], q[2])
+		var cp := Geometry3D.get_closest_points_between_segments(o, o + d * reach, q[1], q[2])
 		if cp[0].distance_to(cp[1]) < q[3]:
 			var t: float = (cp[0] - o).dot(d) - float(q[3]) * 0.6
 			if best.is_empty() or t < best.t: best = {"t": t, "part": q[0]}
@@ -615,8 +620,11 @@ func damage(amount: float, part: String, dir: Vector3) -> void:
 	else:
 		say("hurt", 2, 3.0, true)
 		if st != S.GIVEUP:
-			if randf() < 0.55 - courage * 0.5: give_up()
-			else: _enter_fight(0.9, foe.position); tac = "cover"
+			var far := Game.across(position, foe.position) # nobody gives up to a man he cannot see over there
+			if randf() < 0.55 - courage * 0.5 and not far: give_up()
+			else:
+				_enter_fight(0.9, foe.position); tac = "cover"
+				if far and cry <= 0.0 and not Game.me.alarm_on: cry = Game.T.sniper.cry # hit and alive: he shouts
 
 func flashed(t: float) -> void:
 	if done(): return

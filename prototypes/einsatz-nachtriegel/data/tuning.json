@@ -389,9 +389,10 @@
   "grass_stand": 0.75,
   "grass_crouch": 0.3,
   "grass_prone": 0.14,
-  "sway_stand": 0.0105,
-  "sway_crouch": 0.0044,
-  "sway_prone": 0.0019,
+  "sway_stand": 0.008,
+  "sway_crouch": 0.003,
+  "sway_prone": 0.0007,
+  "sway_hold": 0.15,
   "breath": 5.0,
   "cry": 1.7,
   "found": 9.0

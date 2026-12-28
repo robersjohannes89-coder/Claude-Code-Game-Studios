@@ -19,6 +19,21 @@ func _ready() -> void:
 			"at": var q := Vector3(c[1], c[3], c[2]) if c.size() > 3 else Game.on_ground(Vector3(c[1], 0, c[2])) + Vector3(0, 1.2, 0); var v: Vector3 = q - (g.player.position + Vector3(0, g.player._eye, 0)); g.player.yaw = atan2(-v.x, -v.z); g.player.pitch = atan2(v.y, Vector2(v.x, v.z).length())
 			"atmark": var v: Vector3 = g.snipe.mark.bone("chest") - (g.player.position + Vector3(0, g.player._eye, 0)); g.player.yaw = atan2(-v.x, -v.z); g.player.pitch = atan2(v.y, Vector2(v.x, v.z).length())
 			"sightlines": _lines(g)
+			"map": _map(g)
+			"ball": await _ball(g)
+			"post": var p := g.player; g.hold_input = true; p.position = g.snipe.spot; p._pp = p.position; p._pc = p.position; p.prone = true; p.crouched = true; p.ads = c.size() > 1; if c.size() > 1: p.set_zoom(c[1])
+			"aim": var q: Vector3 = g.snipe.mark.bone("chest") if c.size() == 1 else Vector3(c[1], GameAssets.land(Vector3(c[1], 0, c[2])) + float(c[3]), c[2]); var v: Vector3 = q - g.player.cam.global_position; g.player.yaw = atan2(-v.x, -v.z); g.player.pitch = atan2(v.y, Vector2(v.x, v.z).length())
+			"measure": g.player.measure()
+			"dial": g.player.set_elev(c[1])
+			"fire": g.player.fire_held = bool(c[1])
+			"flights": for f in g.flights: print("FLIGHT done=%s at=%s from=%.0f m t=%.2f elev=%.1f say=%s" % [f.done, f.at, f.o.distance_to(f.b.p), f.b.t, g.player.elev, f.get("say", "")])
+			"said": print("SAID ", g.hud.subs)
+			"offshot": var p := g.player; var u: Vector3 = g.snipe.mark.bone("chest") - p.cam.global_position; var v := _lay(g, g.snipe.mark.bone("chest") + u.cross(Vector3.UP).normalized() * float(c[1]) + Vector3.UP * float(c[2])); p.yaw = atan2(-v.x, -v.z); p.pitch = atan2(v.y, Vector2(v.x, v.z).length()); var f := g.launch(p.cam.global_position, v, p.W.rifle, p.elev); await get_tree().create_timer(1.6).timeout; print("OFF %s,%s say=[%s] hit=%s impact=%s near=%s d_en=%.1f alarm=%s en=%s" % [c[1], c[2], f.get("say", ""), f.hit != null, f.at, g.snipe.near, g.enemies.map(func(e): return e.position.distance_to(f.at)).min(), g.alarm_on, str(g.enemies.map(func(e): return Enemy.S.keys()[e.st]))])
+			"muzzle": Loadout.kit.s_muzzle = c[1]
+			"nearmiss": g.snipe.missed(g.snipe.mark.position + Vector3(2, 0, 0)); await get_tree().create_timer(c[1]).timeout; print("NEAR n=%d alarm=%s en=%s" % [g.snipe.near, g.alarm_on, str(g.enemies.map(func(e): return Enemy.S.keys()[e.st]))])
+			"calc": Sniper.computer = bool(c[1])
+			"optic": Loadout.kit.s_optic = c[1]
+			"rifle": Loadout.kit.s_rifle = c[1]
 			"lamp": var e: Enemy = g.enemies.filter(func(x): return x.lamp != null)[0]; e.set_physics_process(false); e.position = Game.on_ground(Vector3(c[1], 0, c[2])); e.rotation.y = deg_to_rad(c[3]); e.set_light(GameAssets.light_at(e.position + Vector3(0, 0.9, 0)) * 1.15)
 			"sn": var n := g.snipe; print("SN prone=%s crouch=%s ads=%.1f hold=%s breath=%.2f n=%d drift=%s killed=%s seen=%s leaving=%s over=%s dep=%.0f goals=%s" % [g.player.prone, g.player.crouched, g.player.ads_k, g.player.hold_b, g.player.breath, g.player.gun().n, g.player.drift, n.killed, n.seen, n.leaving, g.over, n.depart, g.goal_list().map(func(q): return q[2])])
 			"orders": await _orders(g, c[1])
@@ -98,7 +113,7 @@ func _ready() -> void:
 			"fight": g.enemies[int(c[1])]._enter_fight(0.2, g.player.position)
 			"giveup": g.enemies[int(c[1])].give_up()
 			"print": print("VP ", get_viewport().get_visible_rect().size, " win ", get_window().size, " pos ", g.player.position, " d0 ", g.doors[0].target); print("STATE t=%.1f room=%s hp=%s armor=%d alarm=%s use=%s door=%s en=%s goals=%s fps=%d" % [g.time, g.room_at(g.player.position), g.player.hp, g.player.armor, g.alarm_on, g.use.get("k", "-"), g.door_use.id if g.door_use else "-", str(g.enemies.map(func(e): return Enemy.S.keys()[e.st])), str(g.goal_list()), Engine.get_frames_per_second()])
-			"pstat": print("P gun=%s ads=%s reload=%.1f bangs=%d yaw=%.2f fire=%s flash=%.2f speed=%.2f run=%s blur=%s" % [g.player.guns, g.player.ads, g.player.reload_t, g.player.bangs, g.player.yaw, g.player.fire_held, g.player.flash, Vector2(g.player.velocity.x, g.player.velocity.z).length(), g.player.sprinting, g.hud.speed.visible])
+			"pstat": print("P elev %.1f zoom %s range %.0f " % [g.player.elev, g.player.W[g.player.cur].zoom, g.player.range_m]); print("P gun=%s ads=%s reload=%.1f bangs=%d yaw=%.2f fire=%s flash=%.2f speed=%.2f run=%s blur=%s" % [g.player.guns, g.player.ads, g.player.reload_t, g.player.bangs, g.player.yaw, g.player.fire_held, g.player.flash, Vector2(g.player.velocity.x, g.player.velocity.z).length(), g.player.sprinting, g.hud.speed.visible])
 			"tac": var e := g.enemies[int(c[1])]; e.st = Enemy.S.FIGHT; e.tac = c[2]; e.tac_t = 99.0; e.process_mode = Node.PROCESS_MODE_INHERIT; e.last_seen = g.player.position; e.react = 99.0; e.shots_left = 3; e.lost_t = 0.0
 			"killh": g._kill_hostage(g.hostages[int(c[1])], "Du hast eine Geisel getroffen.")
 			"kill": g.enemies[int(c[1])].damage(9.0, "head", Vector3(0, 0, -1))
@@ -270,8 +285,11 @@ func _lines(g: Game) -> void:
 ## sneaks (or runs) to the position, waits for a clear view, fires once, walks back
 func _snipe(g: Game, limit: float, how: String) -> void:
 	var p := g.player; var n := g.snipe; g.hold_input = true; var t0 := g.time; var path := PackedVector3Array(); var i := 0; var re := 0.0; var t_in := -1.0; var t_hit := -1.0; var worst := 0.0; var lp := 0.0; var mp := p.position; var mt := g.time; var told := false
+	var shot := []; var said := []
 	while not g.over and g.time - t0 < limit:
 		await get_tree().physics_frame; re -= 1.0 / 60.0
+		for f in g.flights: if not shot.has(f): shot.append(f)
+		for f in shot: if f.done and not said.has(f): said.append(f); print("SHOT t=%.0f d=%.0f flight %.2f s hit=%s %s elev=%.1f wind=%.1f %s" % [g.time - t0, f.o.distance_to(f.at), f.t, "-" if f.hit == null else ("mark" if f.hit == n.mark else f.hit.info.kind), f.part, p.elev, n.wind(p.position).length(), f.get("say", "")])
 		var danger := 0.0; for e in g.enemies: if e.active(): danger = maxf(danger, e.meter if e.sees else 0.0)
 		if not n.killed: worst = maxf(worst, danger)
 		if n.seen and not told:
@@ -284,8 +302,9 @@ func _snipe(g: Game, limit: float, how: String) -> void:
 			p.move_in = Vector2.ZERO; if not p.prone and g.clear(p.position + Vector3(0, 0.42, 0), n.mark.bone("chest")): p.act("prone")
 			elif p.prone and not g.clear(p.position + Vector3(0, 0.42, 0), n.mark.bone("chest")): p.act("crouch")
 			if p.reload_t <= 0.0: p.ads = true
-			var v: Vector3 = n.mark.bone("chest") + n.mark.fwd() * n.mark.speed * 0.02 - p.cam.global_position; p.yaw = lerp_angle(p.yaw, atan2(-v.x, -v.z), 0.2); p.pitch = lerpf(p.pitch, atan2(v.y, Vector2(v.x, v.z).length()), 0.2); p.hold_b = p.breath > 0.3 or p.hold_b and p.breath > 0.0
-			p.fire_held = p.ads_k > 0.99 and p.aim_dir().angle_to(v) < 0.0022 and n.mark.speed < 0.1 and g.clear(p.cam.global_position, n.mark.bone("chest")) and int(g.time * 4) % 2 == 0
+			p.set_zoom(3); var still := n.mark.speed < 0.1
+			var v := _lay(g, n.mark.bone("chest")); p.yaw = lerp_angle(p.yaw, atan2(-v.x, -v.z), 0.2); p.pitch = lerpf(p.pitch, atan2(v.y, Vector2(v.x, v.z).length()), 0.2); p.hold_b = still and (p.breath > 0.3 or p.hold_b and p.breath > 0.0)
+			p.fire_held = p.ads_k > 0.99 and p.aim_dir().angle_to(v) < 0.0003 and still and g.flights.is_empty() and g.clear(p.cam.global_position, n.mark.bone("chest")) and int(g.time * 4) % 2 == 0
 			continue
 		p.fire_held = false; p.ads = false; p.hold_b = false
 		if how == "sneak" and n.killed and g.enemies.any(func(e): return e.sees and e.st == Enemy.S.FIGHT): # found: run for it
@@ -311,7 +330,77 @@ func _snipe(g: Game, limit: float, how: String) -> void:
 		if p.position.distance_to(mp) > 0.4: mp = p.position; mt = g.time
 		elif g.time - mt > 3.0: mt = g.time; print("STUCK at %s to %s" % [p.position, to]); p.position = g.free_pos(p.position + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)))
 	p.move_in = Vector2.ZERO
-	print("SNIPE %s %s over=%s in=%.0f hit=%.0f end=%.0f rounds=%d reached=%s killed=%s out=%s seen=%s chased=%s worst=%.2f others=%d hp=%.0f/%d" % [g.mission.title, how, g.over, t_in, t_hit, g.time - t0, n.rounds, n.reached, n.killed, n.out, n.seen, n.chased, worst, n.others, p.hp, p.armor])
+	print("SNIPE range=%.0f %s %s over=%s in=%.0f hit=%.0f end=%.0f rounds=%d reached=%s killed=%s out=%s seen=%s chased=%s worst=%.2f others=%d hp=%.0f/%d" % [n.hit_range, g.mission.title, how, g.over, t_in, t_hit, g.time - t0, n.rounds, n.reached, n.killed, n.out, n.seen, n.chased, worst, n.others, p.hp, p.armor])
+
+## the folded grid and the two terrain bodies: heights, rays, paths, who stands where
+func _map(g: Game) -> void:
+	var zc := GameAssets.gap_z; var gap := GameAssets.gap; var n := g.snipe; var bad := 0; var worst := 0.0; var rays := 0
+	for i in 600:
+		var x := randf_range(0.0, 78.0); var z := randf_range(1.0, zc - 0.5) if i % 2 else randf_range(zc + gap + 1.5, gap + 108.0)
+		var y := GameAssets.ground(Vector3(x, 0, z)); var h := g.ray(Vector3(x, y + 60.0, z), Vector3(x, y - 30.0, z), Game.GND)
+		if h.is_empty(): bad += 1
+		else: rays += 1; worst = maxf(worst, absf(h.position.y - y))
+	var south := g.player.position; var north := n.car; var across := g.find_path(south, north); var past := 0
+	for q in across: if Game.across(q, south): past += 1
+	print("MAP gap z=%.0f len=%.0f rays=%d missed=%d worst=%.2f m; path south->north ends %s (%d points across); start %s spot %s d=%.0f" % [zc, gap, rays, bad, worst, across[-1] if across.size() else Vector3.INF, past, south, n.spot, Sniper.flat(n.spot, north)])
+	var to_spot := g.find_path(south, n.spot); print("MAP start->spot %d points, end %.1f m off; spot walkable %s; car walkable %s" % [to_spot.size(), to_spot[-1].distance_to(n.spot) if to_spot.size() else -1.0, g.walkable(n.spot), g.walkable(n.car)])
+	for e in g.enemies:
+		var w := ""; var last := e.position
+		for r in e.route:
+			var t := Vector3(r[0], 0, r[1]); var p := g.find_path(last, t)
+			if p.is_empty() or Vector2(p[-1].x - t.x, p[-1].z - t.z).length() > 1.0: w += " no way to %s" % t
+			last = t
+		var side := "north" if e.position.z < zc + gap * 0.5 else "south"
+		if not g.walkable(e.position) or w != "": print("MAP %s %s at %s walkable=%s%s" % [e.info.kind, side, e.position, g.walkable(e.position), w])
+	print("MAP enemies north %d south %d, start to nearest %.0f m" % [g.enemies.filter(func(e): return e.position.z < zc + gap * 0.5).size(), g.enemies.filter(func(e): return e.position.z > zc + gap * 0.5).size(), g.enemies.map(func(e): return e.position.distance_to(south)).min()])
+	for e in g.enemies: if e.info.has("mark"):
+		for eye in [1.6, 0.42]:
+			var from: Vector3 = n.spot + Vector3(0, eye, 0); var ch := e.bone("chest"); var seen := 0; var l := GameAssets.level
+			for r in e.route: if g.clear(from, Game.on_ground(Vector3(r[0], 0, r[1])) + Vector3(0, 1.3, 0)): seen += 1
+			print("MAP mark from spot eye %.2f: clear=%s waypoints %d/%d range %.0f" % [eye, g.clear(from, ch), seen, e.route.size(), g.range_to(from, (ch - from).normalized())])
+	var M: Dictionary = Missions._sj().maps[g.mission.map]; var off := []
+	for k in ["mark", "posts", "civs", "starts", "spots", "patrols"]:
+		for q in M[k]:
+			for c in (q if k == "patrols" else [q]):
+				var at := Vector3(c[0], 0, c[1]); var free := g.free_pos(at)
+				if not g.walkable(at) or g.find_path(n.spot if Game.across(at, n.car) else n.car, at).is_empty(): off.append("%s [%s, %s] -> %.1f m" % [k, c[0], c[1], Vector2(free.x - at.x, free.z - at.z).length()])
+				else:
+					var w := g.find_path(n.spot if Game.across(at, n.car) else n.car, at)
+					if Vector2(w[-1].x - at.x, w[-1].z - at.z).length() > 0.6: off.append("%s [%s, %s] unreachable, path ends %.1f m short" % [k, c[0], c[1], Vector2(w[-1].x - at.x, w[-1].z - at.z).length()])
+	print("MAP points off the grid: ", off)
+	for f in g.mission.get("flags", []): print("MAP flag %s land %.1f wind %s" % [f, GameAssets.land(Vector3(f[0], 0, f[1])), n.wind(Vector3(f[0], 0, f[1]))])
+
+## sets the turret for `tg` in the true wind and returns where the cross has to point
+func _lay(g: Game, tg: Vector3, windless := false) -> Vector3:
+	var p := g.player; var w: Dictionary = p.W.rifle
+	var s := Ballistic.solve(w, p.cam.global_position, tg, func(q): return Vector3.ZERO if windless else g.snipe.wind(q))
+	p.set_elev(s.elev); var a: float = s.pitch - Ballistic.zero(w) - p.elev * 0.001
+	return Vector3(-sin(s.yaw) * cos(a), sin(a), -cos(s.yaw) * cos(a))
+
+## both rifles on paper, then twenty rounds each at a still mark from the firing position
+func _ball(g: Game) -> void:
+	var p := g.player; var n := g.snipe; g.hold_input = true
+	for k in ["sr", "wa"]:
+		var w: Dictionary = Loadout.data()[k].duplicate(); w.suppressed = Loadout.kit.s_muzzle == "supp"
+		for d in [100, 200, 300, 400, 440, 500, 600]:
+			var r := Ballistic.table(w, d, Vector3(4, 0, 0)); print("BALL %s %d m: drop %.2f mil, drift %.2f mil (%.2f m), t %.3f s, v %.0f" % [k, d, r.drop, r.drift, r.drift * d * 0.001, r.t, r.v])
+	for e in g.enemies: e.set_physics_process(false)
+	p.set_physics_process(false); p.position = n.spot; p.prone = true; p.crouched = true
+	await get_tree().create_timer(0.5).timeout
+	var from: Vector3 = n.spot + Vector3(0, 0.42, 0); var tg := n.mark.bone("chest"); var w: Dictionary = p.W.rifle
+	var u := Vector3(tg.x - from.x, 0, tg.z - from.z).normalized(); var cross := u.cross(Vector3.UP)
+	for mode in [["solved, breath held", 4.0, false, true], ["solved, no breath", 4.0, false, false], ["no wind correction, breath held", 5.0, true, true]]:
+		n.force = cross * float(mode[1]); var s := Ballistic.solve(w, from, tg, func(_q): return Vector3.ZERO if mode[2] else n.force)
+		var elev := clampf(snappedf(s.elev, 0.1), 0.0, 15.0); var a: float = s.pitch - Ballistic.zero(w) - elev * 0.001; var fl := []
+		for i in 20:
+			var amp: float = p.sway_amp() * (float(Game.T.sniper.sway_hold) if mode[3] else 1.0); var t := randf() * 500.0; var sp: float = w.spread_ads
+			var drift := Vector2(sin(t * 0.93) * 0.6 + sin(t * 2.1 + 1.0) * 0.25, sin(t * 1.55) * 0.75 + sin(t * 3.7) * 0.12) * amp
+			var dir := Basis.from_euler(Vector3(a + drift.y, s.yaw + drift.x, 0)) * Vector3.FORWARD
+			fl.append(g.launch(from, (dir + Vector3(randfn(0, sp), randfn(0, sp), randfn(0, sp)) * 0.6).normalized(), w, elev, true))
+		while fl.any(func(f): return not f.done): await get_tree().physics_frame
+		var hits := fl.filter(func(f): return f.hit == n.mark)
+		print("BALL %.0f m, %s, %.0f m/s: elev %.1f hold %.2f mil, hits %d/20 (head %d torso %d leg %d), t %.2f s, v %.0f" % [from.distance_to(tg), mode[0], mode[1], elev, s.hold, hits.size(), hits.filter(func(f): return f.part == "head").size(), hits.filter(func(f): return f.part == "torso").size(), hits.filter(func(f): return f.part == "leg").size(), s.t, hits[0].v if hits.size() else 0.0])
+	n.force = Vector3.INF
 
 ## a way that keeps clear of the men who are out there right now
 func _quiet(g: Game, a: Vector3, b: Vector3) -> PackedVector3Array:
@@ -384,25 +473,19 @@ func _kill_test(g: Game) -> void:
 		if g.over: break
 		await get_tree().create_timer(0.4).timeout
 
-## shoot every guard from afar, then look whether anybody has raised the alarm
+## from the firing position: shoot every guard on the other side, then look whether anybody has raised the alarm
 func _guards(g: Game) -> void:
-	var n := 0; var t0 := g.time; var p := g.player; g.hold_input = true
-	var todo := g.enemies.duplicate()
-	while not todo.is_empty():
-		todo.sort_custom(func(a, b): return a.cry > b.cry); var e: Enemy = todo.pop_front()
-		if e.info.has("civ") or e.vip or not e.active() or g.alarm_on: continue
-		var at := Vector3.INF
-		for r in [40.0, 32.0, 24.0]:
-			for k in 24:
-				var q: Vector3 = Game.on_ground(e.position + Vector3(r, 0, 0).rotated(Vector3.UP, TAU * k / 24.0))
-				if at == Vector3.INF and g.walkable(q) and g.clear(q + Vector3(0, 1.5, 0), e.bone("chest")) and g.enemies.all(func(o): return o.done() or o.position.distance_to(q) > 22.0): at = q
-		if at == Vector3.INF: continue
-		p.position = at; p.ads = true; var t := 0.0
-		while t < 6.0 and not e.done() and not g.alarm_on:
+	var n := 0; var t0 := g.time; var p := g.player; g.hold_input = true; p.position = Game.on_ground(g.snipe.spot); p.act("prone"); p.ads = true; p.elev = 3.0
+	await get_tree().create_timer(1.5).timeout
+	var todo := g.enemies.filter(func(e): return Game.across(e.position, p.position) and not e.info.has("civ") and not e.vip); var all := todo.size()
+	while not todo.is_empty() and not g.alarm_on:
+		todo.sort_custom(func(a, b): return a.cry > b.cry); var e: Enemy = todo.pop_front(); var t := 0.0; var shot := false
+		while t < 9.0 and not e.done() and not g.alarm_on:
 			await get_tree().physics_frame; t += 1.0 / 60.0
-			for o in g.enemies: if o.cry > 0.0 and o.active() and not o.has_meta("said"): o.set_meta("said", true); print("GUARDS cry %s cry=%.1f sees=%s meter=%.2f body=%s dist %.0f" % [o.info.kind, o.cry, o.sees, o.meter, g.enemies.filter(func(q): return q.has_meta("found")).size(), o.position.distance_to(p.position)])
-			var v: Vector3 = e.bone("chest") + e.fwd() * e.speed * 0.02 - p.cam.global_position; p.yaw = atan2(-v.x, -v.z); p.pitch = atan2(v.y, Vector2(v.x, v.z).length())
-			p.fire_held = t > 1.0 and p.aim_dir().angle_to(v) < 0.004 and int(t * 6) % 2 == 0
+			var o := p.cam.global_position; var to := e.bone("chest"); var d := Vector3.ZERO; var tt := 0.6
+			for k in 2: var q := Ballistic.solve(p.W.rifle, o, to + e.fwd() * e.speed * tt, g.snipe.wind); tt = q.t; d = q.dir
+			var a := Ballistic.tilt(d, -Ballistic.zero(p.W.rifle) - p.elev * 0.001); p.yaw = atan2(-a.x, -a.z) - p.drift.x; p.pitch = atan2(a.y, Vector2(a.x, a.z).length()) - p.drift.y
+			p.fire_held = t > 0.4 and g.clear(o, to) and int(t * 1.2) % 2 == 1 and p.aim_dir().angle_to(a) < 0.0004
 		p.fire_held = false
 		if e.done(): n += 1
-	print("GUARDS down %d of %d alarm %s after %.0f s over %s others %d rounds %d" % [n, g.enemies.filter(func(e): return not e.info.has("civ") and not e.vip).size(), g.alarm_on, g.time - t0, g.over, g.snipe.others, g.snipe.rounds])
+	print("GUARDS down %d of %d alarm %s after %.0f s over %s others %d rounds %d near %d" % [n, all, g.alarm_on, g.time - t0, g.over, g.snipe.others, g.snipe.rounds, g.snipe.near])

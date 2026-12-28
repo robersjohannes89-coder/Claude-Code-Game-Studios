@@ -18,7 +18,7 @@ void fragment() {
 	vec3 n = texture(tex_n, uv).rgb; float me = metal; float pore = 0.0;
 	n.b = clamp(mix(0.72, n.b, use_n) * rough_mul, 0.08, 1.0); n.rg = mix(vec2(0.5), n.rg, use_n);
 	if (sss > 0.0 && detail > 0.5) { vec3 p = texture(tex_b, UV * 26.0).rgb; n.rg = 0.5 + (p.rg - 0.5) * 0.55; n.b = clamp(n.b + (p.b - 0.5) * 0.3, 0.3, 1.0); } // pores
-	else layers(a, n, me, flat_uv(lp, ln), lp.y, 0.0);
+	else layers(a, n, me, flat_uv(lp, ln), lp.y, 0.0, 1.0);
 	ALBEDO = a; ROUGHNESS = n.b; METALLIC = me; NORMAL_MAP = vec3(n.rg, 1.0);
 	vec3 wq = (INV_VIEW_MATRIX * vec4(VERTEX, 1.0)).xyz; vec2 nm = n.rg * 2.0 - 1.0;
 	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL + (nm.x * TANGENT + nm.y * BINORMAL) * 0.6, 0.0)).xyz);
