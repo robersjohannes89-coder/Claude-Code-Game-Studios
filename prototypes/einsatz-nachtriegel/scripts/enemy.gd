@@ -154,7 +154,7 @@ func _unarmed() -> void:
 func _go_grab(q: Dictionary) -> void:
 	grab = q; st = S.FIGHT; tac = "grab"; tac_t = 7.0; meter = 1.0; react = 0.45; speed = 0.0; look_yaw = 0.0; Game.me.leave_scout(self); _route_to(q.pos); say("grab", 1, 4.0, true); Game.me.sub("Er greift nach der Waffe!")
 func _take(q: Dictionary) -> void:
-	var w := Game.me.props.take(q); w.get_parent().remove_child(w); w.rotation = Vector3.ZERO; skel.add_child(w); weapon = w; info.weapon = q.kind; pistol = q.kind.begins_with("pistol"); short = q.kind in ["pdw", "bullpup"]; gunk = Game.T.enemy_guns[q.kind]; muzzle = Vector3(0, 0.03, -0.14) if pistol else Vector3(0, 0.03, TIPS.get(q.kind, -0.55))
+	var w := Game.me.props.take(q); w.get_parent().remove_child(w); w.rotation = Vector3.ZERO; skel.add_child(w); weapon = w; info.weapon = q.kind; pistol = q.kind.begins_with("pistol"); short = q.kind in ["pdw", "bullpup", "mp45"]; gunk = Game.T.enemy_guns[q.kind]; muzzle = Vector3(0, 0.03, -0.14) if pistol else Vector3(0, 0.03, TIPS.get(q.kind, -0.55))
 	grab = {}; relapse = false; Sfx.at("gun_safe", position + Vector3.UP * 0.5, -3.0); GameAssets.set_probe(w, _lp); courage = maxf(courage, 0.4); tac = "stand"; shots_left = int(cfg.burst); react = 0.65; spread_k = 1.6
 
 ## the light has just gone out around him
@@ -172,6 +172,8 @@ func _spray(dt: float, wide: float) -> void:
 	blind_t += dt; yaw_want = _yaw_to(last_seen) + sin(blind_t * 2.1) * wide; aim_pitch = sin(blind_t * 3.3) * 0.14; fire_t -= dt
 	if fire_t > 0.0 or weapon == null: return
 	shots_left -= 1; fire_t = maxf(cfg.rate, 0.13) * randf_range(0.8, 1.9); if info.weapon == "shotgun": fire_t = 0.9
+	elif info.weapon == "autoflinte": fire_t = maxf(fire_t, 0.45)
+	elif info.weapon == "pistol357": fire_t = maxf(fire_t, 0.55)
 	var m := muzzle_pos(); flinch = 0.4; Sfx.shot(gunk.sound, m, 4.0, randf_range(0.94, 1.05), Game.me.muffled(position)); Game.me.muzzle_flash(m); spit(info.weapon); Game.me.alarm()
 	var d := (fwd() + Vector3(0, aim_pitch, 0) + Vector3(randfn(0, 0.07), randfn(0, 0.05), randfn(0, 0.07))).normalized(); Game.me.bullet(eye() + fwd() * 0.2, d, self, -1.0, true)
 

@@ -822,5 +822,342 @@
    -0.3
   ],
   "hands": "long"
+ },
+ "autoflinte": {
+  "name": "Automatikflinte",
+  "slot": "rifle",
+  "model": "autoflinte",
+  "sound": "autofl",
+  "mag": 8,
+  "big": 20,
+  "mags": 7,
+  "rpm": 300,
+  "auto": false,
+  "pellets": 8,
+  "damage": 0.4,
+  "recoil": 0.046,
+  "spread_hip": 0.05,
+  "spread_ads": 0.028,
+  "reload": 2.6,
+  "noise": 30,
+  "move": 0.94,
+  "ads_t": 4.8,
+  "optic": [
+   0.0646,
+   -0.045
+  ],
+  "laser": [
+   0.0646,
+   -0.3
+  ],
+  "grip": [
+   -0.019,
+   -0.3
+  ],
+  "muzzle": [
+   0.027,
+   -0.596
+  ],
+  "supp": [
+   "suppsg",
+   0.215
+  ],
+  "hip": [
+   0.097,
+   -0.14,
+   -0.165
+  ],
+  "eye": -0.125,
+  "hand": [
+   0.036,
+   -0.062,
+   0.118
+  ],
+  "fore": [
+   -0.047,
+   -0.062,
+   -0.235
+  ],
+  "hands": "long"
+ },
+ "ostgewehr": {
+  "name": "Ostgewehr",
+  "slot": "rifle",
+  "model": "ostgewehr",
+  "sound": "ost",
+  "mag": 30,
+  "big": 45,
+  "mags": 7,
+  "rpm": 620,
+  "auto": true,
+  "pellets": 1,
+  "damage": 1.25,
+  "recoil": 0.024,
+  "spread_hip": 0.025,
+  "spread_ads": 0.0025,
+  "reload": 2.2,
+  "noise": 29,
+  "move": 0.98,
+  "ads_t": 5.6,
+  "optic": [
+   0.0646,
+   -0.045
+  ],
+  "laser": [
+   0.0646,
+   -0.3
+  ],
+  "grip": [
+   -0.0115,
+   -0.27
+  ],
+  "muzzle": [
+   0.027,
+   -0.537
+  ],
+  "supp": [
+   "supp",
+   0.168
+  ],
+  "hip": [
+   0.097,
+   -0.14,
+   -0.165
+  ],
+  "eye": -0.125,
+  "hand": [
+   0.036,
+   -0.062,
+   0.118
+  ],
+  "fore": [
+   -0.047,
+   -0.058,
+   -0.21
+  ],
+  "hands": "ar"
+ },
+ "mp45": {
+  "name": "MP .45",
+  "slot": "rifle",
+  "model": "mp45",
+  "sound": "mp45",
+  "mag": 25,
+  "big": 40,
+  "mags": 7,
+  "rpm": 600,
+  "auto": true,
+  "pellets": 1,
+  "damage": 1.05,
+  "recoil": 0.0135,
+  "spread_hip": 0.017,
+  "spread_ads": 0.0036,
+  "reload": 1.8,
+  "noise": 23,
+  "move": 1.06,
+  "ads_t": 7.6,
+  "optic": [
+   0.0646,
+   -0.05
+  ],
+  "laser": [
+   0.0646,
+   -0.2
+  ],
+  "grip": [
+   -0.0244,
+   -0.185
+  ],
+  "muzzle": [
+   0.027,
+   -0.292
+  ],
+  "supp": [
+   "suppmp",
+   0.15
+  ],
+  "hip": [
+   0.092,
+   -0.135,
+   -0.17
+  ],
+  "eye": -0.125,
+  "hand": [
+   0.036,
+   -0.06,
+   0.118
+  ],
+  "fore": [
+   -0.047,
+   -0.062,
+   -0.17
+  ],
+  "hands": "smg"
+ },
+ "revolver": {
+  "name": "Revolver",
+  "slot": "pistol",
+  "model": "revolver",
+  "sound": "r357",
+  "mag": 6,
+  "big": 6,
+  "mags": 7,
+  "rpm": 190,
+  "auto": false,
+  "pellets": 1,
+  "damage": 1.45,
+  "recoil": 0.046,
+  "spread_hip": 0.02,
+  "spread_ads": 0.0028,
+  "reload": 2.7,
+  "noise": 25,
+  "move": 1.0,
+  "ads_t": 6.6,
+  "optic": [
+   0.0415,
+   -0.018
+  ],
+  "muzzle": [
+   0.0285,
+   -0.14
+  ],
+  "supp": [
+   "supp9",
+   0.135
+  ],
+  "hip": [
+   0.078,
+   -0.116,
+   -0.225
+  ],
+  "eye": -0.205,
+  "hand": [
+   0.03,
+   -0.045,
+   0.115
+  ],
+  "fore": [
+   -0.045,
+   -0.085,
+   0.09
+  ],
+  "hands": "side"
+ },
+ "werfer": {
+  "name": "Werfer 40 mm",
+  "slot": "rifle",
+  "model": "werfer",
+  "sound": "werfer",
+  "mag": 1,
+  "big": 1,
+  "mags": 7,
+  "rpm": 60,
+  "auto": false,
+  "pellets": 1,
+  "damage": 0,
+  "recoil": 0.04,
+  "spread_hip": 0.03,
+  "spread_ads": 0.012,
+  "reload": 2.4,
+  "noise": 18,
+  "move": 0.98,
+  "ads_t": 5.0,
+  "optic": [
+   0.0646,
+   0.018
+  ],
+  "laser": [
+   0.0646,
+   -0.055
+  ],
+  "grip": [
+   -0.033,
+   -0.25
+  ],
+  "muzzle": [
+   0.022,
+   -0.36
+  ],
+  "supp": [
+   "supp",
+   0
+  ],
+  "hip": [
+   0.097,
+   -0.14,
+   -0.165
+  ],
+  "eye": -0.125,
+  "hand": [
+   0.036,
+   -0.062,
+   0.118
+  ],
+  "fore": [
+   -0.047,
+   -0.058,
+   -0.235
+  ],
+  "hands": "long"
+ },
+ "am50": {
+  "name": "Schweres Gewehr .50",
+  "slot": "rifle",
+  "model": "am50",
+  "sound": "am50",
+  "mag": 5,
+  "big": 5,
+  "mags": 7,
+  "rpm": 34,
+  "auto": false,
+  "pellets": 1,
+  "v0": 850,
+  "k": 0.00048,
+  "damage": 6,
+  "recoil": 0.085,
+  "spread_hip": 0.035,
+  "spread_ads": 0.0003,
+  "reload": 3.4,
+  "noise": 110,
+  "move": 0.84,
+  "ads_t": 2.6,
+  "optic": [
+   0.0646,
+   -0.05
+  ],
+  "laser": [
+   0.0646,
+   -0.18
+  ],
+  "grip": [
+   -0.021,
+   -0.4
+  ],
+  "muzzle": [
+   0.027,
+   -1.034
+  ],
+  "supp": [
+   "suppsr",
+   0.225
+  ],
+  "hip": [
+   0.129,
+   -0.186,
+   -0.27
+  ],
+  "eye": -0.125,
+  "hand": [
+   0.036,
+   -0.062,
+   0.13
+  ],
+  "fore": [
+   -0.052,
+   -0.062,
+   -0.25
+  ],
+  "hands": "long",
+  "bolt": "am50_bolt"
  }
 }

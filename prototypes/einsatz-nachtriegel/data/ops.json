@@ -1,0 +1,830 @@
+[
+ {
+  "id": "op_ubahn",
+  "map": "ubahn",
+  "title": "Endstation",
+  "kind": "Fünf Schritte: Strom, Geiseln, Code, Bombe, Rückweg",
+  "foes": 13,
+  "dark": true,
+  "brief": [
+   "Der letzte Zug ist nicht mehr abgefahren. Bewaffnete haben den U-Bahnhof abgeriegelt und den Strom gekappt.",
+   "Irgendwo tickt eine Bombe. Den Code dafür hat einer in einem Koffer mitgebracht."
+  ],
+  "hostages": [
+   {
+    "name": "Frau Keller"
+   },
+   {
+    "name": "Herr Osman"
+   },
+   {
+    "name": "Frau Brandt"
+   }
+  ],
+  "objects": [
+   {
+    "type": "panel"
+   },
+   {
+    "type": "case"
+   },
+   {
+    "type": "bomb",
+    "needs": "code"
+   }
+  ],
+  "stages": [
+   {
+    "title": "Strom einschalten",
+    "goals": [
+     {
+      "t": "use",
+      "o": 0
+     }
+    ],
+    "radio": "op_power",
+    "done": "op_power_ok",
+    "events": []
+   },
+   {
+    "title": "Fahrgäste sichern",
+    "goals": [
+     {
+      "t": "free",
+      "who": [
+       0,
+       1,
+       2
+      ]
+     }
+    ],
+    "radio": "op_hosts",
+    "events": [
+     {
+      "hunt": 2,
+      "delay": 2
+     }
+    ],
+    "loud": [
+     {
+      "wave": 2,
+      "delay": 30
+     }
+    ]
+   },
+   {
+    "title": "Code finden",
+    "goals": [
+     {
+      "t": "use",
+      "o": 1
+     }
+    ],
+    "radio": "op_code",
+    "done": "op_code_ok",
+    "time": 170
+   },
+   {
+    "title": "Bombe entschärfen",
+    "goals": [
+     {
+      "t": "use",
+      "o": 2
+     }
+    ],
+    "time": 150,
+    "events": [
+     {
+      "wave": 2,
+      "delay": 6
+     }
+    ],
+    "must": true
+   },
+   {
+    "title": "Zum Ausgang bringen",
+    "goals": [
+     {
+      "t": "escort",
+      "who": [
+       0,
+       1,
+       2
+      ],
+      "at": "start"
+     }
+    ],
+    "radio": "op_escort",
+    "done": "op_escort_ok",
+    "events": [
+     {
+      "dark": 1,
+      "delay": 14
+     },
+     {
+      "wave": 3,
+      "delay": 20
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "op_jva",
+  "map": "jva",
+  "title": "Haus C",
+  "kind": "Fünf Schritte: Karte, Leitstand, Geiseln, Anführer, Rückweg",
+  "foes": 14,
+  "locks": true,
+  "brief": [
+   "Häftlinge haben Haus C übernommen und drei Beamte eingesperrt. Die Stahltüren sind verriegelt.",
+   "Erst die Karte, dann der Leitstand. Danach öffnen sich die Türen, auch für die anderen."
+  ],
+  "hostages": [
+   {
+    "name": "Beamtin Vogt",
+    "locked": "in"
+   },
+   {
+    "name": "Beamter Krause"
+   },
+   {
+    "name": "Beamter Yildiz",
+    "locked": "in"
+   }
+  ],
+  "objects": [
+   {
+    "type": "card",
+    "locked": "out"
+   },
+   {
+    "type": "console",
+    "locked": "in"
+   }
+  ],
+  "stages": [
+   {
+    "title": "Schlüsselkarte finden",
+    "goals": [
+     {
+      "t": "use",
+      "o": 0
+     }
+    ],
+    "radio": "op_card",
+    "done": "op_card_ok",
+    "loud": [
+     {
+      "hunt": 2,
+      "delay": 4
+     }
+    ]
+   },
+   {
+    "title": "Leitstand bedienen",
+    "goals": [
+     {
+      "t": "use",
+      "o": 1
+     }
+    ],
+    "done": "op_cells",
+    "events": [
+     {
+      "hunt": 2,
+      "delay": 8
+     }
+    ]
+   },
+   {
+    "title": "Beamte befreien",
+    "goals": [
+     {
+      "t": "free",
+      "who": [
+       0,
+       1,
+       2
+      ]
+     }
+    ],
+    "events": [
+     {
+      "wave": 2,
+      "delay": 25
+     }
+    ]
+   },
+   {
+    "title": "Anführer festnehmen",
+    "goals": [
+     {
+      "t": "capture",
+      "tag": "chef"
+     }
+    ],
+    "radio": "op_capture",
+    "events": [
+     {
+      "dark": 1,
+      "delay": 12
+     }
+    ]
+   },
+   {
+    "title": "Beamte rausbringen",
+    "goals": [
+     {
+      "t": "escort",
+      "who": [
+       0,
+       1,
+       2
+      ],
+      "at": "start"
+     }
+    ],
+    "radio": "op_escort",
+    "done": "op_escort_ok",
+    "events": [
+     {
+      "wave": 3,
+      "delay": 8
+     },
+     {
+      "wave": 2,
+      "delay": 35
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "op_daten",
+  "map": "hochhaus",
+  "title": "Datenleck",
+  "kind": "Fünf Schritte: Störsender, Karte, Übertragung, Entscheidung, Rückzug",
+  "foes": 11,
+  "locks": true,
+  "time": "gold",
+  "brief": [
+   "Eine Bande löscht die Server einer Bank und stört den Funk. Wir müssen die Daten vorher rausholen.",
+   "Am Ende kommst du nicht zu allem: Die Akten oder ihr Anführer. Du entscheidest vor Ort."
+  ],
+  "hostages": [],
+  "objects": [
+   {
+    "type": "jammer",
+    "locked": "out"
+   },
+   {
+    "type": "card",
+    "locked": "out"
+   },
+   {
+    "type": "term"
+   },
+   {
+    "type": "evidence"
+   }
+  ],
+  "stages": [
+   {
+    "title": "Störsender abschalten",
+    "goals": [
+     {
+      "t": "use",
+      "o": 0
+     }
+    ],
+    "radio": "op_jammer",
+    "done": "op_jammer_ok"
+   },
+   {
+    "title": "Schlüsselkarte finden",
+    "goals": [
+     {
+      "t": "use",
+      "o": 1
+     }
+    ],
+    "radio": "op_card",
+    "done": "op_card_ok",
+    "events": [
+     {
+      "hunt": 1,
+      "delay": 5
+     }
+    ]
+   },
+   {
+    "title": "Daten übertragen",
+    "goals": [
+     {
+      "t": "hack",
+      "o": 2,
+      "secs": 65,
+      "waves": [
+       [
+        6,
+        2
+       ],
+       [
+        30,
+        3
+       ]
+      ]
+     }
+    ],
+    "radio": "op_hack",
+    "done": "op_hack_ok",
+    "events": []
+   },
+   {
+    "title": "Akten oder Anführer",
+    "goals": [
+     {
+      "t": "use",
+      "o": 3
+     },
+     {
+      "t": "capture",
+      "tag": "chef"
+     }
+    ],
+    "any": true,
+    "radio": "op_choice",
+    "time": 110
+   },
+   {
+    "title": "Zum Ausgang",
+    "goals": [
+     {
+      "t": "reach",
+      "at": "far",
+      "name": "Ausgang"
+     }
+    ],
+    "radio": "op_exit",
+    "events": [
+     {
+      "wave": 2,
+      "delay": 4
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "op_zwei",
+  "map": "flughafen",
+  "title": "Zwei Zünder",
+  "kind": "Fünf Schritte: Bombenbauer, zwei Bomben, Beweise, Rest",
+  "foes": 12,
+  "brief": [
+   "Im Terminal liegen zwei Bomben. Nur der Mann, der sie gebaut hat, kennt den Code.",
+   "Er muss leben. Nach der ersten Bombe bleibt dir für die zweite weniger Zeit."
+  ],
+  "hostages": [
+   {
+    "name": "Frau Lindner"
+   }
+  ],
+  "objects": [
+   {
+    "type": "bomb",
+    "needs": "code"
+   },
+   {
+    "type": "bomb",
+    "needs": "code"
+   },
+   {
+    "type": "evidence"
+   }
+  ],
+  "stages": [
+   {
+    "title": "Bombenbauer fassen",
+    "goals": [
+     {
+      "t": "capture",
+      "tag": "bauer",
+      "gives": "code"
+     }
+    ],
+    "radio": "op_capture",
+    "done": "op_code_ok",
+    "must": true
+   },
+   {
+    "title": "Erste Bombe",
+    "goals": [
+     {
+      "t": "use",
+      "o": 0
+     }
+    ],
+    "time": 170,
+    "must": true,
+    "events": [
+     {
+      "hunt": 2,
+      "delay": 4
+     }
+    ]
+   },
+   {
+    "title": "Zweite Bombe",
+    "goals": [
+     {
+      "t": "use",
+      "o": 1
+     }
+    ],
+    "time": 110,
+    "must": true,
+    "radio": "op_bombs",
+    "events": [
+     {
+      "dark": 1,
+      "delay": 10
+     }
+    ]
+   },
+   {
+    "title": "Beweise und Geisel",
+    "goals": [
+     {
+      "t": "use",
+      "o": 2
+     },
+     {
+      "t": "free",
+      "who": [
+       0
+      ]
+     }
+    ],
+    "radio": "op_evidence",
+    "events": [
+     {
+      "wave": 3,
+      "delay": 10
+     }
+    ]
+   },
+   {
+    "title": "Terminal räumen",
+    "goals": [
+     {
+      "t": "clear"
+     }
+    ],
+    "radio": "op_clear"
+   }
+  ]
+ },
+ {
+  "id": "op_zeuge",
+  "map": "klinik",
+  "title": "Kronzeuge",
+  "kind": "Vier Schritte: Treffpunkt, Verteidigung, Strom, Geleit",
+  "foes": 9,
+  "locks": true,
+  "dark": false,
+  "brief": [
+   "Ein Zeuge liegt verletzt auf Station Sieben. Sie wissen, dass er dort ist, und sie kommen, um ihn zum Schweigen zu bringen.",
+   "Finde ihn, halte die Stellung, bis der Wagen da ist, und bring ihn lebend zum Ausgang."
+  ],
+  "hostages": [
+   {
+    "name": "Jonas Falk",
+    "kind": "hostage_m",
+    "guard": false
+   }
+  ],
+  "objects": [
+   {
+    "type": "card",
+    "locked": "out"
+   },
+   {
+    "type": "panel"
+   }
+  ],
+  "stages": [
+   {
+    "title": "Zeugen finden",
+    "goals": [
+     {
+      "t": "free",
+      "who": [
+       0
+      ]
+     }
+    ],
+    "radio": "op_meet",
+    "must": true
+   },
+   {
+    "title": "Stellung halten",
+    "goals": [
+     {
+      "t": "hold",
+      "at": "hold",
+      "secs": 75,
+      "waves": [
+       [
+        5,
+        2
+       ],
+       [
+        28,
+        3
+       ],
+       [
+        52,
+        3
+       ]
+      ]
+     }
+    ],
+    "done": "op_hold_ok"
+   },
+   {
+    "title": "Strom einschalten",
+    "goals": [
+     {
+      "t": "use",
+      "o": 1
+     }
+    ],
+    "radio": "op_power",
+    "done": "op_power_ok",
+    "events": [
+     {
+      "dark": 1
+     }
+    ]
+   },
+   {
+    "title": "Zeugen rausbringen",
+    "goals": [
+     {
+      "t": "escort",
+      "who": [
+       0
+      ],
+      "at": "far"
+     }
+    ],
+    "radio": "op_escort",
+    "done": "op_escort_ok",
+    "must": true,
+    "events": [
+     {
+      "wave": 2,
+      "delay": 5
+     },
+     {
+      "wave": 2,
+      "delay": 25
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "op_fracht",
+  "map": "lager",
+  "title": "Letzte Fracht",
+  "kind": "Fünf Schritte: Dunkelheit, Geiseln, Beweise, Boss, Rückzug",
+  "foes": 11,
+  "locks": true,
+  "brief": [
+   "Im Hafenlager wird heute Nacht Ware verladen, und zwei Zeugen sollen mit aufs Schiff.",
+   "Schalte den Strom ab, dann bist du ihnen mit der Nachtsicht überlegen. Schüsse rufen die Leute vom Kai."
+  ],
+  "hostages": [
+   {
+    "name": "Frau Petrov"
+   },
+   {
+    "name": "Herr Santos"
+   }
+  ],
+  "objects": [
+   {
+    "type": "cutter",
+    "locked": "out"
+   },
+   {
+    "type": "evidence"
+   },
+   {
+    "type": "evidence"
+   },
+   {
+    "type": "card",
+    "locked": "out"
+   }
+  ],
+  "stages": [
+   {
+    "title": "Strom abschalten",
+    "goals": [
+     {
+      "t": "use",
+      "o": 0
+     }
+    ],
+    "radio": "op_cut",
+    "loud": [
+     {
+      "wave": 2,
+      "delay": 20
+     }
+    ]
+   },
+   {
+    "title": "Zeugen sichern",
+    "goals": [
+     {
+      "t": "free",
+      "who": [
+       0,
+       1
+      ]
+     }
+    ],
+    "radio": "op_hosts"
+   },
+   {
+    "title": "Beweise sichern",
+    "goals": [
+     {
+      "t": "use",
+      "o": 1
+     },
+     {
+      "t": "use",
+      "o": 2
+     }
+    ],
+    "radio": "op_evidence",
+    "events": [
+     {
+      "hunt": 2,
+      "delay": 3
+     }
+    ]
+   },
+   {
+    "title": "Boss festnehmen",
+    "goals": [
+     {
+      "t": "capture",
+      "tag": "boss"
+     }
+    ],
+    "radio": "op_capture",
+    "events": [
+     {
+      "wave": 3,
+      "delay": 6
+     }
+    ]
+   },
+   {
+    "title": "Zeugen rausbringen",
+    "goals": [
+     {
+      "t": "escort",
+      "who": [
+       0,
+       1
+      ],
+      "at": "far"
+     }
+    ],
+    "radio": "op_escort",
+    "done": "op_escort_ok",
+    "events": [
+     {
+      "wave": 2,
+      "delay": 10
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "id": "op_haus",
+  "map": "villa",
+  "title": "Der Hausherr",
+  "kind": "Fünf Schritte: Karte, Tresorzimmer, Hausherr, Verteidigung, Bombe",
+  "foes": 10,
+  "locks": true,
+  "brief": [
+   "Der Hausherr der Villa will heute Nacht verschwinden. Seine Bücher liegen hinter einer Stahltür.",
+   "Rechne damit, dass seine Leute von draußen zurückkommen, sobald es laut wird."
+  ],
+  "hostages": [],
+  "objects": [
+   {
+    "type": "card",
+    "locked": "out"
+   },
+   {
+    "type": "evidence",
+    "locked": "in"
+   },
+   {
+    "type": "bomb",
+    "needs": "code"
+   }
+  ],
+  "stages": [
+   {
+    "title": "Schlüsselkarte finden",
+    "goals": [
+     {
+      "t": "use",
+      "o": 0
+     }
+    ],
+    "radio": "op_card",
+    "done": "op_card_ok"
+   },
+   {
+    "title": "Bücher sichern",
+    "goals": [
+     {
+      "t": "use",
+      "o": 1
+     }
+    ],
+    "radio": "op_evidence",
+    "events": [
+     {
+      "hunt": 1,
+      "delay": 4
+     }
+    ]
+   },
+   {
+    "title": "Hausherrn festnehmen",
+    "goals": [
+     {
+      "t": "capture",
+      "tag": "chef",
+      "gives": "code"
+     }
+    ],
+    "radio": "op_capture",
+    "must": true
+   },
+   {
+    "title": "Stellung halten",
+    "goals": [
+     {
+      "t": "hold",
+      "at": "hold",
+      "secs": 55,
+      "waves": [
+       [
+        4,
+        2
+       ],
+       [
+        28,
+        3
+       ]
+      ]
+     }
+    ],
+    "done": "op_hold_ok"
+   },
+   {
+    "title": "Bombe entschärfen",
+    "goals": [
+     {
+      "t": "use",
+      "o": 2
+     }
+    ],
+    "radio": "op_bombs",
+    "time": 120,
+    "must": true,
+    "events": [
+     {
+      "dark": 1,
+      "delay": 6
+     }
+    ]
+   }
+  ]
+ }
+]

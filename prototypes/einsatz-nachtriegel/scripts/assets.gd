@@ -9,7 +9,7 @@ static var _probe: PackedFloat32Array
 static var _p := {}
 
 static var level_name := ""
-const DRY := ["hochhaus", "flughafen", "klinik"] ## no rain there at night
+const DRY := ["hochhaus", "flughafen", "klinik", "ubahn", "jva"] ## no rain there at night
 static var gold := false            ## the last hour of sun instead of night
 static var sun := Vector3.ZERO     ## towards the sun
 static var sun_col := Vector3.ZERO
@@ -213,7 +213,7 @@ static func set_bright(v: float) -> void:
 	_nv_env(_nv_on)
 
 ## evening: the eye opens wider where little sun gets in
-const EVE := {"hochhaus": 1.9, "klinik": 1.9, "lager": 1.9}
+const EVE := {"hochhaus": 1.9, "klinik": 1.9, "lager": 1.9, "ubahn": 1.9, "jva": 1.9}
 static func _expo() -> float: return EVE.get(level_name, 1.25) if gold else 1.9
 static func make_env() -> WorldEnvironment:
 	var w := WorldEnvironment.new(); var e := Environment.new()

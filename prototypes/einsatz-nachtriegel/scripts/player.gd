@@ -18,6 +18,7 @@ var puff := 0.0              ## out of breath after a run
 var armor := 3
 var hp := 100.0
 var bangs := 3
+var charges := 2             ## for doors
 var gases := 0
 var nv := false              ## goggles down
 var masked := false
@@ -67,7 +68,7 @@ var _ml: OmniLight3D
 var C: Dictionary
 
 func setup(p: Array) -> void:
-	C = Game.T.player; armor = int(C.armor); hp = C.hp; var gk: Array = Loadout.GAS[Loadout.kit.gren]; bangs = gk[0]; gases = gk[1]
+	C = Game.T.player; armor = int(C.armor); hp = C.hp; var gk: Array = Loadout.GAS[Loadout.kit.gren]; bangs = gk[0]; gases = gk[1]; charges = 2
 	if GameAssets.gold: torch_on = false
 	if Game.me.snipe or Loadout.sniper: torch_on = false; bangs = 0; gases = 0
 	for g in ["rifle", "pistol", "taser"]: W[g] = Loadout.stats(g); guns[g] = {"n": int(W[g].mag), "mags": int(W[g].mags) - 1}
@@ -221,13 +222,15 @@ func _parts(r: GunRig) -> void:
 		match e:
 			"s:out": Sfx.ui(h + "_out", -4.0, randf_range(0.96, 1.04))
 			"s:in": Sfx.ui(h + "_in", -4.0, randf_range(0.96, 1.04))
-			"s:bolt": Sfx.ui("bolt" if r.busy() else h + "_bolt", -4.0, randf_range(0.96, 1.04))
+			"s:bolt": Sfx.ui(W[cur].get("bolt", "bolt") if r.busy() else h + "_bolt", -4.0, randf_range(0.96, 1.04))
 			"s:shell": Sfx.ui("shell", -5.0, randf_range(0.94, 1.06)); gun().n = mini(gun().n + 1, int(W[cur].mag))
 			"s:pump": Sfx.ui("pump", -5.0)
 			"jolt": _recv += Vector3(0.7, randf_range(-0.25, 0.25), 0.7)
 			"case":
 				var t := rig.global_transform; var o := t * r.port(); var v := t.basis * (r.throw() * Vector3(randf_range(0.85, 1.2), randf_range(0.8, 1.25), randf_range(0.6, 1.5))) + velocity
 				brass.spit(r.case_kind(), Transform3D(t.basis, o), v)
+			"s:rev_open", "s:rev_eject", "s:rev_load", "s:rev_close", "s:gl_open", "s:gl_in", "s:gl_close": Sfx.ui(e.substr(2), -4.0, randf_range(0.96, 1.04))
+			"s:cock": Sfx.ui("dry", -8.0, 0.9)
 			"drop": if r.mag: brass.drop(r.mag, rig.global_transform * r.mag.transform, velocity + rig.global_transform.basis * Vector3(randf_range(-0.2, 0.0), -0.7, 0.1))
 
 func _guns(dt: float) -> void:
@@ -258,6 +261,10 @@ func _guns(dt: float) -> void:
 	_kick += Vector2(randf_range(-0.35, 0.35), 1.0) * t.recoil * held
 	_mflash.visible = true; _mflash.rotation.z = randf() * TAU; _mflash.scale = Vector3.ONE * randf_range(0.7, 1.2) * (0.3 if t.suppressed else 1.0); _ml.light_energy = 0.8 if t.suppressed else 5.0
 	Game.me.shots += 1; var hush: bool = Game.me.snipe != null and t.suppressed; Game.me.team.hot = 2.5; Game.me.noise(position, minf(t.noise, 8.0) if hush else float(t.noise), not hush)
+	if t.model == "werfer": # 40 mm: what is in the shell follows the choice of grenades
+		var gas: bool = Loadout.kit.gren != "bang"; Game.me.throw_bang(cam.global_position + aim_dir() * 0.4, (aim_dir() + Vector3(randfn(0, sp), randfn(0, sp) + 0.05, randfn(0, sp))).normalized() * 34.0, "gascan" if gas else "bang", true)
+		if gas and Loadout.has_mask() and not masked: act("mask")
+		return
 	for i in int(t.pellets):
 		var dir := (aim_dir() + Vector3(randfn(0, sp), randfn(0, sp), randfn(0, sp)) * 0.6).normalized()
 		if long_gun(): Game.me.launch(cam.global_position, dir, t, elev)

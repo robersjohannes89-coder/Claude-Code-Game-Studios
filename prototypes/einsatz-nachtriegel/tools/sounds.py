@@ -74,3 +74,41 @@ E=t(4.2); br=filt(nz(4.2),500,2400)*np.clip(np.sin(2*np.pi*E/4.2),0,1)**.7*.8+fi
 save('mask_on',at(1.1,(0,filt(nz(.4),300,2500)*np.hanning(int(.4*R)),.7),(.42,click(520,.05),.6),(.55,filt(nz(.25),600,4000)*np.hanning(int(.25*R)),.6),(.85,click(1500,.04),.6)),.45)
 T=t(.6); save('nv_on',np.sin(2*np.pi*(5200+5200*np.clip(T*3,0,1))*T)*.12*np.exp(-T*4)+at(.6,(0,click(1700,.04),1.)),.35)
 save('gun_safe',at(.75,(0,click(1000,.05),.9),(.16,filt(nz(.12),500,4500)*np.hanning(int(.12*R)),.5),(.34,click(1400,.05),1.),(.52,click(2300,.05),.5)),.5)
+
+# doors, power and the data box. breach needs the dir of master wavs as second argument
+def thud(f,d=.18): T=t(d); return np.sin(2*np.pi*np.cumsum(f*(.6+.9*np.exp(-T*30)))/R)*np.exp(-T*24)*np.minimum(1,T*600)
+T=t(.5); save('charge_beep',at(.5,*[(s,np.sign(np.sin(2*np.pi*f*t(d)))*.25*np.hanning(len(t(d)))**.3+np.sin(2*np.pi*f*t(d))*np.hanning(len(t(d)))**.3,1) for s,f,d in((0,2100,.07),(.14,2100,.07),(.28,2800,.2))]),.45)
+if len(sys.argv)>2:
+    from scipy.io import wavfile
+    from scipy.signal import resample_poly
+    def master(n,num,den):
+        """first shot of a master track, pitched down by den/num"""
+        r,x=wavfile.read(f'{sys.argv[2]}/{n}.wav'); x=x.astype(np.float64).reshape(len(x),-1)[:,:2].mean(1); x/=np.abs(x).max()
+        if r!=R: x=resample_poly(x,147,640) if r==192000 else resample_poly(x,R,r)
+        i=np.where(np.abs(x)>.3*np.abs(x).max())[0][0]; y=x[max(0,i-130):i+int(.7*R)].copy(); y[:100]*=np.linspace(0,1,100); y=resample_poly(y,num,den); return y/np.abs(y).max()
+    T=t(.9); boom=np.sin(2*np.pi*np.cumsum(38+80*np.exp(-T*9))/R)*np.exp(-T*5.5)*np.minimum(1,T*300)
+    b=at(1.5,(0,filt(master('N_28',9,5),35,1100),1.5),(.008,filt(master('N_23',7,5),40,2400),1.0),(0,boom,1.1),(0,filt(nz(.25),200,7000)*np.exp(-t(.25)*24),.7),
+         *[(.03+.55*rs.rand()**1.6,filt(nz(.05),500,6000)*np.exp(-t(.05)*rs.uniform(60,160)),rs.uniform(.12,.5)) for _ in range(28)],
+         (.27,step(1400,60,75,.3,.8),1.0),(.27,click(430,.12,5),.3))
+    y=verb(b,1.2,.55,2600)[:int(1.5*R)]; y*=np.clip((1.5-t(1.5))/.6,0,1)**1.3; y[:44]*=np.linspace(0,1,44); save('breach',y,.82)
+def soft(x): x=x.copy(); x[:44]*=np.linspace(0,1,44); return x
+def clack(f,g=1.): return at(.16,(0,click(f,.05,5),g),(0,step(2600,150,110,.14,.8),.9),(.012,click(f*.55,.06,5),.6))
+def hum(d,f): # mains hum of lamps and transformer, f may be a curve
+    p=2*np.pi*np.cumsum(np.broadcast_to(f,(int(d*R),)))/R; return sum(np.sin(p*h)*g for h,g in((1,.5),(2,1.),(3,.3),(4,.45),(6,.22),(8,.1)))
+T=t(1.6); h=hum(1.6,50)*(np.clip((T-.14)/.7,0,1)**1.4)*np.clip((1.6-T)/.45,0,1)
+save('power_up',soft(at(1.6,(0,clack(900),1.3),(.13,clack(640),1.0),(0,h,.22),(.14,filt(nz(1.),2000,6000)*np.minimum(1,t(1.)*3)*np.exp(-t(1.)*3),.04),
+     *[(s,click(f,.03,4)+0,g) for s,f,g in((.36,3100,.35),(.47,2700,.25),(.66,3400,.3),(.71,3000,.18),(.93,2900,.2))],*[(s,hum(.05,100)*np.hanning(int(.05*R)),.3) for s in(.36,.47,.66,.93)])),.65)
+T=t(1.3); h=hum(1.3,50*np.exp(-np.maximum(T-.08,0)*1.5))*np.exp(-np.maximum(T-.08,0)*2.6)*np.clip((1.3-T)/.3,0,1)*np.minimum(1,T*200)
+save('power_down',soft(at(1.3,(0,clack(700),1.3),(0,h,.4),(.05,clack(420),.5))),.65)
+# data box: small disk head ticks and short bursts of data over a faint fan; every event ends inside the two seconds
+ev=[]
+for k in range(34):
+    s=k*2./34+rs.uniform(0,.02)
+    if rs.rand()<.65: ev.append((s,click(rs.uniform(1300,3600),.012,4),rs.uniform(.25,.8)))
+    if rs.rand()<.22: d=.04; ev.append((s,np.sign(np.sin(2*np.pi*rs.choice((1250,1650,2100))*t(d)))*np.hanning(len(t(d)))*(rs.rand(len(t(d))//147+1).repeat(147)[:len(t(d))]>.4),.16))
+fan=loop(filt(nz(2.5),150,1500),.5)[:int(2*R)]; save('hack',at(2.,(0,fan,.06),*ev),.3,True)
+save('lock',soft(verb(at(.45,(0,clack(520),1.2),(0,thud(75),.9),(.05,click(1900,.03,4),.3),(.09,clack(800),.45)),.35,.2,3000)),.7)
+def buzz(d): return filt(np.sign(np.sin(2*np.pi*155*t(d)))+.6*np.sign(np.sin(2*np.pi*196*t(d))),90,2200)*np.clip(np.minimum(t(d),d-t(d))/.008,0,1)
+save('denied',at(.42,(0,buzz(.13),1),(.19,buzz(.2),1)),.42)
+def pip(f,d=.09): return (np.sin(2*np.pi*f*t(d))+.15*np.sin(4*np.pi*f*t(d)))*np.clip(np.minimum(t(d),d-t(d))/.012,0,1)
+save('granted',at(.75,(0,pip(1320),.45),(.14,pip(1760),.45),(.34,clack(560),.9),(.34,thud(80),.6),(.4,click(1800,.03,4),.2)),.5)

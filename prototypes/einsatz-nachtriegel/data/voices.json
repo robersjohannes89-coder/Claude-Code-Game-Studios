@@ -16,7 +16,14 @@
    "shout3": "Hände hoch! Polizei!",
    "shout4": "Keine Bewegung!",
    "shout5": "Lass die Waffe fallen! Letzte Warnung!",
-   "gun": "Waffe gesichert."
+   "gun": "Waffe gesichert.",
+   "charge": "Ladung sitzt! Zurück!",
+   "power": "Strom läuft.",
+   "card": "Karte gesichert.",
+   "code": "Ich habe den Code.",
+   "hack": "Übertragung läuft.",
+   "jammer": "Störsender ist aus.",
+   "follow": "Kommen Sie mit! Bleiben Sie hinter mir!"
   }
  },
  "hq": {
@@ -62,7 +69,38 @@
    "city_bomb": "Da tickt etwas. Der Zünder läuft!",
    "late": "Achtung, Verstärkung rückt an!",
    "cut": "Der Strom ist ausgefallen. Pass auf dich auf.",
-   "start_two": "Zugriff frei. Achtung, es sind zwei Häuser."
+   "start_two": "Zugriff frei. Achtung, es sind zwei Häuser.",
+   "op_start": "Das wird ein langer Einsatz. Ein Schritt nach dem anderen.",
+   "op_power": "Such den Schaltschrank und stell den Strom wieder an.",
+   "op_power_ok": "Der Strom ist wieder da. Weiter.",
+   "op_cut": "Schalte den Strom ab, dann sehen sie nichts mehr.",
+   "op_card": "Die Stahltüren sind verriegelt. Such die Schlüsselkarte.",
+   "op_card_ok": "Karte gefunden. Damit kommst du durch die Stahltüren.",
+   "op_hack": "Starte die Übertragung und halte den Raum.",
+   "op_hack_ok": "Wir haben die Daten. Weiter.",
+   "op_hold": "Sie kommen! Halte die Stellung.",
+   "op_hold_ok": "Angriff abgewehrt. Gut gemacht.",
+   "op_escort": "Bring die Leute zum Ausgang. Bleib dicht bei ihnen.",
+   "op_escort_ok": "Sie sind in Sicherheit. Gute Arbeit.",
+   "op_exit": "Alles erledigt. Zieh dich zum Ausgang zurück.",
+   "op_code": "Ohne den Code geht die Bombe nicht aus. Such den Koffer.",
+   "op_code_ok": "Code erhalten. Jetzt zur Bombe.",
+   "op_bombs": "Es gibt noch eine zweite Bombe!",
+   "op_choice": "Du schaffst nur eins von beiden. Entscheide dich.",
+   "op_hosts": "Finde die Geiseln und sichere sie.",
+   "op_capture": "Schnapp dir den Anführer. Lebend!",
+   "op_evidence": "Sichere jetzt die Beweise.",
+   "op_clear": "Räume den Rest des Gebäudes.",
+   "op_lost": "Zu spät. Weiter mit dem nächsten Ziel.",
+   "op_dead": "Die Person ist tot. Wir brechen ab.",
+   "op_lock": "Achtung, sie haben die Türen verriegelt.",
+   "op_cells": "Die Türen sind entriegelt. Hol die Geiseln raus.",
+   "op_jammer": "Ein Störsender blockiert den Funk. Schalte ihn aus.",
+   "op_jammer_ok": "Funk ist wieder klar. Weiter.",
+   "op_loud": "Sie haben dich gehört. Jetzt wird es schwerer.",
+   "op_quiet": "Noch weiß niemand, dass du da bist. Bleib leise.",
+   "op_meet": "Geh zum Treffpunkt. Dort wartet unser Mann.",
+   "op_time": "Beeil dich, die Zeit läuft ab!"
   }
  },
  "foe": {
@@ -116,7 +154,10 @@
   "fx": "plain",
   "lines": {
    "help": "Hilfe! Bitte, helfen Sie mir!",
-   "thanks": "Danke. Oh Gott, danke."
+   "thanks": "Danke. Oh Gott, danke.",
+   "follow": "Ich bleibe hinter Ihnen.",
+   "scared": "Oh Gott, sie schießen!",
+   "hurt": "Aah! Ich bin getroffen!"
   }
  },
  "host1": {
@@ -126,7 +167,10 @@
   "fx": "plain",
   "lines": {
    "help": "Hier! Ich bin hier drüben!",
-   "thanks": "Danke. Ich dachte, das war's."
+   "thanks": "Danke. Ich dachte, das war's.",
+   "follow": "Ich bleibe hinter Ihnen.",
+   "scared": "Oh Gott, sie schießen!",
+   "hurt": "Aah! Ich bin getroffen!"
   }
  },
  "rep": {
@@ -192,7 +236,10 @@
    "take0": "Verstanden. Den nehme ich.",
    "take1": "Ziel erfasst.",
    "notgt": "Ich habe kein Ziel.",
-   "alive": "Den brauchen wir lebend."
+   "alive": "Den brauchen wir lebend.",
+   "charge": "Ladung! Alle zurück!",
+   "incoming": "Sie kommen! Aufpassen!",
+   "holdok": "Sieht ruhig aus."
   }
  }
 }

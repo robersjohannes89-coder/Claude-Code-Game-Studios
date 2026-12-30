@@ -52,9 +52,9 @@ static func hand(at: Vector3, fingers: Vector3, back: Vector3) -> Transform3D: r
 
 func _init(r: Node3D, model: String, w: Dictionary, slot: String) -> void:
 	root = r; d = data().get(model, {}); kind = d.get("action", "gas"); _cap = int(w.mag)
-	for nm in ["bolt", "handle", "dust", "trigger", "hammer", "slide", "barrel", "release", "magrel", "selector", "pump", "lifter", "cover", "ammo"]:
+	for nm in ["bolt", "handle", "dust", "trigger", "hammer", "slide", "barrel", "release", "magrel", "selector", "pump", "lifter", "cover", "ammo", "cyl", "crane", "rod", "latch"]:
 		var q := r.find_child(nm, true, false) as Node3D; if q: part[nm] = q
-	for i in 9: for nm in ["belt", "ammo"]: var q := r.find_child(nm + str(i), true, false) as Node3D; if q: part[nm + str(i)] = q
+	for i in 9: for nm in ["belt", "ammo", "round"]: var q := r.find_child(nm + str(i), true, false) as Node3D; if q: part[nm + str(i)] = q
 	for p in d.get("belt", []): _belt.append(v(p))
 	var big := r.find_child("magbig", true, false) as Node3D; mag = r.find_child("mag", true, false) as Node3D
 	if big and big.visible: mag = big
@@ -68,6 +68,9 @@ func _init(r: Node3D, model: String, w: Dictionary, slot: String) -> void:
 	_hold_mag = FpHand.at("mag", Transform3D(Basis.IDENTITY if g.y < 0.03 else Basis(Vector3.BACK, -1.25) * Basis(Vector3.RIGHT, PI * 0.5), g)) # one that lies flat on top is taken from above
 	_rear = g.z > 0.1 and not small; _top = g.y >= 0.03
 	if kind == "pump": shell = (load("res://assets/models/round_12.glb") as PackedScene).instantiate(); GameAssets.dress(shell); root.add_child(shell); shell.visible = false
+	if kind == "revolver": shell = (load("res://assets/models/loader.glb") as PackedScene).instantiate(); _tips = shell.find_child("rounds", true, false)
+	if kind == "launcher": shell = (load("res://assets/models/round_40.glb") as PackedScene).instantiate()
+	if kind in ["revolver", "launcher"]: GameAssets.dress(shell); root.add_child(shell); shell.visible = false
 	left = _cap; bolt = _rest(); _apply()
 
 ## where the bolt stays by itself
@@ -77,18 +80,23 @@ func _rest() -> float:
 
 func fire() -> void:
 	left -= 1; _shot = 0.0; _spat = false
+	_step += 1
+	if kind in ["revolver", "launcher"]: _spat = true # these keep their cases until they are opened
 	if kind == "pump" or kind == "bolt": _man = 0.0; _shot = 9.0
 func reload(missing: int) -> void:
 	_empty = left <= 0; _u = 0.0; _was = 0.0; _count = maxi(1, missing); _man = -1.0
-func stop() -> void: _u = -1.0; _man = -1.0; _mag_t = Transform3D.IDENTITY; bolt = _rest(); if mag: mag.visible = true
+func stop() -> void:
+	_u = -1.0; _open = 0.0; _push = 0.0
+	if shell: shell.visible = false
+	_man = -1.0; _mag_t = Transform3D.IDENTITY; bolt = _rest(); if mag: mag.visible = true
 func drawn() -> void: _sel = 1.0
-func chambers() -> bool: return kind not in ["pump", "belt", "taser"]
+func chambers() -> bool: return kind not in ["pump", "belt", "taser", "revolver", "launcher"]
 func busy() -> bool: return _man >= 0.0
 
 ## how long a change takes, as a share of the full one: a round left in the chamber saves working the action
 func share(missing: int) -> float:
 	if kind == "pump": return (0.35 if left <= 0 else 0.18) + 0.65 * missing / float(_cap)
-	return 1.0 if left <= 0 or kind == "belt" else 0.84
+	return 1.0 if left <= 0 or kind in ["belt", "revolver", "launcher"] else 0.84
 
 func _past(t: float) -> bool: return _was < t and _u >= t
 func _put(nm: String, turn: float, travel := -1.0) -> void:
@@ -115,6 +123,8 @@ func tick(dt: float, trigger: bool, aiming: bool, reload_u: float) -> void:
 		match kind:
 			"pump": _shells()
 			"belt": _box()
+			"revolver": _wheel()
+			"launcher": _break()
 			_: _change()
 		_was = _u
 	elif _man >= 0.0: _man += dt; _by_hand()
@@ -238,10 +248,73 @@ var _seen := 0
 var _rear := false           ## magazine behind the grip
 var _top := false            ## magazine on top
 
-func done(n: int) -> void: _u = -1.0; left = n; _mag_t = Transform3D.IDENTITY; _lay = 0.0; _turn = 0.0; _handle = 0.0; bolt = _rest(); if mag: mag.visible = true
+## the left hand holds something between its fingertips, coming from below and the left so that one sees what it does
+static func _offer(p: Vector3) -> Transform3D:
+	var z := Vector3(-0.50, -0.60, 0.62).normalized(); var y := Vector3(-0.35, -0.55, -0.75); y = (y - z * y.dot(z)).normalized(); var b := Basis(y.cross(z), y, z)
+	var a: Array = FpHand.poses()._prop.shell; return Transform3D(b, p - b * Vector3(a[9], a[10], a[11]))
+
+## revolver: swing the cylinder out, push the cases out, six new ones from the loader, close it
+var _step := 0               ## chambers turned so far
+var _open := 0.0             ## cylinder or barrel open
+var _push := 0.0             ## ejector rod
+var _tips: Node3D            ## the cartridges in the loader
+func _wheel() -> void:
+	var u := _u; _put("latch", track(u, [[0.03, 0.0], [0.07, 1.0], [0.13, 1.0], [0.17, 0.0]])); _open = track(u, [[0.08, 0.0], [0.16, 1.0], [0.78, 1.0], [0.85, 0.0]]); _push = track(u, [[0.21, 0.0], [0.255, 1.0], [0.28, 1.0], [0.32, 0.0]])
+	if _past(0.09): ev.append("s:rev_open")
+	if _past(0.22): ev.append("s:rev_eject")
+	if _past(0.25): for i in 6: ev.append("case")
+	if _past(0.60): ev.append("s:rev_load"); ev.append("jolt"); left = _cap; _step = 0
+	if _past(0.835): ev.append("s:rev_close"); ev.append("jolt")
+	var C := _turned("crane", _open); var w := C * Transform3D(Basis.IDENTITY, v(d.mag.pivot)); var out := Transform3D(Basis.from_euler(Vector3(0.5, 0.3, 0.2)), Vector3(-0.13, -0.22, 0.10))
+	var k := track(u, [[0.34, 0.0], [0.51, 0.75], [0.58, 1.0]]); var s := w; s.origin += Vector3(0, 0, 0.045) * (1.0 - seg(k, 0.75, 1.0)); s = out.interpolate_with(s, seg(k, 0.0, 0.75))
+	if u > 0.62: s = w.interpolate_with(Transform3D(out.basis, w.origin + Vector3(-0.05, -0.30, 0.10)), seg(u, 0.62, 0.72)) # it is let go
+	shell.visible = u > 0.34 and u < 0.72; shell.transform = s; if _tips: _tips.visible = u < 0.61
+	var knob := _offer(s.origin + s.basis * Vector3(0, 0, 0.018) + Vector3(-0.004, -0.004, 0)); var axis := C * v(d.parts.cyl.pivot); var rod := _offer(axis + Vector3(-0.004, -0.006, -0.060 + 0.024 * _push)); var push := _offer(axis + Vector3(-0.022, -0.014, 0.0))
+	var H: Transform3D = home.L; var pose := "open"
+	if u < 0.08: H = H.interpolate_with(push, seg(u, 0.0, 0.08)); pose = home.lp if u < 0.03 else "open"
+	elif u < 0.17: H = push
+	elif u < 0.32: H = push.interpolate_with(rod, seg(u, 0.17, 0.21)); pose = "shell"
+	elif u < 0.63: H = rod.interpolate_with(knob, seg(u, 0.32, 0.38)); pose = "shell"
+	elif u < 0.86: H = knob.interpolate_with(push, seg(u, 0.64, 0.76)) if u < 0.77 else push
+	else: H = push.interpolate_with(home.L, seg(u, 0.86, 0.98)); pose = home.lp if u > 0.9 else "open"
+	hands.L = [H, pose]
+
+## launcher: tip the barrel, the case falls out, one shell in, close it, cock it
+func _break() -> void:
+	var u := _u; _put("latch", track(u, [[0.05, 0.0], [0.09, 1.0], [0.15, 1.0], [0.19, 0.0]])); _open = track(u, [[0.10, 0.0], [0.20, 1.0], [0.68, 1.0], [0.77, 0.0]])
+	if _past(0.10): ev.append("s:gl_open")
+	if _past(0.20) and _empty: ev.append("case")
+	if _past(0.57): ev.append("s:gl_in"); ev.append("jolt")
+	if _past(0.755): ev.append("s:gl_close"); ev.append("jolt")
+	if _past(0.87): left = 1; ev.append("s:cock")
+	var B := _turned("barrel", _open); var in_ := B * Transform3D(Basis.IDENTITY, v(d.mag.well)); var wait := B * Transform3D(Basis.IDENTITY, v(d.mag.well) + v(d.mag.out)); var away := Transform3D(Basis.from_euler(Vector3(-0.4, 0.3, 0.2)), Vector3(-0.17, -0.30, 0.12))
+	var s := away.interpolate_with(wait, seg(u, 0.30, 0.46)).interpolate_with(in_, seg(u, 0.48, 0.57)); shell.visible = u > 0.28; shell.transform = s
+	var L1 := B * (home.L as Transform3D); var L2 := _offer(s.origin + s.basis * Vector3(-0.012, -0.014, -0.010)); var H := L1; var pose: String = home.lp
+	if u > 0.22 and u < 0.58: H = L1.interpolate_with(L2, seg(u, 0.22, 0.29)); pose = "shell"
+	elif u >= 0.58: H = L2.interpolate_with(L1, seg(u, 0.58, 0.67)); pose = home.lp if u > 0.63 else "open"
+	hands.L = [H, pose]
+	var c := track(u, [[0.80, 0.0], [0.87, 1.0]]); _put("hammer", c); var k := track(u, [[0.76, 0.0], [0.81, 1.0], [0.88, 1.0], [0.97, 0.0]])
+	if k > 0.0: hands.R = [(home.R as Transform3D).translated(Vector3(0, 0.022, 0.004 + 0.012 * c) * k), "trigger_out"] # the thumb reaches up
+func _turned(nm: String, k: float) -> Transform3D:
+	var q: Dictionary = d.parts[nm]; var p := v(q.pivot); var b := Basis.from_euler(v(q.rot) * k * PI / 180.0); return Transform3D(b, p - b * p)
+
+func done(n: int) -> void:
+	_open = 0.0; _push = 0.0
+	if shell: shell.visible = false
+	_u = -1.0; left = n; _mag_t = Transform3D.IDENTITY; _lay = 0.0; _turn = 0.0; _handle = 0.0; bolt = _rest(); if mag: mag.visible = true
 
 func _apply() -> void:
 	_put("bolt", _turn if kind == "bolt" else bolt, bolt); _put("slide", bolt); _put("dust", _dust); _put("trigger", _trig); _put("selector", _sel)
+	if kind == "revolver":
+		var C := _turned("crane", _open); var a := (_step - 1 + smoothstep(0.0, 0.07, _shot)) if _step > 0 else 0.0; var y := _turned("cyl", a); var o := Transform3D(Basis.IDENTITY, v(d.parts.rod.move) * _push)
+		part.crane.transform = C; part.cyl.transform = C * y; part.rod.transform = C * o
+		for i in 6: if part.has("round%d" % i): var q: Node3D = part["round%d" % i]; q.transform = C * o * y; q.visible = not (_u > 0.25 and _u < 0.60)
+		_put("hammer", clampf(1.0 - _shot / 0.05, 0, 1) if _shot < 0.05 else (_trig if left <= 0 and _trig < 0.9 else 0.0))
+		return
+	if kind == "launcher":
+		part.barrel.transform = _turned("barrel", _open); if _u < 0.0: _put("hammer", 1.0 if left > 0 else 0.0)
+		elif _u < 0.8: _put("hammer", 0.0)
+		return
 	_put("barrel", clampf(bolt * 3.0, 0, 1)); _put("hammer", _trig if left <= 0 and bolt < 0.1 else 0.0); _put("pump", bolt)
 	if part.has("handle"): _put("handle", bolt if _recip() or _u >= 0.0 and kind != "belt" else _handle)
 	if kind == "pump": hands.L = [(hands.get("L", [home.L])[0] as Transform3D).translated(v(d.parts.pump.move) * bolt) if part.has("pump") and d.has("parts") else home.L, hands.get("L", [0, home.lp])[1]]
@@ -256,7 +329,7 @@ func _apply() -> void:
 		var q: Node3D = part["belt%d" % i]; var from := _belt[mini(i + 1, _belt.size() - 1)]; q.visible = left > i and _lay >= 0.0
 		q.transform = Transform3D(Basis.IDENTITY, (from - _belt[i]) * (1.0 - s)) if _u < 0.2 else _mag_t.translated_local((_belt[-1] - _belt[i] + Vector3(-0.004, 0.006, 0) * (_belt.size() - i)) * (1.0 - _lay)) # hangs out of the box until it is laid in
 func _recip() -> bool: return d.get("parts", {}).get("handle", {}).get("recip", false)
-func port() -> Vector3: return v(d.get("port", [0.018, 0.03, -0.07]))
+func port() -> Vector3: return _turned("barrel", _open) * v(d.port) if kind == "launcher" else v(d.get("port", [0.018, 0.03, -0.07]))
 func throw() -> Vector3: return v(d.get("eject", [2.2, 1.4, 0.6]))
 func case_kind() -> String: return d.get("case", "556")
 
@@ -265,6 +338,9 @@ func hold() -> Array:
 	if _man >= 0.0: var k := track(_man, [[0.1, 0.0], [0.4, 1.0], [0.9, 1.0], [1.15, 0.0]]) if kind == "bolt" else 0.0; return [Vector3(-0.01, -0.012, 0.0) * k, Vector3(0.03, 0.03, 0.10) * k]
 	if _u < 0.0: return [Vector3.ZERO, Vector3.ZERO]
 	var s := track(_u, [[0.0, 0.0], [0.10, 1.0], [0.88, 1.0], [1.0, 0.0]]); var a := seg(_u, 0.58, 0.68) if _empty and kind != "pump" and kind != "belt" else 0.0; var small := part.has("slide")
+	if kind == "revolver": # muzzle up for the empty ones, down for the new ones
+		var dn := track(_u, [[0.28, 0.0], [0.40, 1.0], [0.74, 1.0], [0.88, 0.5]]); return [Vector3(-0.01, 0.055, -0.05).lerp(Vector3(-0.02, 0.085, -0.10), dn) * s, Vector3(0.55, 0.25, -0.30).lerp(Vector3(-0.05, 0.42, -0.35), dn) * s]
+	if kind == "launcher": return [Vector3(-0.03, -0.02, -0.12) * s, Vector3(-0.06, 0.42, -0.12) * s]
 	var p := Vector3(-0.035, 0.080, -0.08); var r := Vector3(0.30, 0.20, -0.52)
 	if small: p = Vector3(-0.03, 0.075, -0.02); r = Vector3(0.34, 0.25, -0.40)
 	if kind == "belt": p = Vector3(-0.05, 0.02, -0.09); r = Vector3(0.12, 0.22, -0.20)

@@ -100,10 +100,108 @@ static func cast_city(m: Dictionary) -> Dictionary:
 ## one of them kneels among the hostages and keeps his pistol under the shirt
 static func sham(p: Array) -> Dictionary: return {"kind": "guard", "weapon": "pistol", "pos": p, "sham": true, "body": ["hostage_m", "sweater", "striped"][randi() % 3], "courage": 0.75}
 
+# ---------- missions in several steps ----------
+## data/ops.json only says what there is to do; who and what is where is dealt out anew at every start
+static func ops() -> Array: return JSON.parse_string(FileAccess.get_file_as_string("res://data/ops.json")).map(func(m): return _op_frame(m))
+static func _op_frame(m: Dictionary) -> Dictionary:
+	m.merge({"goals": [], "radio": "op_start", "enemies": [], "start": place(m.map).starts[0]}, true); return m
+const TABLE := {"card": "objects", "case": "objects", "evidence": "objects", "bomb": "floor", "jammer": "floor", "panel": "walls", "cutter": "walls", "term": "racks", "console": "racks"}
+static func room_of(p: Vector2) -> String:
+	for k in GameAssets.level.rooms: var q: Array = GameAssets.level.rooms[k].rect; if p.x >= q[0] and p.x <= q[2] and p.y >= q[1] and p.y <= q[3]: return k
+	return "aussen"
+static func cast_op(m: Dictionary) -> Dictionary:
+	var v := m.duplicate(true); var M := place(v.map); var shut: Array = M.get("steel_rooms", []) if v.has("locks") else []; v.steel = M.get("steel", []) if v.has("locks") else []; v.locked = v.steel
+	v.start = M.starts[randi() % M.starts.size()]; var s0 := Vector2(v.start[0], v.start[1]); var used: Array[Vector2] = []; var rooms := {}
+	## one of these places: behind the steel doors, in front of them or anywhere; not beside another one, rather in a room of its own
+	var deal := func(l: Array, z: int, lock: String, gap: float) -> Array:
+		var best: Array = l[randi() % l.size()]; var bs := -99.0
+		for q in l:
+			var p := Vector2(q[0], q[z]); var r := room_of(p); var s := randf() * 3.0 - 4.0 * float(rooms.get(r, 0)) - (6.0 if p.distance_to(s0) < 9.0 else 0.0) - (40.0 if used.any(func(u): return u.distance_to(p) < gap) else 0.0)
+			if lock == "in" and not r in shut or lock == "out" and r in shut: s -= 20.0
+			if s > bs: bs = s; best = q
+		var b := Vector2(best[0], best[z]); used.append(b); rooms[room_of(b)] = int(rooms.get(room_of(b), 0)) + 1; return best
+	for o in v.objects: o.pos = deal.call(M[TABLE[o.type]], 2, o.get("locked", ""), 1.6)
+	for k in v.hostages.size():
+		var h: Dictionary = v.hostages[k]; h.pos = deal.call(M.hostages, 1, h.get("locked", ""), 1.0); if not h.has("kind"): h.kind = "hostage_f" if String(h.name).begins_with("Frau") or String(h.name).begins_with("Beamtin") else "hostage_m"
+	var holds: Array = M.holds.filter(func(q): return not room_of(Vector2(q[0], q[1])) in shut); if holds.is_empty(): holds = M.holds
+	holds.sort_custom(func(a, b): return Vector2(a[0], a[1]).distance_to(s0) > Vector2(b[0], b[1]).distance_to(s0)); var hold: Array = holds[randi() % mini(2, holds.size())]
+	var fs: Array = M.foes.filter(func(p): return used.all(func(q): return q.distance_to(Vector2(p[0], p[1])) > 0.9)); fs.shuffle(); var soft := []; var hard := []; var amb := 0; v.enemies = []
+	var near := func(p: Vector2) -> Array:
+		var b := 0
+		for k in fs.size(): if Vector2(fs[k][0], fs[k][1]).distance_to(p) < Vector2(fs[b][0], fs[b][1]).distance_to(p): b = k
+		return fs.pop_at(b)
+	for st in v.stages: for q in st.goals:
+		if q.t == "capture":
+			var far := 0; for k in fs.size(): if Vector2(fs[k][0], fs[k][1]).distance_to(s0) * randf_range(0.6, 1.0) > Vector2(fs[far][0], fs[far][1]).distance_to(s0) * 0.8: far = k
+			v.enemies.append({"kind": "boss", "weapon": "pistol", "pos": fs.pop_at(far), "vip": true, "tag": q.tag})
+		if q.get("at", "") is String and q.get("at", "") == "hold": q.at = [hold[0], hold[1]]; q.name = hold[2]
+	for k in v.hostages.size():
+		if not v.hostages[k].get("guard", true): continue
+		var p: Array = v.hostages[k].pos; v.enemies.append({"kind": "heavy" if k == 1 else "guard", "weapon": "ak" if k == 1 else "pistol", "pos": near.call(Vector2(p[0], p[1])), "holds": k})
+	var burn := false
+	for o in v.objects:
+		if v.enemies.size() >= int(v.foes): break
+		var e := {"kind": ["guard", "shooter"][randi() % 2], "weapon": "ak", "pos": near.call(Vector2(o.pos[0], o.pos[2]))}; if o.type == "evidence" and not burn: burn = true; e.burner = true
+		v.enemies.append(e)
+	while v.enemies.size() < int(v.foes) and not fs.is_empty():
+		var p: Array = fs.pop_back(); var e := {"kind": ["guard", "shooter", "guard", "heavy" if v.enemies.size() % 5 == 0 else "guard"][randi() % 4], "weapon": "ak", "pos": p}
+		if randf() < 0.45 and not fs.is_empty(): var q: Array = fs[randi() % fs.size()]; e.route = [[p[0], p[1], randf_range(3, 8)], [q[0], q[1], randf_range(3, 8)]]
+		v.enemies.append(e)
+	for k in v.enemies.size(): var e: Dictionary = v.enemies[k]; amb = arm(e, soft, hard, amb); if v.get("dark", false) and k % 3 == 1: e.torch = true
+	v.out = "all" if v.get("dark", false) else randi() % 3
+	var ds: Array = GameAssets.level.doors.filter(func(d): return d.a != "aussen" and d.b != "aussen" and not d.id in v.steel).map(func(d): return d.id); ds.shuffle(); v.ajar = ds.slice(0, randi() % 5); v.twist = {}
+	return v
+
+const OP_MAPS := ["ubahn", "jva", "hochhaus", "flughafen", "klinik", "lager", "villa"]
+static var _last_op := ""
+## a long mission put together from building blocks: something that opens the way, two or three jobs, an end under pressure
+static func random_op(level: int, sd := 0) -> Dictionary:
+	var r := RandomNumberGenerator.new(); r.seed = sd if sd else int(Time.get_unix_time_from_system() * 1000.0); var names: Array = OP_MAPS.duplicate(); if sd == 0: names.erase(_last_op)
+	var mn: String = names[r.randi() % names.size()]; _last_op = mn; var M := place(mn); var w := 2 + level
+	var m := {"id": "zufall_op", "map": mn, "seed": r.seed, "foes": 8 + level * 2 + (3 if mn in ["ubahn", "jva"] else 0), "hostages": [], "objects": [], "stages": []}
+	var obj := func(d: Dictionary) -> int: m.objects.append(d); return m.objects.size() - 1
+	var step := func(title: String, goals: Array, more := {}): var s := {"title": title, "goals": goals}; s.merge(more); m.stages.append(s)
+	var mix := func(l: Array) -> Array:
+		for k in range(l.size() - 1, 0, -1): var q := r.randi() % (k + 1); var t = l[k]; l[k] = l[q]; l[q] = t
+		return l
+	match r.randi() % 4: # the way in
+		0: m.dark = true; step.call("Strom einschalten", [{"t": "use", "o": obj.call({"type": "panel"})}], {"radio": "op_power", "done": "op_power_ok"})
+		1: m.locks = true; step.call("Schlüsselkarte finden", [{"t": "use", "o": obj.call({"type": "card", "locked": "out"})}], {"radio": "op_card", "done": "op_card_ok", "loud": [{"hunt": 2, "delay": 4}]})
+		2: step.call("Störsender abschalten", [{"t": "use", "o": obj.call({"type": "jammer"})}], {"radio": "op_jammer", "done": "op_jammer_ok"})
+		3: step.call("Strom abschalten", [{"t": "use", "o": obj.call({"type": "cutter"})}], {"radio": "op_cut", "loud": [{"wave": w, "delay": 20}]})
+	var n := 2 + r.randi() % 2; var folk := []; var code := false
+	for k: String in mix.call(["free", "free", "capture", "evidence", "hack", "hold", "choice"]).slice(0, 7):
+		if n <= 0: break
+		if k == "free" and not folk.is_empty() or k == "capture" and code: continue
+		n -= 1; var ev := []; if r.randi() % 4 == 0: ev = [{"wave": w, "delay": r.randf_range(10, 30)}]
+		if ev.is_empty() and r.randf() < 0.5: ev = [{"hunt": 1 + level, "delay": r.randf_range(3, 10)}]
+		match k:
+			"free":
+				for q in 2 + r.randi() % 2: m.hostages.append({"name": ["Frau Hoffmann", "Herr Demir", "Frau Novak"][q]}); folk.append(q)
+				step.call("Geiseln sichern", [{"t": "free", "who": folk}], {"radio": "op_hosts", "events": ev})
+			"capture": code = true; step.call("Zielperson fassen", [{"t": "capture", "tag": "chef", "gives": "code"}], {"radio": "op_capture", "events": ev})
+			"evidence":
+				var g := []
+				for q in 1 + r.randi() % 2: g.append({"t": "use", "o": obj.call({"type": "evidence"})})
+				step.call("Beweise sichern", g, {"radio": "op_evidence", "events": ev})
+			"hack": step.call("Daten übertragen", [{"t": "hack", "o": obj.call({"type": "term"}), "secs": 50 + level * 10, "waves": [[5, w], [30, w]]}], {"radio": "op_hack", "done": "op_hack_ok"})
+			"hold": step.call("Stellung halten", [{"t": "hold", "at": "hold", "secs": 50 + level * 12, "waves": [[4, w], [28, w]]}], {"done": "op_hold_ok"})
+			"choice": step.call("Akten oder Anführer", [{"t": "use", "o": obj.call({"type": "evidence"})}, {"t": "capture", "tag": "zwei"}], {"any": true, "radio": "op_choice", "time": 120 - level * 10})
+	var last := r.randi() % 3 # the end
+	if last == 0:
+		if not code: step.call("Code finden", [{"t": "use", "o": obj.call({"type": "case"})}], {"radio": "op_code", "done": "op_code_ok", "time": 190 - level * 15})
+		step.call("Bombe entschärfen", [{"t": "use", "o": obj.call({"type": "bomb", "needs": "code"})}], {"must": true, "time": 170 - level * 15, "radio": "op_bombs" if code else "", "events": [{"dark": 1, "delay": 8}] if r.randf() < 0.5 and not m.get("dark", false) else [{"wave": w, "delay": 6}]})
+	if folk.is_empty() and last != 0: step.call("Zum Ausgang", [{"t": "reach", "at": "far"}], {"radio": "op_exit", "events": [{"wave": w, "delay": 3}]})
+	elif not folk.is_empty(): step.call("Geiseln rausbringen", [{"t": "escort", "who": folk, "at": "start" if last == 1 else "far"}], {"radio": "op_escort", "done": "op_escort_ok", "events": [{"wave": w, "delay": 6}, {"wave": w, "delay": 32}]})
+	m.kind = "Großeinsatz, jedes Mal anders"; m.title = ["Stahlnetz", "Langer Schatten", "Schwarze Stunde", "Dominostein", "Kettenglied", "Tiefflug", "Hohlraum", "Brandmauer", "Doppelter Boden", "Nullpunkt"][r.randi() % 10]
+	m.brief = [M.name + ". Mindestens %d Bewaffnete, dazu Leute von außen, sobald es laut wird." % m.foes, "%d Schritte. Was in einem schiefgeht, macht den nächsten schwerer." % m.stages.size()]
+	if not m.get("dark", false) and r.randf() < 0.35: m.time = "gold"
+	return _op_frame(m)
+
 static var _last := ""
 static func random(level: int, sd := 0) -> Dictionary:
 	var r := RandomNumberGenerator.new(); r.seed = sd if sd else int(Time.get_unix_time_from_system() * 1000.0)
-	var names: Array = ["villa", "lager", "hochhaus", "flughafen", "klinik", "viertel", "viertel"]; if sd == 0: names.erase(_last) # never the same place twice in a row
+	var names: Array = ["villa", "lager", "hochhaus", "flughafen", "klinik", "ubahn", "jva", "viertel", "viertel"]; if sd == 0: names.erase(_last) # never the same place twice in a row
 	var mn: String = names[r.randi() % names.size()]; _last = mn; var parts: Array = PAIRS[r.randi() % PAIRS.size()] if mn == "viertel" else []; var M := place(mn, parts)
 	var goals: Array = [["hostages", "clear"], ["evidence", "clear"], ["capture", "evidence"], ["bomb", "hostages"], ["bomb", "clear"], ["capture", "clear"], ["hostages", "evidence"]][r.randi() % 7]
 	var m := {"id": "zufall", "map": mn, "seed": r.seed, "goals": goals, "radio": M.radio, "bomb_time": 330 - level * 40, "hostages": [], "objects": [], "enemies": [], "start": M.starts[r.randi() % M.starts.size()]}
@@ -157,21 +255,21 @@ static func arm(e: Dictionary, soft: Array, hard: Array, amb := 0) -> int:
 	if e.kind == "ambusher": amb += 1; if amb > 1 or fixed: e.kind = "shooter"
 	match e.kind:
 		"rookie", "runner", "quitter": e.weapon = ["pistol", "pistol", "mp"][randi() % 3]
-		"guard": e.weapon = ["pistol", "pistol45", "mp", "ak", "pistol57", "pistol99"][randi() % 6]
+		"guard": e.weapon = ["pistol", "pistol45", "mp", "ak", "pistol57", "pistol99", "pistol357"][randi() % 7]
 		"shooter": e.weapon = ["ak", "mp"][randi() % 2]
 		"hothead": e.weapon = ["mp", "mp", "ak"][randi() % 3]
-		"breaker": e.weapon = "shotgun"
+		"breaker": e.weapon = ["shotgun", "autoflinte"][randi() % 2]
 		"marksman": e.weapon = "ak"
 		"ambusher": e.weapon = ["mp", "pistol45", "pistol99"][randi() % 3]
 		"pro": e.weapon = ["mp", "ak"][randi() % 2]
 		"unarmed": e.weapon = ""
 	if e.kind == "pro": e.weapon = ["kompakt", "bullpup", "pdw", "kampf"][randi() % 4]
-	elif e.weapon == "ak": e.weapon = ["ak", "ak", "ak", "kompakt", "bullpup", "kampf"][randi() % 6]
-	elif e.weapon == "mp": e.weapon = ["mp", "mp", "pdw"][randi() % 3]
+	elif e.weapon == "ak": e.weapon = ["ak", "ak", "ostgewehr", "ostgewehr", "kompakt", "bullpup", "kampf"][randi() % 7]
+	elif e.weapon == "mp": e.weapon = ["mp", "mp45", "pdw"][randi() % 3]
 	return amb
 
 ## every start is different: temperaments, weapons, places, way in, open doors, dead lamps
-static func vary(m: Dictionary) -> Dictionary: return secure(cast(m) if m.has("spot") else cast_city(m) if m.has("city") else _vary(m))
+static func vary(m: Dictionary) -> Dictionary: return secure(cast(m) if m.has("spot") else cast_city(m) if m.has("city") else cast_op(m) if m.has("stages") else _vary(m))
 
 # ---------- a safe place to begin ----------
 const NEAR := 7.5            ## nobody armed stands or passes closer than this to the start
@@ -262,6 +360,7 @@ static func _vary(m: Dictionary) -> Dictionary:
 
 static func goal_text(m: Dictionary) -> Array:
 	if m.has("spot"): return ["Unerkannt %s erreichen" % m.where, "Zielperson erkennen und ausschalten", "Zum Startpunkt zurückziehen"]
+	if m.has("stages"): return range(m.stages.size()).map(func(k): return "%d.  %s" % [k + 1, m.stages[k].title])
 	if m.has("city"): return m.jobs.map(func(j): return "%s: %s" % [j.name, "frei" if j.before else JOBS[j.type]])
 	var h: int = m.hostages.size(); var ev: int = m.objects.filter(func(o): return o.type == "evidence").size(); var l := []
 	for g in m.goals:

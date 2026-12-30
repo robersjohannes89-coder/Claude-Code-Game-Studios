@@ -128,6 +128,7 @@ func command(k: String) -> void:
 ## go and clear the room behind this door. how: clear = quietly, bang = flashbang first, side = only open it, standing beside it
 func clear_room(d: Door, how := "clear") -> void:
 	var l := alive(); if l.is_empty() or d == null: return
+	if d.barred() and not d.is_open(): Game.me.sub("Die Tür ist verriegelt."); return
 	var g := Game.me; var from := g.room_at(g.player.position)
 	if from != d.a and from != d.b: from = g.room_at(l[0].position)
 	_door = d; _how = how; _room = d.other(from) if from in [d.a, d.b] else d.b; phase = "stack"; _t = 0.0; _quiet = 0.0; posted = false; if order != "follow": order = "follow"
@@ -215,6 +216,7 @@ func _corners(room: String, d: Door, l: Array) -> void:
 
 func _open_up() -> void:
 	phase = "open"; _t = 0.0; var g := Game.me
+	if _door.barred() and not _door.is_open(): phase = ""; return
 	if not _door.is_open(): _door.set_open(true); g.noise(_door.mid, 1.2 if quiet else 2.6)
 	if _how == "bang": var s := _side_of(_door, _room); g.get_tree().create_timer(0.7).timeout.connect(func(): if not g.over and phase == "open": g.throw_bang(_door.mid - _door.normal * s * 0.25 + Vector3(0, 1.3, 0), _door.normal * s * 5.0 + Vector3(0, 0.6, 0)))
 

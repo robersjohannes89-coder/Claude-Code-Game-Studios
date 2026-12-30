@@ -89,18 +89,46 @@ G={'pistol':(S('X',39,41),S('X',38,40),S('X',30,32),S('X',31,33),1,.25,1.3,.5),
  'pistol_s':(S('X',43,45),S('X',42),S('X',34),None,1,.12,.6,.2),
  'sr_s':(S('T',29,31),S('T',28,30),S('T',20),None,.88,.18,1.3,.4),
  'shotgun_s':(S('N',28,30),S('T',28,30),S('T',20),None,.8,.18,.8,.25)}
+# new guns: other takes, layers and filters on the same recordings
+def lp(x,f,o=2): return band(x,0,f,o)
+def sh_r357(x,k,i): # the handgun for the body, the rifle for the sharp edge of the magnum
+    r=pick(G['rifle'][i],k); return add((x,1),(band(r,900),.6 if i<2 else .4),(lp(pitch(x,.8),260),.7))
+def sh_mp45(x,k,i): return add((lp(x,5200),1),(lp(pitch(x,.82),420),.55))
+def sh_mp45_s(x,k,i): return lp(x,3600)
+def sh_ost(x,k,i): return add((x,1),(lp(x,300),.25))
+def sh_am50(x,k,i): # half speed copy of the same shot and of the 12 gauge: the weight of the .50
+    return add((x,1),(lp(pitch(x,.6),240),.75),(lp(pitch(pick(G['shotgun'][i],k),.55),150),.5),(band(x,1200,6000),.35))
+def sh_am50_s(x,k,i): return add((lp(x,5000),1),(lp(pitch(x,.6),220),1.3))
+def sh_werfer(x,k,i): # no crack: only the low band, ringing once in the short tube
+    y=band(x,60,900,3); y=add((y,1),(band(pitch(y,.8),150,340),1.8)); m=int(.012*R); y[:m]*=np.linspace(0,1,m)[:,None]
+    t=np.arange(int(.3*R))/R; tube=np.sin(2*np.pi*np.cumsum(95+130*np.exp(-t*22))/R)*np.exp(-t*19)*np.minimum(1,t*160); return add((y/np.abs(y).max(),1),(np.repeat(tube[:,None],2,1),.8))
+G.update({'r357':(S('A',41,42),S('A',35,36),S('A',33,34),S('A',39,40),.93,.31,1.8,.65),
+ 'mp45':(S('G',25,20),S('G',32,26),S('G',14),S('G',13),.86,.25,1.3,.45),
+ 'mp45_s':(S('X',45,43),S('X',42),S('X',34),None,.8,.12,.6,.2),
+ 'autofl':(S('N',30,28),S('N',29,27),S('N',25,23),S('N',26,24),1.05,.32,1.45,.55),
+ 'autofl_s':(S('N',30,28),S('T',30,28),S('T',20),None,.85,.17,.7,.22),
+ 'ost':(S('C',45,48),S('C',42,39),S('C',23,37),S('C',18,17),.95,.30,1.7,.6),
+ 'ost_s':(S('T',31,29),S('T',30,28),S('T',20),None,.93,.15,.85,.25),
+ 'am50':(S('W',29,27),S('W',28,26),S('W',24,22),S('W',25,23),.76,.35,3.4,.85),
+ 'am50_s':(S('T',31,29),S('T',30,28),S('T',20),None,.68,.2,1.8,.45),
+ 'werfer':(S('N',28,30),S('N',27,29),S('N',23,25),S('N',24,26),.78,.22,1.1,.3)})
+SHAPE={k[3:]:v for k,v in list(globals().items()) if k.startswith('sh_')}
 def one(n):
     near,back,mid,far,f,loud,L,echo=G[n]; quiet=n.endswith('_s')
     for k in range(3):
         a=pitch(pick(near,k),f); b=pitch(pick(back,k),f); c=pitch(pick(mid,k),f); t='' if k==0 else str(k)
-        if n=='shotgun_s': a=band(a,0,1500)
+        if n in('shotgun_s','autofl_s'): a=band(a,0,1500)
+        if n in SHAPE: a,b,c=[SHAPE[n](v,k,i) for i,v in enumerate((a,b,c))]
         d=add((a,1),(b,.85)); low=thump(d); d=squeeze(d,.05,2.4,.03) if not quiet else squeeze(d,.09,2,.03) # the shot itself, without the land
         d=d*np.exp(-np.maximum(np.arange(len(d))/R-.05,0)*(3 if not quiet else 9))[:,None] # the hit on the backstop stays in the background
         d=add((d,1),(low,.55 if not quiet else .12))
+        if n.startswith('am50') and not quiet: c=c*np.exp(np.minimum(np.arange(len(c))/R,2.4)*1.7)[:,None]*np.clip((len(c)-np.arange(len(c)))/(.5*R),0,1)[:,None]; echo=1.3 # the long roll of the .50
         save(n+t,end(add((d,1),(wet(d),.16),(land(c),echo*(.085 if not quiet else .035))),L),loud)
         save(n+'_i'+t,end(add((end(d,.34),1),(wet(d),.5 if not quiet else .3)),.95 if not quiet else .6),loud*1.02)
     if far:
-        for k in range(2): x=pitch(pick(far,k),f); y=band(x,60,4200); save(n+'_f'+('' if k==0 else str(k)),end(add((squeeze(y,.05,2.6,.04),1),(thump(y),.5),(land(y),echo*.12)),min(2.4,L+.5)),.2)
+        for k in range(2): x=pitch(pick(far,k),f); x=SHAPE[n](x,k,3) if n in SHAPE else x; y=band(x,60,4200); save(n+'_f'+('' if k==0 else str(k)),end(add((squeeze(y,.05,2.6,.04),1),(thump(y),.5),(land(y),echo*.12)),min(2.4,L+.5)),.2)
     return n
 if __name__=='__main__':
+    import os
+    if os.environ.get('ONLY'): print(*map(one,os.environ['ONLY'].split())); sys.exit()
     with ProcessPoolExecutor(4) as p: print(*p.map(one,G))

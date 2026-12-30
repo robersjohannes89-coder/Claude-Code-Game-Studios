@@ -8,12 +8,13 @@ var lamp_on: Array = []      ## one bool per fitting
 var guns: Array = []         ## {node, kind, pos, safe, t}
 var clouds: Array = []       ## {pos, t, k, quads}
 var shot_lamps := 0
+var _broken: Array[int] = [] ## no switch brings these back
 var _said_dark := false
 
 func setup(gm: Game, m: Dictionary) -> void:
 	g = gm; var l: Array = GameAssets.level.get("lamps", [])
 	for i in l.size(): lamp_on.append(m.get("out", 0) is not String)
-	if m.get("out", 0) is not String: for i in mini(int(m.get("out", 0)), l.size()): lamp_on[randi() % l.size()] = false
+	if m.get("out", 0) is not String: for i in mini(int(m.get("out", 0)), l.size()): var k := randi() % l.size(); lamp_on[k] = false; _broken.append(k)
 	GameAssets.light_lamps(lamp_on)
 
 # ---------- lamps ----------
@@ -27,7 +28,7 @@ func shoot_lamps(o: Vector3, d: Vector3, lim: float) -> void:
 	if best >= 0: break_lamp(best, at)
 
 func break_lamp(i: int, at: Vector3) -> void:
-	var was := g.enemies.map(func(e): return GameAssets.lit(e.position)); lamp_on[i] = false; shot_lamps += 1; GameAssets.light_lamps(lamp_on)
+	var was := g.enemies.map(func(e): return GameAssets.lit(e.position)); lamp_on[i] = false; _broken.append(i); shot_lamps += 1; GameAssets.light_lamps(lamp_on)
 	Sfx.at("glass", at, 5.0, randf_range(0.92, 1.08), g.muffled(at)); g.muzzle_flash(at); for k in 3: g._puff(at + Vector3(randf_range(-0.2, 0.2), -0.05, randf_range(-0.2, 0.2)), Color(1.0, 0.75, 0.4))
 	g.relight(); g.noise(Vector3(at.x, 0, at.z), 7.0)
 	for k in was.size(): if was[k] > 0.45 and GameAssets.lit(g.enemies[k].position) < 0.4: g.enemies[k].blackout()

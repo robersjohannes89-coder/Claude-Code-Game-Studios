@@ -374,6 +374,10 @@
    "sound": "pistol",
    "hit": 0.95
   },
+  "pistol357": {"sound": "r357", "hit": 1.3},
+  "ostgewehr": {"sound": "ost", "hit": 1.15},
+  "autoflinte": {"sound": "autofl", "hit": 1.4},
+  "mp45": {"sound": "mp45", "hit": 0.85},
   "pistol99": {
    "sound": "pistol",
    "hit": 1.0

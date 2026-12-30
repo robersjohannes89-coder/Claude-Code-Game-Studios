@@ -25,7 +25,7 @@ func _ready() -> void:
 	get_tree().set_auto_accept_quit(true); get_tree().quit_on_go_back = false
 	F = load("res://assets/fonts/BarlowCondensed-SemiBold.ttf"); FM = load("res://assets/fonts/BarlowCondensed-Medium.ttf")
 	add_child(Sfx.new()); Game.load_tuning(); GameAssets.load_level()
-	missions = Missions.all() + Missions.snipers(); mission = missions[0]
+	missions = Missions.all() + Missions.snipers() + Missions.ops(); mission = missions[0]
 	var c := ConfigFile.new()
 	if c.load("user://settings.cfg") == OK: Game.sens = c.get_value("s", "sens", 1.0); quality = c.get_value("s", "quality", 1); GameAssets.bright = c.get_value("s", "bright", 1.0); Loadout.adopt(c.get_value("s", "kit", {})); level = c.get_value("s", "level", 1); town = c.get_value("s", "town", town); Game.pace = c.get_value("s", "pace", 1.0); Game.foes = c.get_value("s", "foes", 1); fps = c.get_value("s", "fps", 3 if quality == 0 else 1); Beams.level = c.get_value("s", "beams", 2); Hud.blur = c.get_value("s", "blur", 1.0); Game.daytime = c.get_value("s", "daytime", 0); Sfx.voice_vol = c.get_value("s", "voice", 1.0); best = c.get_value("s", "best", {}); Sniper.computer = c.get_value("s", "calc", true)
 	_apply_quality()
@@ -99,22 +99,28 @@ func title() -> void:
 var _open := false           ## the page of the open world
 var town := {"stage": 1, "done": []} ## what has been freed so far, kept only by leaving with the van
 var _long := false           ## which list of missions is open
-func select_s() -> void: _long = true; _open = false; select()
+var _big := false            ## missions in several steps
+func select_s() -> void: _long = true; _open = false; _big = false; select()
+func select_o() -> void: _long = false; _open = false; _big = true; select()
 func select_c() -> void: _open = true; select()
 func _next_time() -> void:
 	Game.daytime = (Game.daytime + 1) % 3; _save(); if bg and GameAssets.gold != (Game.daytime == 2): bg.queue_free(); bg = null; _cam = null; _backdrop()
 	select()
 func select() -> void:
 	_clear(); _shade(0.94, 0.72); var x := _left(); var h := HBoxContainer.new(); h.position = Vector2(x, 44); h.add_theme_constant_override("separation", 40); page.add_child(h)
-	h.add_theme_constant_override("separation", 20); _lab(h, "Einsätze ", 62)
-	for q in [[0, "Zugriff"], [1, "Scharfschütze"], [2, "Offene Welt"]]: var tb := _btn(h, q[1], func(): _long = q[0] == 1; _open = q[0] == 2; select(), (2 if _open else int(_long)) == q[0], 200); tb.alignment = HORIZONTAL_ALIGNMENT_CENTER; tb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var dt := _btn(h, ["Zeit: je nach Auftrag", "Zeit: Nacht", "Zeit: Abendsonne"][Game.daytime], _next_time, false, 300); dt.alignment = HORIZONTAL_ALIGNMENT_CENTER; dt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var bk := _btn(h, "Zurück", title, false, 160); bk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_theme_constant_override("separation", 20); _lab(h, "Einsätze", 58)
+	for q in [[0, "Zugriff"], [3, "Großeinsatz"], [1, "Scharfschütze"], [2, "Offene Welt"]]:
+		var tb := _btn(h, q[1], func(): _long = q[0] == 1; _open = q[0] == 2; _big = q[0] == 3; select(), (2 if _open else 3 if _big else int(_long)) == q[0], 172)
+		for st in ["normal", "hover", "pressed"]: var tx := tb.get_theme_stylebox(st) as StyleBoxFlat; tx.content_margin_left = 10; tx.content_margin_right = 10
+		tb.alignment = HORIZONTAL_ALIGNMENT_CENTER; tb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var dt := _btn(h, ["Zeit: Auftrag", "Zeit: Nacht", "Zeit: Abendsonne"][Game.daytime], _next_time, false, 250); dt.alignment = HORIZONTAL_ALIGNMENT_CENTER; dt.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var bk := _btn(h, "Zurück", title, false, 140); bk.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	if _open: _town_page(x); return
 	var g := GridContainer.new(); g.columns = 4 if not _long else 3; g.position = Vector2(x, 146); g.add_theme_constant_override("h_separation", 16); g.add_theme_constant_override("v_separation", 16); page.add_child(g)
 	var w: float = minf(470.0, (get_viewport().get_visible_rect().size.x - x * 2.0 - 16.0 * (g.columns - 1)) / g.columns)
-	for m in missions: if m.has("spot") == _long: _card(g, m.title, m.kind, "Beste Note %d" % best[m.id] if best.has(m.id) else "Noch nicht geschafft", w, func(): mission = m; briefing())
+	for m in missions: if m.has("spot") == _long and m.has("stages") == _big: _card(g, m.title, m.kind, "Beste Note %d" % best[m.id] if best.has(m.id) else "Noch nicht geschafft", w, func(): mission = m; briefing())
 	if _long: _card(g, "Zufallsauftrag", "Jedes Mal anders", "Beste Note %d" % best.zufall_s if best.has("zufall_s") else "Ort, Ziel und Streifen gemischt", w, func(): mission = Missions.random_sniper(level); briefing()); return
+	if _big: _card(g, "Zufall", "Jedes Mal anders", "Beste Note %d" % best.zufall_op if best.has("zufall_op") else "Ort, Schritte und Gegner gemischt", w, func(): mission = Missions.random_op(level); briefing()); return
 	_card(g, "Zufallseinsatz", "Jedes Mal anders", "Beste Note %d" % best.zufall if best.has("zufall") else "Ort, Ziele und Gegner gemischt", w, func(): mission = Missions.random(level); briefing())
 
 ## the quarter from above, the jobs beside it
@@ -142,21 +148,21 @@ func _town_page(x: float) -> void:
 
 func _card(p: Node, t1: String, t2: String, t3: String, w: float, cb: Callable) -> void:
 	var b := _btn(p, "", cb, false, w); b.custom_minimum_size.y = 172; var v := VBoxContainer.new(); v.set_anchors_preset(Control.PRESET_FULL_RECT); v.offset_left = 24; v.offset_top = 14; v.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_theme_constant_override("separation", 4); b.add_child(v)
-	_lab(v, t2, 23, AMB, FM); _lab(v, t1, 42); _lab(v, t3, 24, Color(INK, 0.65), FM)
+	_lab(v, t2.get_slice(":", 0), 23, AMB, FM); _lab(v, t1, 42); _lab(v, t3, 24, Color(INK, 0.65), FM)
 
 func armory(back: Callable) -> void:
 	_clear(); _shade(0.95, 0.86); var x := _left(); var h := HBoxContainer.new(); h.position = Vector2(x, 32); h.add_theme_constant_override("separation", 14); page.add_child(h)
 	_lab(h, "Ausrüstung  ", 58)
 	for q in [["rifle", "Hauptwaffe"], ["pistol", "Pistole"], ["long", "Präzision"], ["gear", "Gerät"], ["team", "Team"]]: _tab(h, q[1], func(): _slot = q[0]; armory(back), _slot == q[0], 150)
 	_btn(h, "Fertig", func(): _save(); back.call(), true, 150)
-	Loadout.sniper = _slot == "long"; var side := _slot == "pistol"; var crew := _slot in ["team", "gear"]; var gear := _slot == "gear"; var b := _box(x, 128, 760, 10)
+	Loadout.sniper = _slot == "long"; var side := _slot == "pistol"; var crew := _slot in ["team", "gear"]; var gear := _slot == "gear"; var low := _slot == "rifle"; var b := _box(x, 120 if low else 128, 760, 9 if low else 10)
 	for row in (Loadout.GEAR if gear else Loadout.TEAM if crew else Loadout.LONG if _slot == "long" else (Loadout.SIDE if side else Loadout.MAIN)):
-		var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 8); b.add_child(r); var l := _lab(r, row[1], 26, AMB, FM); l.custom_minimum_size = Vector2(108, 68); l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 8); b.add_child(r); var l := _lab(r, row[1], 26, AMB, FM); l.custom_minimum_size = Vector2(108, 58 if low else 68); l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		var many: bool = row[2].size() > 5
 		for oi in row[2].size():
 			var o: Array = row[2][oi]
-			if many and oi == 4: r = HBoxContainer.new(); r.add_theme_constant_override("separation", 8); b.add_child(r); _lab(r, "", 26).custom_minimum_size = Vector2(108, 60)
-			_tab(r, o[1], func(): Loadout.kit[row[0]] = o[0]; _save(); _picked = o[1] + (": " + o[2] if o[2] != "" else ""); armory(back), Loadout.kit[row[0]] == o[0], (640.0 - 8.0 * ((4 if many else row[2].size()) - 1)) / (4.0 if many else maxf(3.0, row[2].size())))
+			if many and oi > 0 and oi % 4 == 0: r = HBoxContainer.new(); r.add_theme_constant_override("separation", 8); b.add_child(r); _lab(r, "", 26).custom_minimum_size = Vector2(108, 58)
+			var tb := _tab(r, o[1], func(): Loadout.kit[row[0]] = o[0]; _save(); _picked = o[1] + (": " + o[2] if o[2] != "" else ""); armory(back), Loadout.kit[row[0]] == o[0], (640.0 - 8.0 * ((4 if many else row[2].size()) - 1)) / (4.0 if many else maxf(3.0, row[2].size()))); if low: tb.custom_minimum_size.y = 58
 	if crew:
 		_lab(b, _picked, 23, Color(INK, 0.7), FM, 740); _picked = ""
 		for q in (["Tränengas füllt einen Raum. Wer keine Maske trägt, hustet, sieht nichts und gibt oft auf.", "Ohne eigene Maske trifft es auch dich. Beim Werfen setzt du sie von selbst auf.", "Lampen lassen sich ausschießen. Im Dunkeln sehen die Gegner nichts und feuern blind um sich.", "Mit der Nachtsicht siehst du sie trotzdem. Lampe und Laser verraten dich.", "Liegende Waffen sichern: Sonst greift jemand danach."] if gear else ["Das Team folgt dir in Reihe, stellt sich an Türen auf und sichert die Ecken.", "Es ruft Verdächtige an, fesselt, wer aufgibt, und schießt nur, wenn einer kämpft.", "Links oben im Einsatz öffnet TEAM die Befehle: warten, flankieren, Rücken decken, auf Taser umstellen.", "Mit Blick auf eine Tür: mit Blendgranate stürmen oder seitlich öffnen lassen, dann gehst du zuerst.", "Jeder hat Weste, Gewehr und Taser. Leise ist es nur, wenn du mit Schalldämpfer gehst."]): _lab(b, q, 25, Color(INK, 0.85), FM, 740)
@@ -174,7 +180,7 @@ func armory(back: Callable) -> void:
 		var bar := ProgressBar.new(); bar.max_value = 1.0; bar.step = 0.01; bar.value = clampf(q[1], 0.04, 1.0); bar.show_percentage = false; bar.custom_minimum_size = Vector2(w - 130, 12); bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		for k in [["background", Color(1, 1, 1, 0.12)], ["fill", AMB]]: var sb := StyleBoxFlat.new(); sb.bg_color = k[1]; sb.set_corner_radius_all(3); bar.add_theme_stylebox_override(k[0], sb)
 		r.add_child(bar)
-	_lab(c, "%d Schuss, dazu %d Magazine" % [st.mag, st.mags - 1] if _slot == "long" or not (_slot == "rifle" and Loadout.kit.rifle == "shotgun") else "%d Schuss, dazu %d Füllungen" % [st.mag, st.mags - 1], 23, Color(INK, 0.7), FM); _lab(c, _picked, 23, Color(INK, 0.7), FM, w); _picked = ""
+	_lab(c, "1 Schuss, dazu %d Granaten" % (st.mags - 1) if _slot == "rifle" and Loadout.kit.rifle == "werfer" else "%d Schuss, dazu %d Schnelllader" % [st.mag, st.mags - 1] if _slot == "pistol" and Loadout.kit.pistol == "revolver" else "%d Schuss, dazu %d Magazine" % [st.mag, st.mags - 1] if _slot == "long" or not (_slot == "rifle" and Loadout.kit.rifle == "shotgun") else "%d Schuss, dazu %d Füllungen" % [st.mag, st.mags - 1], 23, Color(INK, 0.7), FM); _lab(c, _picked, 23, Color(INK, 0.7), FM, w); _picked = ""
 var _picked := ""
 func _figure(_sv: SubViewport, cam: Camera3D) -> Node3D:
 	Game.load_tuning(); var m := Person.new(); _show.add_child(m); m.setup("officer"); m.arm(Loadout.issue(), false, Vector3.ZERO); if _slot == "gear": m.wear("gasmask", Loadout.kit.head != "nv"); m.wear("goggles", Loadout.kit.head != "mask")
@@ -182,9 +188,10 @@ func _figure(_sv: SubViewport, cam: Camera3D) -> Node3D:
 	_show.remove_child(m); for q in m.meshes: q.set_instance_shader_parameter("probe", Vector3(0.42, 0.44, 0.48))
 	cam.position = Vector3(0, 0.25, 4.3); cam.look_at_from_position(cam.position, Vector3.ZERO); return m
 
-func _tab(p: Node, s: String, cb: Callable, on: bool, w: float) -> void:
+func _tab(p: Node, s: String, cb: Callable, on: bool, w: float) -> Button:
 	var b := _btn(p, s, cb, on, w); b.alignment = HORIZONTAL_ALIGNMENT_CENTER; b.add_theme_font_size_override("font_size", 25); b.clip_text = false
 	for st in ["normal", "hover", "pressed"]: var x := b.get_theme_stylebox(st) as StyleBoxFlat; x.content_margin_left = 6; x.content_margin_right = 6
+	return b
 
 func briefing() -> void:
 	if mission.has("spot"): _brief_long(); return
@@ -192,14 +199,14 @@ func briefing() -> void:
 	_lab(b, mission.kind, 25, AMB); _lab(b, mission.title, 62)
 	for s in mission.brief: _lab(b, s, 26, Color(INK, 0.86), FM, 640)
 	_lab(b, "Abends, tief stehende Sonne" if Game.is_gold(mission) else "Nachts, trocken" if mission.map in GameAssets.DRY else "Nachts, Regen", 24, AMB, FM)
-	var rnd: bool = mission.id == "zufall"
+	var rnd: bool = mission.id in ["zufall", "zufall_op"]; var again := func(): mission = Missions.random_op(level) if mission.id == "zufall_op" else Missions.random(level); briefing()
 	if rnd:
 		var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 12); b.add_child(r)
-		for i in 3: _btn(r, ["Leicht", "Normal", "Schwer"][i], func(): level = i; _save(); mission = Missions.random(level); briefing(), level == i, 150)
+		for i in 3: _btn(r, ["Leicht", "Normal", "Schwer"][i], func(): level = i; _save(); again.call(), level == i, 150)
 	_btn(b, "Ausrüstung", func(): armory(briefing), false, 240).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_lab(b, "%s mit %s, %s" % [Loadout.label("rifle"), "Kimme" if Loadout.kit.optic == "iron" else Loadout.label("optic"), Loadout.label("pistol")] + (", beide gedämpft" if Loadout.kit.muzzle == "supp" and Loadout.kit.p_muzzle == "supp" else ""), 23, Color(INK, 0.62), FM)
+	_lab(b, "%s mit %s, %s" % [Loadout.label("rifle"), "Kimme" if Loadout.kit.optic == "iron" else Loadout.label("optic"), Loadout.label("pistol")] + (", beide gedämpft" if Loadout.kit.muzzle == "supp" and Loadout.kit.p_muzzle == "supp" and Loadout.kit.rifle != "werfer" and Loadout.kit.pistol != "revolver" else ""), 23, Color(INK, 0.62), FM)
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 14); b.add_child(h); _btn(h, "Zugriff", play, true, 240); _btn(h, "Zurück", select, false, 200)
-	if rnd: _btn(h, "Neu mischen", func(): mission = Missions.random(level); briefing(), false, 220)
+	if rnd: _btn(h, "Neu mischen", again, false, 220)
 	var c := _box(x + 760, 100, 560, 9); _lab(c, "Auftrag", 30, AMB)
 	for s in Missions.goal_text(mission): _lab(c, s, 26, INK, FM, 560)
 	var q := Control.new(); q.custom_minimum_size.y = 12; c.add_child(q); _lab(c, "So gehst du vor", 30, AMB)

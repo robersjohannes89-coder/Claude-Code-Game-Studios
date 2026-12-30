@@ -26,6 +26,7 @@ var props: Props
 var snipe: Sniper = null     ## only on precision missions
 var city: District = null     ## only in the open world
 var twist: Twist
+var op: Op = null            ## only on missions in several steps
 var grace := 1.0            ## above 0 nobody notices him: 5 s, up to 30 s while he stays where he started; over once he fires
 var _home := Vector3.ZERO    ## where he started
 var _settled := false
@@ -98,10 +99,11 @@ func start(m: Dictionary) -> void:
 		var p := Person.new(); add_child(p); p.setup(h.kind); p.pose = "bound"; p.position = free_pos(Vector3(h.pos[0], 0, h.pos[1])); p.rotation.y = deg_to_rad(h.pos[2]); p._cur = p._want(); p.apply(0.0); p.set_light(GameAssets.light_at(p.position + Vector3(0, 0.8, 0)) * 1.15)
 		hostages.append({"node": p, "name": h.name, "safe": false, "dead": false, "v": 0 if h.kind == "hostage_f" else 1})
 	for o in m.objects:
-		var n: Node3D = (load("res://assets/models/%s.glb" % ("laptop" if o.type == "evidence" else "bomb")) as PackedScene).instantiate(); GameAssets.dress(n); add_child(n)
+		var n: Node3D = (load("res://assets/models/%s.glb" % Op.MODEL[o.type]) as PackedScene).instantiate(); GameAssets.dress(n); add_child(n)
 		n.position = Vector3(o.pos[0], o.pos[1], o.pos[2]); n.rotation.y = deg_to_rad(o.pos[3]); GameAssets.set_probe(n, GameAssets.light_at(n.position + Vector3(0, 0.3, 0)))
-		objs.append({"type": o.type, "node": n, "pos": n.position, "st": "open"})
+		objs.append({"type": o.type, "node": n, "pos": n.position, "st": "open", "needs": o.get("needs", "")})
 	_next_evidence(); twist = Twist.new(); add_child(twist); twist.setup(self, m)
+	if m.has("stages"): op = Op.new(); add_child(op); op.setup(self, m)
 	if m.has("city"): city = District.new(); add_child(city); city.setup(self, m)
 	for i in 3:
 		var o := OmniLight3D.new(); o.light_color = Color(1, 0.72, 0.4); o.omni_range = 7.0; o.light_energy = 0.0; add_child(o); _flashes.append(o)
@@ -113,6 +115,7 @@ func start(m: Dictionary) -> void:
 	var bm := Beams.new(); add_child(bm); bm.setup(self)
 	Sfx.warm(enemies.map(func(e): return e.gunk.get("sound", "")) + ["rifle", "rifle_s", "ak"] + ["rifle", "pistol"].filter(func(k): return player.W.has(k)).map(func(k): return player.W[k].sound + ("_s" if player.W[k].suppressed else "")))
 	hq(m.get("radio", "start"))
+	if op: voice_t = 3.2; op.begin()
 
 ## he has not set off yet
 func waiting() -> bool:
@@ -186,9 +189,17 @@ func _free_pos(p: Vector3) -> Vector3:
 ## the place of a cell of the walking grid
 static func _at(c: Vector2i) -> Vector3: return Vector3(c.x * 0.25 - 3.0, 0, GameAssets.unfold(c.y * 0.25))
 
-func find_path(a: Vector3, b: Vector3) -> PackedVector3Array:
-	var ia := _free(a); var ib := _free(b); var out := PackedVector3Array()
+## mind: locked doors count as walls, for those who have no key
+func find_path(a: Vector3, b: Vector3, mind := false) -> PackedVector3Array:
+	var ia := _free(a); var ib := _free(b); var out := PackedVector3Array(); var shut: Array[Vector2i] = []
+	if mind:
+		for d in doors:
+			if d.is_open() or not d.barred(): continue
+			var al := Vector3(1, 0, 0) if d.axis == "x" else Vector3(0, 0, 1)
+			for k in range(-3, 4):
+				for n in [-0.12, 0.12]: var c := _cell(d.mid + al * k * 0.25 + d.normal * n); if not c in [ia, ib] and _astar.is_in_boundsv(c) and not _astar.is_point_solid(c): _astar.set_point_solid(c); shut.append(c)
 	for p in _astar.get_id_path(ia, ib, true): out.append(_at(p))
+	for c in shut: _astar.set_point_solid(c, false)
 	# drop points in straight lines
 	var s := PackedVector3Array()
 	for i in out.size():
@@ -302,6 +313,7 @@ func alarm() -> void:
 	alarm_on = true; Sfx.loop("tension", -9.0); 
 	if snipe: snipe.on_alarm(); return
 	if city: city.on_alarm(); return
+	if op: op._call("alarm2" if op.i <= 0 else ""); return
 	hq("alarm" if burn_risk() else ("flee" if vip_risk() else "alarm2"))
 
 func shout(p: Player) -> void:
@@ -317,13 +329,19 @@ func on_give_up(e: Enemy) -> void:
 func on_down(e: Enemy) -> void:
 	if snipe: snipe.on_down(e)
 	elif city: city.on_down(e)
+	elif op: op.on_down(e)
 	elif e.vip: hq("vipdead"); finish(false, "Die Zielperson ist tot. Wir brauchten sie lebend.")
 	elif not e.lawful: hq("bad")
 	for o in enemies: # seeing a friend go down shakes them
 		if o != e and o.active() and o.position.distance_to(e.position) < 9.0 and clear(o.eye(), e.position + Vector3(0, 0.6, 0)): o.courage = maxf(0.0, o.courage - 0.12)
 	_blood(e.position + e.fwd() * 0.2)
 
-const HQ := {"start": "Zugriff frei. Rein durch den Hintereingang.", "start_two": "Zugriff frei. Achtung, es sind zwei Häuser.", "start2": "Zugriff frei. Beide Tore sind offen.", "alarm": "Sie sind gewarnt! Sie vernichten die Beweise.", "alarm2": "Sie wissen, dass du da bist. Beeil dich!",
+const HQ := {"op_start": "Das wird ein langer Einsatz. Ein Schritt nach dem anderen.", "op_power": "Such den Schaltschrank und stell den Strom wieder an.", "op_power_ok": "Der Strom ist wieder da. Weiter.", "op_cut": "Schalte den Strom ab, dann sehen sie nichts mehr.", "op_card": "Die Stahltüren sind verriegelt. Such die Schlüsselkarte.", "op_card_ok": "Karte gefunden. Damit kommst du durch die Stahltüren.",
+	"op_hack": "Starte die Übertragung und halte den Raum.", "op_hack_ok": "Wir haben die Daten. Weiter.", "op_hold": "Sie kommen! Halte die Stellung.", "op_hold_ok": "Angriff abgewehrt. Gut gemacht.", "op_escort": "Bring die Leute zum Ausgang. Bleib dicht bei ihnen.", "op_escort_ok": "Sie sind in Sicherheit. Gute Arbeit.", "op_exit": "Alles erledigt. Zieh dich zum Ausgang zurück.",
+	"op_code": "Ohne den Code geht die Bombe nicht aus. Such den Koffer.", "op_code_ok": "Code erhalten. Jetzt zur Bombe.", "op_bombs": "Es gibt noch eine zweite Bombe!", "op_choice": "Du schaffst nur eins von beiden. Entscheide dich.", "op_hosts": "Finde die Geiseln und sichere sie.", "op_capture": "Schnapp dir den Anführer. Lebend!", "op_evidence": "Sichere jetzt die Beweise.", "op_clear": "Räume den Rest des Gebäudes.",
+	"op_lost": "Zu spät. Weiter mit dem nächsten Ziel.", "op_dead": "Die Person ist tot. Wir brechen ab.", "op_lock": "Achtung, sie haben die Türen verriegelt.", "op_cells": "Die Türen sind entriegelt. Hol die Geiseln raus.", "op_jammer": "Ein Störsender blockiert den Funk. Schalte ihn aus.", "op_jammer_ok": "Funk ist wieder klar. Weiter.", "op_loud": "Sie haben dich gehört. Jetzt wird es schwerer.",
+	"op_quiet": "Noch weiß niemand, dass du da bist. Bleib leise.", "op_meet": "Geh zum Treffpunkt. Dort wartet unser Mann.", "op_time": "Beeile dich, die Zeit läuft ab!",
+	"start": "Zugriff frei. Rein durch den Hintereingang.", "start_two": "Zugriff frei. Achtung, es sind zwei Häuser.", "start2": "Zugriff frei. Beide Tore sind offen.", "alarm": "Sie sind gewarnt! Sie vernichten die Beweise.", "alarm2": "Sie wissen, dass du da bist. Beeil dich!",
 	"bad": "Der war unbewaffnet! Das hat ein Nachspiel.", "burnt": "Die Beweise sind vernichtet.", "done": "Objekt gesichert. Gute Arbeit.", "bomb": "Der Zünder läuft. Finde die Bombe!", "vip": "Die Zielperson brauchen wir lebend.",
 	"flee": "Die Zielperson will fliehen. Schnell!", "city": "Das Viertel gehört dir. Nimm dir ein Haus nach dem anderen vor.", "city_job": "Auftrag erledigt. Such dir das nächste Ziel.", "city_lost": "Dieses Ziel ist verloren. Weiter mit dem nächsten.", "city_calm": "Es wird ruhiger. Sie suchen nicht mehr nach dir.", "city_alarm": "Sie haben dich bemerkt. Jetzt sind alle gewarnt.", "city_out": "Wir holen dich raus. Gute Arbeit.", "city_bomb": "Da tickt etwas. Der Zünder läuft!", "late": "Achtung, Verstärkung rückt an!", "cut": "Der Strom ist ausgefallen. Pass auf dich auf.", "gone": "Die Zielperson ist entkommen.", "vipdead": "Verdammt, die Zielperson ist tot.",
 	"ack_dead0": "Verstanden, ein Verdächtiger tot.", "ack_dead1": "Verstanden. Weiter vorrücken.", "ack_safe": "Verstanden. Sanitäter stehen bereit.", "ack_hdead": "Verstanden. Bring die anderen lebend raus.", "sn_start": "Nähere dich der Stellung. Bleib unentdeckt.", "sn_pos": "Stellung bezogen. Schieß, sobald du ihn sicher erkennst.", "sn_kill": "Treffer bestätigt. Zieh dich zurück.", "sn_seen": "Du bist entdeckt! Das Ziel haut ab.", "sn_car": "Er geht zum Wagen. Letzte Chance.", "sn_done": "Gute Arbeit. Du wirst abgeholt.", "sn_civ": "Das war ein Unbeteiligter. Wir brechen ab.", "start3": "Zugriff frei. Du bist im Gebäude.", "dark": "Der Strom ist aus. Nutze die Nachtsicht.", "guns": "Objekt gesichert. Sichere noch die Waffen.", "rest": "Objekt gesichert. Melde noch alle Toten und Geiseln."}
@@ -351,6 +369,7 @@ func bullet(o: Vector3, d: Vector3, src: Person, dmg := -1.0, wild := false) -> 
 			var q := e.hit_test(o, d); if not q.is_empty() and q.t > 0.0 and q.t < lim: _puff(o + d * q.t, Color(0.25, 0.02, 0.02)); e.by_own = true; e.damage(0.7, q.part, d); e.by_own = false; return
 	if from:
 		if mate: _puff(o + d * lim, Color(0.2, 0.05, 0.05)); mate.shot_at(d, from.gunk.hit); return
+		if op and not op.wards.is_empty(): var w := op.ward_in(o, d, lim); if not w.is_empty() and w.t > 0.0: _puff(o + d * w.t, Color(0.2, 0.05, 0.05)); op.ward_hit(w.x); return
 		if not h.is_empty() and h.collider == player: player.shot_at(d, from.gunk.hit); return
 		_impact(h, d); var miss := (player.head() - o).cross(d).length()
 		if miss < 0.8 and lim > o.distance_to(player.head()): Sfx.ui("impact", -10.0, 1.6)
@@ -551,11 +570,14 @@ func muzzle_flash(p: Vector3) -> void:
 	var o := _flashes[_light_i % 3]; _light_i += 1; o.global_position = p; o.light_color = Color(1, 0.72, 0.4); o.omni_range = 7.0; o.light_energy = 1.1
 	var q := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(0.32, 0.32); q.mesh = qm; q.material_override = flash_mat(); add_child(q); q.position = p; q.rotation.z = randf() * TAU; get_tree().create_timer(0.05).timeout.connect(q.queue_free)
 
-func throw_bang(p: Vector3, v: Vector3, kind := "bang") -> void:
+func throw_bang(p: Vector3, v: Vector3, kind := "bang", fired := false) -> void:
 	var b := RigidBody3D.new(); b.collision_layer = 0; b.collision_mask = 1 | 2 | 8 | 16 | GND; b.mass = 0.3; b.continuous_cd = true; var c := CollisionShape3D.new(); var s := SphereShape3D.new(); s.radius = 0.04; c.shape = s; b.add_child(c)
 	var m: Node3D = (load("res://assets/models/%s.glb" % kind) as PackedScene).instantiate(); GameAssets.dress(m); GameAssets.set_probe(m, Vector3.ONE * 0.1); b.add_child(m); var pm := PhysicsMaterial.new(); pm.bounce = 0.35; pm.friction = 0.7; b.physics_material_override = pm
 	add_child(b); b.global_position = p; b.linear_velocity = v; b.angular_velocity = Vector3(7, 3, 5); b.angular_damp = 1.0; b.contact_monitor = true; b.max_contacts_reported = 1; b.body_entered.connect(func(_x): Sfx.at("bounce", b.global_position, 0.0, randf_range(0.9, 1.1)))
-	get_tree().create_timer(T.bang_fuse).timeout.connect(func(): _gone_off(b, kind))
+	if not fired: get_tree().create_timer(T.bang_fuse).timeout.connect(func(): _gone_off(b, kind)); return
+	b.angular_velocity = Vector3.ZERO; b.set_meta("n", 0) # from the launcher: goes off just after it has hit something
+	b.body_entered.connect(func(_x): if b.get_meta("n") == 0: b.set_meta("n", 1); b.linear_velocity *= 0.25; get_tree().create_timer(0.25).timeout.connect(func(): _gone_off(b, kind)))
+	get_tree().create_timer(4.0).timeout.connect(func(): if is_instance_valid(b) and b.get_meta("n") == 0: _gone_off(b, kind))
 
 func _gone_off(b: RigidBody3D, kind: String) -> void:
 	if not is_instance_valid(b): return
@@ -604,6 +626,7 @@ func _physics_process(dt: float) -> void:
 	if grace > 0.0 and (_mission_t > (30.0 if waiting() else 5.0) or alarm_on): grace = 0.0
 	if snipe: snipe.tick(dt)
 	elif city: city.tick(dt)
+	elif op: op.tick(dt)
 	else: twist.tick(dt)
 	for x in hostages: if x.node.visible: x.node.apply(dt)
 	_thunder -= dt
@@ -657,7 +680,10 @@ func _find_use(dt: float) -> void:
 	for e in enemies:
 		if (e.st == Enemy.S.GIVEUP or (e.stun > 0.0 and e.active())) and not e.done(): test.call(e.bone("chest"), 1.6, {"k": "cuff", "t": "FESSELN", "o": e, "d": 1.1})
 	for x in hostages: if not x.safe and not x.dead: test.call(x.node.bone("chest"), 1.6, {"k": "free", "t": "GEISEL SICHERN", "o": x, "d": 1.2})
-	for o in objs: if o.st == "open": test.call(o.pos + Vector3(0, 0.25, 0), 1.8, {"k": "obj", "t": "BEWEISE SICHERN" if o.type == "evidence" else "ENTSCHÄRFEN", "o": o, "d": 1.4 if o.type == "evidence" else 3.5})
+	for o in objs:
+		if o.st != "open": continue
+		if op: var u := op.use_of(o); if not u.is_empty(): test.call(op.touch(o), 1.8, u)
+		if op == null: test.call(o.pos + Vector3(0, 0.25, 0), 1.8, {"k": "obj", "t": "BEWEISE SICHERN" if o.type == "evidence" else "ENTSCHÄRFEN", "o": o, "d": 1.4 if o.type == "evidence" else 3.5})
 	if pick[0].is_empty() and city: for q in city.uses(): pick[0] = q
 	if pick[0].is_empty(): for q in props.loose(): test.call(q.pos + Vector3(0, 0.12, 0), 1.7, {"k": "gun", "t": "WAFFE SICHERN", "o": q, "d": 0.6})
 	if pick[0].is_empty(): # one that slid under something: he feels for it
@@ -678,7 +704,7 @@ func _find_use(dt: float) -> void:
 			if absf(f.y) < 0.6 and a < ba and (room_at(player.position) in [d.a, d.b]) and clear(h, h + v * maxf(0.0, 1.0 - 0.35 / v.length())): ba = a; team_door = d
 	if best.is_empty() or (not use.is_empty() and (use.k != best.k or not is_same(use.o, best.o))): use_t = 0.0
 	use = best
-	if use_held and not use.is_empty():
+	if use_held and not use.is_empty() and use.k != "none":
 		use_t += dt / float(use.d)
 		if use_t >= 1.0: use_t = 0.0; use_held = false; _do_use()
 	else: use_t = 0.0
@@ -709,21 +735,47 @@ func _do_use() -> void:
 		"refill": city.refill()
 		"rep": report(use.o, use.kind)
 		"gun": props.secure(use.o); sub("Waffe gesichert."); if voice_t <= 0.0: Sfx.ui("v/cop_gun", -6.0); voice_t = 1.2
-		"cuff": use.o.cuff(); voice_t = 1.5; sub("Zielperson festgenommen." if use.o.vip else "Verdächtiger gefesselt."); Sfx.ui("v/cop_vip" if use.o.vip else "v/cop_cuffed", -5.0)
+		"cuff":
+			use.o.cuff(); voice_t = 1.5
+			sub("Zielperson festgenommen." if use.o.vip else "Verdächtiger gefesselt."); Sfx.ui("v/cop_vip" if use.o.vip else "v/cop_cuffed", -5.0)
 		"free": free_hostage(use.o); sub("%s gesichert." % use.o.name)
 		"obj":
 			use.o.st = "safe"; Sfx.ui("switch", -4.0)
-			if use.o.type == "evidence": use.o.node.visible = false; sub("Beweise gesichert."); Sfx.ui("v/cop_ev", -5.0); _next_evidence()
+			if op and use.o.type != "evidence" and use.o.type != "bomb": op.on_use(use.o)
+			elif use.o.type == "evidence": use.o.node.visible = false; sub("Beweise gesichert."); Sfx.ui("v/cop_ev", -5.0); _next_evidence()
 			else: sub("Bombe entschärft."); Sfx.ui("v/cop_bomb", -5.0)
 
 func door_action(a: String) -> void:
 	var d := door_use
 	if d == null or over: return
 	match a:
-		"open": d.set_open(not d.is_open()); noise(d.mid, 2.6)
+		"open":
+			if d.barred() and not d.is_open():
+				if op and op.items.has(d.lock): d.lock = ""; Sfx.ui("granted", -2.0)
+				else: Sfx.ui("denied", -4.0); sub("Verriegelt. Du brauchst die Schlüsselkarte oder eine Türladung."); return
+			d.set_open(not d.is_open()); noise(d.mid, 2.6)
+		"charge": _set_charge(d)
 		"ram":
-			if not d.is_open(): d.set_open(true, true); noise(d.mid, 11.0); player._kick += Vector2(0, -0.03)
+			if not d.is_open() and d.steel: Sfx.at("ram", d.mid + Vector3.UP, 0.0, 0.7); noise(d.mid, 11.0); sub("Stahltür. Hier hilft nur die Karte oder eine Türladung.")
+			elif not d.is_open(): d.set_open(true, true); noise(d.mid, 11.0); player._kick += Vector2(0, -0.03)
 				
+## a charge on the door: three seconds, then it is open and whoever stands behind it is dazed
+func _set_charge(d: Door) -> void:
+	if d.is_open() or d.armed or player.charges <= 0: return
+	player.charges -= 1; d.armed = true; var s := signf((player.position - d.mid).dot(d.normal)); if s == 0.0: s = 1.0
+	var n: Node3D = (load("res://assets/models/prop_charge.glb") as PackedScene).instantiate(); GameAssets.dress(n); add_child(n); n.position = d.mid + d.normal * s * 0.045 + Vector3(0, 1.0, 0); n.rotation.y = atan2(d.normal.x * s, d.normal.z * s); GameAssets.set_probe(n, GameAssets.light_at(d.mid + d.normal * s * 0.5 + Vector3.UP))
+	sub("Ladung sitzt! Zurück!"); Sfx.ui("v/cop_charge", -4.0); voice_t = 1.4
+	for m in team.alive(): if m.position.distance_to(d.mid) < 3.0: m.say("charge", 1); break
+	for k in 3: Sfx.at("charge_beep", d.mid + Vector3.UP, 0.0, 1.0 + 0.15 * k); await get_tree().create_timer(1.0, false).timeout; if over: return
+	n.queue_free(); d.armed = false; d.lock = ""; if not d.is_open(): d.set_open(true, true)
+	Sfx.at("breach", d.mid + Vector3.UP, 12.0); var o := _flashes[0]; o.global_position = d.mid + Vector3(0, 1.1, 0); o.light_color = Color(1, 0.8, 0.5); o.light_energy = 22.0; o.omni_range = 9.0
+	for k in 7: _puff(d.mid + Vector3(randf_range(-0.4, 0.4), randf_range(0.3, 1.9), randf_range(-0.4, 0.4)), Color(0.4, 0.37, 0.33))
+	for e in enemies: # the blast goes on into the room
+		var v := e.position - d.mid; var l := v.length(); if l < 6.0 and v.dot(d.normal) * s < 0.3 and room_at(e.position) in [d.a, d.b]: e.flashed(T.stun_time * clampf(1.25 - l / 8.0, 0.4, 1.0))
+	var pd := player.position.distance_to(d.mid); if pd < 1.9: player.shot_at((player.position - d.mid).normalized(), 0.8)
+	if pd < 5.0: player._kick += Vector2(randf_range(-0.03, 0.03), 0.05); player.flash = maxf(player.flash, 0.35)
+	noise(d.mid, 34.0, true); alarm(); rooms_dirty = true
+
 func set_peek(on: bool) -> void:
 	if on and door_use and door_use.amount < 0.02 and player.hp > 0: player.peek = door_use; player.peek_yaw = 0.0; player.ads = false
 	else: player.peek = null
@@ -741,7 +793,7 @@ func _clocks(dt: float) -> void:
 			if not x.safe and not x.dead and props.density(x.node.head_pos()) > 0.2: Sfx.at("cough%d" % (3 if x.v == 0 else 1), x.node.head_pos(), 0.0); x.node.flinch = 1.0; voice_t = 0.3; _help_t = 1.8; break
 			elif not x.safe and not x.dead and x.node.position.distance_to(player.position) < 8.0 and room_at(x.node.position) == room_at(player.position): Sfx.at("v/host%d_help" % x.v, x.node.head_pos(), 0.0); _help_t = 13.0; voice_t = 2.0; break
 	if city: return
-	for o in _open("bomb"):
+	for o in _open("bomb") if op == null else []:
 		bomb_t -= dt; _beep -= dt
 		if _beep <= 0.0: _beep = clampf(bomb_t / 120.0, 0.25, 1.0); Sfx.at("beep", o.pos + Vector3(0, 0.2, 0), 0.0, 1.0, muffled(o.pos))
 		if bomb_t <= 0.0: player.flash = 1.0; Sfx.ui("bang", 6.0, 0.6); finish(false, "Die Bombe ist explodiert."); return
@@ -749,9 +801,10 @@ func _clocks(dt: float) -> void:
 	if burn_risk() and enemies.any(func(e): return e.info.get("burner", false) and e.active() and e.stun <= 0.0):
 		evidence_t -= dt
 		if evidence_t <= 0.0:
-			var o: Dictionary = _open("evidence")[0]; o.st = "burnt"; o.node.visible = false; evidence_t = T.evidence_time * 0.6; _next_evidence(); hq("burnt")
+			var o: Dictionary = _open("evidence").filter(_live)[0]; o.st = "burnt"; o.node.visible = false; evidence_t = T.evidence_time * 0.6; _next_evidence(); hq("burnt")
 	if vip_risk():
 		escape_t -= dt
+		if escape_t <= 0.0 and op: hq("gone"); for e in enemies: if e.vip and e.active() and op.now_vip(e): op.vip_left(e); return
 		if escape_t <= 0.0: hq("gone"); finish(false, "Die Zielperson ist entkommen."); return
 	hostage_t -= dt
 	if hostage_t <= 0.0:
@@ -759,18 +812,21 @@ func _clocks(dt: float) -> void:
 			if e.info.has("holds") and e.active() and e.stun <= 0.0 and _held(e):
 				var x: Dictionary = hostages[int(e.info.holds)]; Sfx.shot("ak", e.position, 6.0, 1.0, true); _kill_hostage(x, "Du warst zu langsam. Eine Geisel wurde getötet."); return
 
-func _held(e: Enemy) -> bool: var x: Dictionary = hostages[int(e.info.holds)]; return not x.safe and not x.dead
+func _held(e: Enemy) -> bool: var x: Dictionary = hostages[int(e.info.holds)]; return not x.safe and not x.dead and (op == null or op.now_host(x))
+## in a mission of several steps the clocks run only for what the present step is about
+func _live(o: Dictionary) -> bool: return op == null or op.now_obj(o)
 func hostage_risk() -> bool:
 	for e in enemies: if e.info.has("holds") and e.active() and _held(e): return true
 	return false
-func burn_risk() -> bool: return not _open("evidence").is_empty() and enemies.any(func(e): return e.info.get("burner", false) and e.active())
-func vip_risk() -> bool: return mission.goals.has("capture") and enemies.any(func(e): return e.vip and e.active())
+func burn_risk() -> bool: return _open("evidence").any(_live) and enemies.any(func(e): return e.info.get("burner", false) and e.active())
+func vip_risk() -> bool: return op != null and enemies.any(func(e): return e.vip and e.active() and op.now_vip(e)) or mission.goals.has("capture") and enemies.any(func(e): return e.vip and e.active())
 
 ## [text, state, done, failed]
 func goal_list() -> Array:
 	var l := []
 	if snipe: return snipe.goal_list()
 	if city: return city.goal_list()
+	if op: return op.goal_list()
 	for g in mission.goals:
 		match g:
 			"hostages": var s := hostages.filter(func(x): return x.safe).size(); l.append(["Geiseln sichern", "%d/%d" % [s, hostages.size()], s == hostages.size(), hostages.any(func(x): return x.dead) and hostages.all(func(x): return x.dead or x.safe)])
@@ -787,16 +843,19 @@ func _goals(dt: float) -> void:
 	if city:
 		if _end_t > 0.0: _end_t -= dt; if _end_t <= 0.0: finish(true, "")
 		return
-	if goal_list().all(func(q): return q[2] or q[3]):
+	if op.over_ if op else goal_list().all(func(q): return q[2] or q[3]):
 		if not goals_met:
 			goals_met = true
+			if op and mission.stages[-1].goals.any(func(q): return q.t in ["reach", "escort"]): end_mission(); return # they are out
 			if not unreported().is_empty(): hq("rest")
 			elif not props.loose().is_empty(): hq("guns")
 		if _end_t < 0.0 and unreported().is_empty() and props.loose().is_empty() and voice_t <= 0.0: end_mission()
 	if _end_t > 0.0:
 		_end_t -= dt
 		if _end_t <= 0.0:
-			if hostages.any(func(x): return x.dead): finish(false, "Eine Geisel ist tot.")
+			if op and op.state.count("lost") * 2 > op.state.size(): finish(false, "Zu viele Ziele sind verloren.")
+			elif op: finish(true, "")
+			elif hostages.any(func(x): return x.dead): finish(false, "Eine Geisel ist tot.")
 			else: finish(true, "")
 
 var goals_met := false
@@ -811,7 +870,7 @@ func finish(won: bool, why: String) -> void:
 		elif e.st == Enemy.S.DEAD: if e.lawful: kl += 1 
 		else: pass
 		if e.st == Enemy.S.DEAD and not e.lawful: bad += 1
-	var n := enemies.size(); var p := {}; var gl := goal_list(); var got := 0.0
+	var n := enemies.size(); var p := {}; var gl := op.all_goals() if op else goal_list(); var got := 0.0
 	for q in gl:
 		if q[2]: got += 1.0
 		elif "/" in q[1]: got += float(q[1].get_slice("/", 0)) / maxf(1.0, float(q[1].get_slice("/", 1)))
@@ -822,11 +881,13 @@ func finish(won: bool, why: String) -> void:
 	var gn := props.guns.size(); var gs := props.guns.filter(func(q): return q.safe).size(); p.guns = roundi(5.0 * gs / gn) if gn > 0 else 5
 	if snipe: p.guns = 0; p.goals = roundi(40.0 * got / gl.size()); snipe.score(p)
 	if city: city.score(p)
+	if op: op.score(p); p.bad -= 15 * hostages.filter(func(x): return x.dead).size()
 	var tot: int = clampi(p.guns + p.team + p.report + p.goals + p.arrests + p.self + p.quiet + p.bad, 0, 100)
 	var grade := 6 if not won else (1 if tot >= 88 else 2 if tot >= 74 else 3 if tot >= 60 else 4 if tot >= 45 else 5)
 	var rep := {"won": won, "why": why, "points": p, "total": tot, "grade": grade, "arrests": ar, "kills": kl + bad, "bad": bad, "enemies": n, "shots": shots, "time": _mission_t, "alarm": alarm_on, "goals": gl, "reported": _told.size(), "to_report": all, "mates": team.mates.size(), "lost": lost, "guns": gn, "guns_safe": gs}
 	if snipe: snipe.brief(rep)
 	if city: city.brief(rep)
+	if op: op.brief(rep)
 	hud.visible = false if won else hud.visible
 	await get_tree().create_timer(1.0 if won else 2.4).timeout
 	ended.emit(rep)

@@ -16,7 +16,7 @@ func _pool(k: String) -> Dictionary:
 	var src: Node3D = (load("res://assets/models/case_%s.glb" % k) as PackedScene).instantiate(); var mi := src.find_children("*", "MeshInstance3D", true, false)[0] as MeshInstance3D
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = mi.mesh; mm.instance_count = KEEP
 	for i in KEEP: mm.set_instance_transform(i, Transform3D(Basis().scaled(Vector3.ONE * 0.001), Vector3(0, -50, 0)))
-	var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = GameAssets.mat("gun_brass"); n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.custom_aabb = AABB(Vector3(-400, -40, -400), Vector3(800, 80, 800)); add_child(n); src.free()
+	var n := MultiMeshInstance3D.new(); n.multimesh = mm; n.material_override = GameAssets.mat("gun_brass" if k != "40" else "gun_metal"); n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.custom_aabb = AABB(Vector3(-400, -40, -400), Vector3(800, 80, 800)); add_child(n); src.free()
 	_mm[k] = {"m": n, "i": 0}; return _mm[k]
 
 func spit(k: String, t: Transform3D, vel: Vector3) -> void:

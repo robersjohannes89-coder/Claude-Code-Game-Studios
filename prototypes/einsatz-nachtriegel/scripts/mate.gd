@@ -219,13 +219,14 @@ func _stay(dt: float) -> void: speed = 0.0; vel = Vector3.ZERO; look_yaw = move_
 
 func _go(dt: float, to: Vector3, v: float) -> void:
 	_re -= dt
-	if _pgoal == Vector3.INF or _re <= 0.0 or _pgoal.distance_to(to) > 0.6: _re = 0.7; _pgoal = to; _path = Game.me.find_path(position, to); _pi = 1 if _path.size() > 1 else 0
+	if _pgoal == Vector3.INF or _re <= 0.0 or _pgoal.distance_to(to) > 0.6: _re = 0.7; _pgoal = to; _path = Game.me.find_path(position, to, true); _pi = 1 if _path.size() > 1 else 0
 	while _pi < _path.size() and Vector2(_path[_pi].x - position.x, _path[_pi].z - position.z).length() < 0.2: _pi += 1
 	if _pi >= _path.size(): _stay(dt); return
 	var t := _path[_pi]; var w := Vector3(t.x - position.x, 0, t.z - position.z).normalized()
 	var dr := Game.me.door_near(position + w * 0.55, 0.7)
 	if dr and dr == Game.me.team._door and Game.me.team.phase in ["flank", "ready"]: dr = null # that one stays shut for now
 	if dr and not dr.is_open():
+		if dr.barred() or dr.armed: _stay(dt); return
 		if Game.me.team.phase == "stack": _stay(dt); return
 		dr.set_open(true); Game.me.noise(dr.mid, 1.0 if Game.me.team.quiet else 2.0)
 	if dr and dr.amount < 0.5: speed = 0.0; vel = Vector3.ZERO; _yaw = _to(t); pose = "ready"; return

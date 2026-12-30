@@ -34,6 +34,7 @@
 "Auch in Missionen in denen es nicht regnet, ist ständig ein regengeräusch zu hören"
 "Baue den Sniper Modus herausfordernder. Beziehe wind und ballistische Eigenschaften mit ein. die Ziele sollen deutlich weiter entfernt sein."
 "Die Waffen aken großer und realistischer sein. Alle Teile sollen beweglich sein und sich wie bei einem tatsächlichen Schuss oder nachladen verhalten."
+"Baue mir neue uns komplexere Missionen und neue Waffen."
 
 **Pitch:** Nachts allein in eine Villa: schleichen, solange es still ist, stürmen, wenn es kippt, und die Geiseln lebend herausholen.
 
@@ -110,6 +111,12 @@ Der erste bewaffnete Gegner steht im zweiten Raum. Die Weste fängt wenige Treff
 - [x] Nachladen je Waffentyp: leer oder mit Restmunition, Schrotflinte Patrone für Patrone, MG mit Gurt, Repetierer von Hand
 - [x] Bewegliche Hände mit Fingern
 - [x] Hülsen und leere Magazine fallen und bleiben liegen, auch bei Gegnern und Kollegen
+- [x] Mehrstufige Einsätze
+- [x] Zufälliger Großeinsatz
+- [x] Zwei neue Schauplätze
+- [x] Sechs neue Waffen
+- [x] Stahltüren und Sprengladung
+- [x] Begleitschutz
 
 ## Avoid
 - automatisches Schießen, Retro-Look, Heilung, Kontrollpunkte, Browser

@@ -90,10 +90,11 @@ func _layout() -> void:
 		for i in Team.MENU.size():
 			var q: Array = Team.MENU[i]; var nd: bool = q[0] in ["bang", "side", "clear"] and g.team_door == null and not (q[0] == "clear" and g.team.phase == "ready"); var bx := Rect2(s.position.x + 150 + (i % 2) * 252, e.y - 500 + (i / 2) * 66, 244, 58)
 			btn["m_" + q[0]] = {"c": bx.get_center(), "r": 0.0, "i": "", "box": bx, "t": g.team.label(i), "off": nd, "on": q[0] == g.team.order and g.team.phase == "" or q[0] == "less" and g.team.less or q[0] == "quiet" and g.team.quiet or q[0] == "flank" and g.team.phase in ["flank", "ready"]}
-	if not g.use.is_empty(): btn["use"] = {"c": Vector2(x, y), "r": 50.0, "i": "shout" if g.use.k == "rep" else "hand", "l": g.use.t, "p": g.use_t}
+	if not g.use.is_empty(): btn["use"] = {"c": Vector2(x, y), "r": 50.0, "i": "shout" if g.use.k == "rep" else "press" if g.use.k in ["obj", "none"] else "hand", "l": g.use.t, "p": g.use_t}
 	elif d and p.peek == null:
 		btn["d_open"] = {"c": Vector2(x - 118, y), "r": 46.0, "i": "door", "l": "SCHLIESSEN" if d.is_open() else "ÖFFNEN"}
 		if not d.is_open(): btn["d_peek"] = {"c": Vector2(x, y), "r": 46.0, "i": "eye", "l": "SPÄHEN"}; btn["d_ram"] = {"c": Vector2(x + 118, y), "r": 46.0, "i": "ram", "l": "RAMMEN"}
+		if not d.is_open() and p.charges > 0 and not d.armed: btn["d_charge"] = {"c": Vector2(x + 236, y), "r": 46.0, "i": "charge", "l": "SPRENGEN", "n": str(p.charges)}
 	elif p.peek: btn["d_peek"] = {"c": Vector2(x, y), "r": 46.0, "i": "eye", "l": "ZURÜCK", "on": true}
 
 	if g.city and g._end_t < 0.0:
@@ -148,6 +149,7 @@ func _input(ev: InputEvent) -> void:
 				KEY_B, KEY_L:
 					if g.snipe: g.player.measure()
 					else: g.door_action("ram")
+				KEY_K: g.door_action("charge")
 				KEY_ESCAPE: pause_pressed.emit()
 
 var _held := 0.0
@@ -172,6 +174,7 @@ func _down(i: int, p: Vector2) -> void:
 				"measure": g.player.measure()
 				"d_open": g.door_action("open")
 				"d_ram": g.door_action("ram")
+				"d_charge": g.door_action("charge")
 				"d_peek": g.set_peek(true)
 				"end":
 					if g.city: g.city.leave()
@@ -285,9 +288,11 @@ func _paint() -> void:
 		elif p.ads_k < 0.4: draw.draw_circle(c, 2.6, Color(0, 0, 0, 0.35)); draw.draw_circle(c, 1.7, Color(1, 1, 1, 0.7))
 		if hit > 0.0: for a in 4: var d := Vector2.from_angle(PI / 4 + a * PI / 2); draw.draw_line(c + d * 9, c + d * 17, Color(1, 1, 1, hit), 2.0, true)
 	if g.snipe: _paint_snipe(c, s); _anemometer(s)
+	elif g.op: _marker(g.op.aim_point(), c, s)
 	elif g.city: _marker(g.city.aim_point(), c, s); _map(Vector2(s.position.x + 356, s.position.y + 8))
 	# goals
 	var y := s.position.y + 24.0
+	if g.op: txt(Vector2(s.position.x, y), g.op.title(), 23, AMB); y += 30.0
 	for q in g.goal_list():
 		var col := Color(0.6, 0.85, 0.65, 0.9) if q[2] else (WARN if q[3] else INK)
 		var o := Vector2(s.position.x, y)
@@ -314,7 +319,8 @@ func _paint() -> void:
 		if g.vip_risk(): t.append("Flucht " + _clock(g.escape_t))
 		if g.hostage_risk(): t.append("Geiseln " + _clock(g.hostage_t))
 		txt(Vector2(x, s.position.y + 56), "     ".join(t), 25, INK, HORIZONTAL_ALIGNMENT_CENTER)
-	if g.city == null and not g._open("bomb").is_empty(): txt(Vector2(c.x, s.position.y + (86 if g.alarm_on else 34)), "Bombe " + _clock(g.bomb_t), 32, WARN if g.bomb_t < 60 else AMB, HORIZONTAL_ALIGNMENT_CENTER)
+	if g.op: var yy := s.position.y + (86.0 if g.alarm_on else 34.0); for q in g.op.clocks(): txt(Vector2(c.x, yy), "%s %s" % [q[0], _clock(q[1])], 30, WARN if q[1] < 40.0 else AMB, HORIZONTAL_ALIGNMENT_CENTER); yy += 32.0
+	if g.op == null and g.city == null and not g._open("bomb").is_empty(): txt(Vector2(c.x, s.position.y + (86 if g.alarm_on else 34)), "Bombe " + _clock(g.bomb_t), 32, WARN if g.bomb_t < 60 else AMB, HORIZONTAL_ALIGNMENT_CENTER)
 	# weapon state, top right, beside pause
 	var gx := s.end.x - 84.0; var gn := p.gun(); var low: bool = gn.n <= p.W[p.cur].mag * 0.25
 	var nw := F.get_string_size(str(gn.n), HORIZONTAL_ALIGNMENT_LEFT, -1, 48).x
@@ -335,7 +341,7 @@ func _paint() -> void:
 		if menu_t > 0.0: for i in Team.MENU.size(): txt(Vector2(s.position.x, s.end.y - 310 + i * 30), "%d  %s" % [(i + 1) % 10, g.team.label(i)], 24, INK)
 		var h := ""
 		if not g.use.is_empty(): h = "E halten: " + String(g.use.t).capitalize()
-		elif g.door_use: h = "E öffnen/schließen   V spähen   B rammen"
+		elif g.door_use: h = "E öffnen/schließen   V spähen   B rammen   K sprengen"
 		if h != "": txt(c + Vector2(0, 120), h, 24, INK, HORIZONTAL_ALIGNMENT_CENTER)
 		if not g.use.is_empty() and g.use_t > 0: draw.draw_arc(c, 30, -PI / 2, -PI / 2 + TAU * g.use_t, 40, AMB, 5, true)
 
@@ -382,6 +388,7 @@ func _snipe_clock(c: Vector2, s: Rect2) -> void:
 var _vis := 0.5
 var _mk := 0.0
 
+static func clock(t: float) -> String: t = maxf(0, t); return "%d:%02d" % [int(t) / 60, int(t) % 60]
 func _clock(t: float) -> String: t = maxf(0, t); return "%d:%02d" % [int(t) / 60, int(t) % 60]
 
 func _paint_touch() -> void:
@@ -443,6 +450,9 @@ func _icon(i: String, c: Vector2, r: float, col: Color) -> void:
 		"gas":
 			P.call([[-0.3, 0.0], [0.3, 0.0], [0.3, 0.98], [-0.3, 0.98]]); P.call([[-0.16, -0.26], [0.16, -0.26], [0.16, -0.05], [-0.16, -0.05]])
 			for q in [[-0.5, -0.5, 0.26], [0.0, -0.7, 0.34], [0.5, -0.46, 0.24]]: draw.draw_arc(c + Vector2(q[0], q[1]) * r, r * q[2], 0, TAU, 24, col, w * 0.9, true)
+		"press": # a finger on something
+			draw.draw_arc(c + Vector2(-0.1, -0.35) * r, r * 0.5, PI * 0.85, TAU + PI * 0.15, 24, col, w, true)
+			P.call([[-0.27, -0.35], [-0.1, -0.52], [0.07, -0.35], [0.07, 0.12], [0.62, 0.26], [0.72, 0.5], [0.52, 0.98], [-0.2, 0.98], [-0.62, 0.42], [-0.5, 0.28], [-0.27, 0.42]])
 		"plus": L.call([[-0.7, 0], [0.7, 0]]); L.call([[0, -0.7], [0, 0.7]])
 		"minus": L.call([[-0.7, 0], [0.7, 0]])
 		"range": L.call([[-0.95, -0.35], [-0.95, -0.75], [-0.55, -0.75]]); L.call([[0.95, -0.35], [0.95, -0.75], [0.55, -0.75]]); L.call([[-0.95, 0.35], [-0.95, 0.75], [-0.55, 0.75]]); L.call([[0.95, 0.35], [0.95, 0.75], [0.55, 0.75]]); draw.draw_arc(c, r * 0.3, 0, TAU, 20, col, w, true); draw.draw_circle(c, w * 0.8, col)
@@ -452,5 +462,6 @@ func _icon(i: String, c: Vector2, r: float, col: Color) -> void:
 			var pts := PackedVector2Array(); for k in 25: var t := PI * k / 24.0; pts.append(c + Vector2(-cos(t), -sin(t) * 0.55) * r)
 			for k in 25: var t := PI * k / 24.0; pts.append(c + Vector2(cos(t), sin(t) * 0.55) * r)
 			draw.draw_polyline(pts, col, w, true); draw.draw_circle(c, r * 0.28, col)
+		"charge": P.call([[-0.3, -0.75], [0.3, -0.75], [0.3, 0.75], [-0.3, 0.75]]); L.call([[0.3, -0.35], [0.62, -0.55], [0.78, -0.2], [1.0, -0.4]]); L.call([[-0.5, -0.2], [-0.85, -0.32]]); L.call([[-0.5, 0.15], [-0.9, 0.15]]); L.call([[-0.5, 0.5], [-0.85, 0.62]])
 		"ram": P.call([[-0.95, -0.24], [0.25, -0.24], [0.25, -0.42], [0.5, -0.42], [0.5, 0.42], [0.25, 0.42], [0.25, 0.24], [-0.95, 0.24]]); L.call([[-0.6, -0.24], [-0.6, -0.55], [-0.2, -0.55], [-0.2, -0.24]]); L.call([[0.72, -0.5], [0.95, -0.72]]); L.call([[0.76, 0], [1.05, 0]]); L.call([[0.72, 0.5], [0.95, 0.72]])
 		"hand": draw.draw_arc(c + Vector2(-0.36, 0.1) * r, r * 0.42, 0, TAU, 30, col, w * 1.3, true); draw.draw_arc(c + Vector2(0.36, 0.1) * r, r * 0.42, 0, TAU, 30, col, w * 1.3, true); L.call([[-0.36, -0.32], [-0.2, -0.62], [0.2, -0.62], [0.36, -0.32]])

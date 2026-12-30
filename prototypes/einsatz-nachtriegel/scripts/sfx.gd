@@ -32,8 +32,8 @@ static func s(n: String) -> AudioStream:
 	return me._lib[n]
 
 ## guns were recorded several times: name, name1, name2; no two shots in a row are the same take
-const GUNS := ["pistol", "p45", "rifle", "ak", "mp", "pdw", "heavy", "mg", "sr", "shotgun", "rifle_s", "mp_s", "pistol_s", "sr_s", "shotgun_s"]
-const SAME := {"heavy_s": "sr_s", "pdw_s": "mp_s", "mg_s": "rifle_s", "p45_s": "pistol_s"}
+const GUNS := ["pistol", "p45", "rifle", "ak", "mp", "pdw", "heavy", "mg", "sr", "shotgun", "r357", "mp45", "mp45_s", "autofl", "autofl_s", "ost", "ost_s", "am50", "am50_s", "werfer", "rifle_s", "mp_s", "pistol_s", "sr_s", "shotgun_s"]
+const SAME := {"heavy_s": "sr_s", "pdw_s": "mp_s", "mg_s": "rifle_s", "p45_s": "pistol_s", "r357_s": "r357"}
 const FAR := 26.0           ## from here on one hears the recording made far from the gun
 static var _last := {}
 static func take(n: String) -> String:

@@ -7,7 +7,11 @@ func _ready() -> void:
 	for c in L:
 		var g: Game = m.game
 		match c[0]:
-			"wait": await get_tree().create_timer(c[1]).timeout
+			"wait": # draws only the last frames; needs --fixed-fps
+				var quick := "--fast" in OS.get_cmdline_user_args(); var fr := int(float(c[1]) * 60.0)
+				if quick: RenderingServer.render_loop_enabled = false
+				for i in fr: await get_tree().process_frame; if quick and i == fr - 7: RenderingServer.render_loop_enabled = true
+				RenderingServer.render_loop_enabled = true
 			"shot":
 				for i in 2: await RenderingServer.frame_post_draw
 				get_viewport().get_texture().get_image().save_png(c[1])
@@ -55,17 +59,30 @@ func _ready() -> void:
 			"killkind": for e in g.enemies: if e.info.has(c[1]): e.damage(9.0, "head", Vector3(0, 0, -1)); break
 			"snipe": await _snipe(g, c[1], c[2] if c.size() > 2 else "sneak")
 			"random": m.mission = Missions.random(c[1], c[2])
+			"op": m.mission = m.missions.filter(func(q): return q.id == c[1])[0]
+			"front": # in front of a thing of this kind, a locked door or a hostage
+				var at := Vector3.ZERO; var n := Vector3.ZERO; g.hold_input = true
+				if c[1] == "door": var d: Door = g.doors.filter(func(x): return x.lock != "")[int(c[2])]; at = d.mid + Vector3(0, 1.1, 0); n = Vector3(sin(d.base), 0, cos(d.base)); n *= -1.0 if g.find_path(g.player.position, d.mid + n * 1.2, true).is_empty() else 1.0
+				elif c[1] == "host": var x: Dictionary = g.hostages[int(c[2])]; at = x.node.position + Vector3(0, 0.9, 0); n = -x.node.basis.z
+				else: var o: Dictionary = g.objs.filter(func(q): return q.type == c[1])[int(c[2])]; at = g.op.touch(o); n = o.node.basis.z
+				var q := g.free_pos(at * Vector3(1, 0, 1) + n * float(c[3])); g.player.position = q + Vector3(0, 0.01, 0); g.player._pp = g.player.position; g.player._pc = g.player.position; var v: Vector3 = at - (q + Vector3(0, g.player._eye, 0)); g.player.yaw = atan2(-v.x, -v.z); g.player.pitch = atan2(v.y, Vector2(v.x, v.z).length())
+			"calm": for e in g.enemies: e.set_physics_process(false)
+			"power": g.op.light(true)
+			"give": g.op.give(c[1])
+			"act": g.door_action(c[1])
+			"debrief": g.finish(true, "")
+			"randop": m.mission = Missions.random_op(c[1], c[2]); print("STAGES %s %s" % [m.mission.map, m.mission.stages.map(func(q): return q.title)])
 			"supp": Loadout.kit.muzzle = "supp" if c[1] else "none"; Loadout.kit.p_muzzle = Loadout.kit.muzzle
 			"kit": Loadout.adopt(c[1])
 			"city": m.mission = Missions.city(c[1], {"stage": 1, "done": c[2] if c.size() > 2 else []}, 7)
 			"van": for i in g.city.jobs.size(): if i < c[1]: g.city.jobs[i].st = "done" # dev only: as if done
 			"twist": g.twist.cut = c[1]; g.twist.late = c[2]
 			"safe": # how safe are the starts? before = without secure()
-				var LL: Array = m.missions.filter(func(q): return not q.has("spot")) + [Missions.city(1, {}), Missions.city(2, {"stage": 3})]; for i in 14: LL.append(Missions.random(i % 3))
+				var LL: Array = m.missions.filter(func(q): return not q.has("spot")) + [Missions.city(1, {}), Missions.city(2, {"stage": 3})]; for i in 14: LL.append(Missions.random(i % 3)); if i % 2: LL.append(Missions.random_op(i % 3))
 				for q in LL:
 					GameAssets.load_level(q.map, false); var n0 := 0; var n1 := 0; var bad := {}; var miss := 0
 					for i in c[1]:
-						var v := Missions.cast_city(q) if q.has("city") else Missions._vary(q); Missions._walls(v); n0 += Missions.threats(v, v.start).size(); var cnt: int = v.enemies.size(); v = Missions.secure(v); Missions._walls(v); miss += cnt - v.enemies.size()
+						var v := Missions.cast_city(q) if q.has("city") else Missions.cast_op(q) if q.has("stages") else Missions._vary(q); Missions._walls(v); n0 += Missions.threats(v, v.start).size(); var cnt: int = v.enemies.size(); v = Missions.secure(v); Missions._walls(v); miss += cnt - v.enemies.size()
 						for e in Missions.threats(v, v.start): n1 += 1; bad["%s %s %s" % [v.start, e.pos, "route" if e.has("route") else "holds" if e.has("holds") else e.kind]] = 1
 					print("SAFE %s/%s before %.2f after %.2f gone %d %s" % [q.id, q.map, float(n0) / c[1], float(n1) / c[1], miss, bad.keys().slice(0, 3)])
 			"noyield": Team.clear_lane = false
@@ -218,7 +235,7 @@ func _auto(g: Game, limit: float, god := false) -> void:
 	var lp := -9.0; var lp0 := -9.0; var foe_: Enemy = null
 	while not g.over and g.time - t0 < limit:
 		if g.time - lp > 6.0: lp = g.time; if g.time > 80.0 and foe_: print("STUCK st=%d meter=%.2f route=%s errand=%s fd=%.1f cd=%.1f " % [foe_.st, foe_.meter, foe_.route, foe_.errand, foe_.position.distance_to(p.position), g.shout_cd], "%s tac=%s sees=%s react=%.2f shots=%d lost=%.1f pose=%s vip=%s bangs=%d ads=%s stun=%.1f courage=%.2f tac_t=%.1f ang=%.3f cover=%s pos=%s hp=%.2f" % [foe_.info, foe_.tac, foe_.sees, foe_.react, foe_.shots_left, foe_.lost_t, foe_.pose, foe_.vip, p.bangs, p.ads, foe_.stun, foe_.courage, foe_.tac_t, p.aim_dir().angle_to(foe_.bone("chest") - p.cam.global_position), foe_.cover, foe_.position, foe_.hp])
-		if g.time - lp0 > 6.0 and g.goals_met and g.time > 100.0: print("OPEN guns=%s unrep=%s room=%d end=%.1f voice=%.1f" % [g.props.loose().map(func(q): return [q.kind, q.pos, q.node.global_position, g.room_at(q.pos), g.walkable(q.pos), g._free_pos(q.pos)]), g.unreported().map(func(q): return [q.kind, q.pos, g._free_pos(q.pos)]), g.room_at(p.position), g._end_t, g.voice_t])
+		if g.time - lp0 > 6.0 and g.goals_met and g.time > 100.0: print("OPEN guns=%s unrep=%s room=%s end=%.1f voice=%.1f" % [g.props.loose().map(func(q): return [q.kind, q.pos, q.node.global_position, g.room_at(q.pos), g.walkable(q.pos), g._free_pos(q.pos)]), g.unreported().map(func(q): return [q.kind, q.pos, g._free_pos(q.pos)]), g.room_at(p.position), g._end_t, g.voice_t])
 		if g.time - lp0 > 6.0: lp0 = g.time; print("  t=%.0f pos=%s use=%s ut=%.2f door=%s foe=%s path=%d/%d mv=%s vel=%s hp=%.0f/%d en=%s" % [g.time, p.position, g.use.get("k", "-"), g.use_t, g.door_use.id if g.door_use else "-", str(dbg), pi_, path.size(), p.move_in, p.velocity, p.hp, p.armor, g.enemies.map(func(e): return str(e.st) + ("s" if e.stun > 0 else ""))])
 		if g.city and g.time - mt > 20.0 and int(g.time * 60) % 1200 == 0: print("HANG pick=%s jobs=%s use=%s held=%s over=%s end=%.1f unrep=%d" % [g.city.pick, g.city.jobs.map(func(j): return [j.id, j.type, j.st, j.hot, j.objs.map(func(o): return o.st), j.hosts.map(func(x): return [x.safe, x.dead]), j.foes.map(func(e): return e.st)]), g.use, g.use_held, g.over, g._end_t, g.unreported().size()])
 		await get_tree().physics_frame; re -= 1.0 / 60.0; frames += 1.0; if god: p.hp = 100.0; p.armor = 3; for k in p.guns: p.guns[k].mags = 4
@@ -239,7 +256,20 @@ func _auto(g: Game, limit: float, god := false) -> void:
 		for e in g.enemies: if e.st == Enemy.S.GIVEUP and e.position.distance_to(p.position) < bd: tg = e.position; bd = e.position.distance_to(p.position)
 		if tg == Vector3.INF:
 			var c := []
-			if g.city: # one job after the other, then back to the van
+			if g.op: # the steps of a long mission
+				for q in g.op.st.get("goals", []):
+					if g.op._ok(q) and q.t != "hold": continue
+					match q.t:
+						"use", "hack":
+							var o: Dictionary = g.objs[int(q.o)]
+							if o.st == "open" and (o.needs == "" or g.op.items.has(o.needs)): c.append(Vector3(o.pos.x, 0, o.pos.z))
+							elif o.st == "safe" and not g.op._in(q): c.append(Vector3(o.pos.x, 0, o.pos.z))
+						"free": for k in q.who: var x: Dictionary = g.hostages[int(k)]; if not x.safe and not x.dead: c.append(x.node.position)
+						"hold": if not g.op._in(q): c.append(g.op._at(q))
+						"escort", "reach":
+							if g.op.wards.all(func(x): return x.node.position.distance_to(p.position) < 7.0): c.append(g.op._at(q))
+						"capture", "clear": for e in g.enemies: if not e.done() and (q.t == "clear" or e.info.get("tag", "") == q.tag): c.append(e.position)
+			elif g.city: # one job after the other, then back to the van
 				if g.city.open_jobs().is_empty():
 					c.append(g.city.van + Vector3(-2.4, 0, -2))
 					if g.city.at_van(): g.city.leave()
@@ -249,25 +279,26 @@ func _auto(g: Game, limit: float, god := false) -> void:
 					for o in j.objs: if o.st == "open": c.append(Vector3(o.pos.x, 0, o.pos.z))
 					for e in j.foes: if not e.done() and (j.type == "clear" or e.vip): c.append(e.position)
 			else: for x in g.hostages: if not x.safe and not x.dead: c.append(x.node.position)
-			if g.city == null: for o in g.objs: if o.st == "open": c.append(Vector3(o.pos.x, 0, o.pos.z))
-			for e in g.enemies: if not e.done() and (g.mission.goals.has("clear") or e.vip): c.append(e.position)
+			if g.city == null and g.op == null: for o in g.objs: if o.st == "open": c.append(Vector3(o.pos.x, 0, o.pos.z))
+			if g.op == null: for e in g.enemies: if not e.done() and (g.mission.goals.has("clear") or e.vip): c.append(e.position)
 			for q in g.unreported(): c.append(q.pos)
 			if g.goals_met: for q in g.props.loose(): c.append(q.pos)
 			for q in c: if q.distance_to(p.position) < bd: bd = q.distance_to(p.position); tg = q
 		if tg == Vector3.INF: p.move_in = Vector2.ZERO; continue
-		if not g.use.is_empty(): g.use_held = true; p.move_in = Vector2.ZERO; continue
+		if not g.use.is_empty() and g.use.k != "none": g.use_held = true; p.move_in = Vector2.ZERO; continue
 		g.use_held = false
-		if re <= 0.0: re = 0.7; path = g.find_path(p.position, tg); pi_ = 0
+		if re <= 0.0: re = 0.7; path = g.find_path(p.position, tg, not (g.op and g.op.items.has("card"))); pi_ = 0
 		while pi_ < path.size() and Vector2(path[pi_].x - p.position.x, path[pi_].z - p.position.z).length() < 0.2: pi_ += 1
 		var to := path[pi_] if pi_ < path.size() else tg
 		var w := to - p.position; p.yaw = lerp_angle(p.yaw, atan2(-w.x, -w.z), 0.15); p.pitch = lerpf(p.pitch, -0.1, 0.1)
-		if g.door_use and not g.door_use.is_open() and absf(angle_difference(p.yaw, atan2(-w.x, -w.z))) < 0.4: g.door_action("open"); opened += 1
+		if g.door_use and not g.door_use.is_open() and absf(angle_difference(p.yaw, atan2(-w.x, -w.z))) < 0.4: g.door_action("charge" if g.door_use.barred() and not g.op.items.has(g.door_use.lock) and p.charges > 0 and not g.door_use.armed else "open"); opened += 1
 		p.move_in = Vector2(0, -1.0 if w.length() > 0.8 else -0.5) if pi_ < path.size() and absf(angle_difference(p.yaw, atan2(-w.x, -w.z))) < 0.5 else Vector2.ZERO
 		if p.position.distance_to(mp) > 0.5: mp = p.position; mt = g.time
 		elif g.time - mt > 3.0: mt = g.time; side = Vector2.from_angle(randf() * TAU); side_t = 0.7
 		if side_t > 0.0: side_t -= 1.0 / 60.0; p.move_in = side
 	print("TEAM %s ff=%d lag=%.1f ahead=%.2f kinds=%s" % [g.team.mates.map(func(q): return [q.call_name, q.hp, q.armor, q.darts]), g.friendly, lag, ahead, g.enemies.map(func(q): return "%s/%s:%s:%s" % [q.info.kind, q.kind, q.info.weapon, Enemy.S.keys()[q.st]])])
 	print("LANE hot %.1f blocked %.1f friendly %d" % [hot_t, block, g.friendly])
+	if g.op: print("OP step=%d/%d state=%s hosts=%s items=%s charges=%d" % [g.op.i, g.op.stages.size(), g.op.state, g.hostages.map(func(x): return "dead" if x.dead else "out" if x.has("out") else "safe" if x.safe else "open"), g.op.items.keys(), p.charges])
 	print("TOLD %d open %d" % [g._told.size(), g.unreported().size()]); print("AUTO over=%s time=%.0f doors=%d hp=%.0f armor=%d alarm=%s goals=%s en=%s pos=%s" % [g.over, g.time - t0, opened, p.hp, p.armor, g.alarm_on, g.goal_list(), g.enemies.map(func(e): return Enemy.S.keys()[e.st]), p.position])
 
 ## from each firing position: which places of the target can be seen

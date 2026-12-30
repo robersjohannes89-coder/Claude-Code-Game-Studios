@@ -42,3 +42,28 @@ for n,o,i,b in(('ar','D_5','D_4','D_13'),('akm','C_11','C_10','C_13'),('smg','G_
     save(n+'_out',grab(o,-1),.5,1.2); save(n+'_in',grab(i,0 if n in('side','smg') else -1),.62,1.3); save(n+'_bolt',grab(b,0 if n=='ar' else -1,.5),.62,1.3)
 save('shell',grab('O_7',-1,.4),.5,1.2); save('pump',grab('O_6',0,.75),.62,1.3); save('bolt',cut('W_16',0,1.0,.12,.9,.3),.6,1.2); save('dry',grab('D_16',-1,.25),.4)
 print()
+
+# revolver, 40 mm launcher, .50 bolt: the same real hands and metal, layered and re-pitched
+rs=np.random.RandomState(12)
+def part(n,l=.25,f=1.0,k=0,th=.25):
+    """one click of a take, pitched"""
+    x,o=shots(n,.3,th); b=max(0,o[min(k,len(o)-1) if k>=0 else k]-int(.008*R)); y=x[b:b+int(l*R)].copy(); m=int(.003*R); y[:m]*=np.linspace(0,1,m); y*=np.minimum(1,(len(y)-np.arange(len(y)))/(len(y)*.4)); y=pitch(y/np.abs(y).max(),f); return y
+def ting(f,d=.16):
+    """a small brass case on the floor"""
+    t=np.arange(int(d*R))/R; return sum(np.sin(2*np.pi*f*h*t+rs.rand()*6)*g*np.exp(-t*w) for h,g,w in((1,1,30),(1.53,.6,42),(2.31,.4,60)))*np.minimum(1,t*2500)
+def thud(f,d=.14): t=np.arange(int(d*R))/R; return np.sin(2*np.pi*np.cumsum(f*(.6+.9*np.exp(-t*40)))/R)*np.exp(-t*32)*np.minimum(1,t*600)
+def slide(d,lo,hi): y=band(rs.randn(int(d*R)),lo,hi); return y/np.abs(y).max()*np.hanning(len(y))
+save('rev_open',mix((0,part('D_16',.12,1.15),.7),(.09,slide(.09,900,5000),.12),(.15,part('X_17',.25,.92),.9),(.16,thud(210),.2)),.5,1.2)
+e=[(0,part('X_5',.12,1.05),.8),(.05,slide(.2,1500,8000),.3),(.08,part('G_9',.2,1.2),.35)]
+for i,s in enumerate((.3,.36,.41,.49,.55,.66)):
+    f=rs.uniform(2600,4300); e+=[(s,ting(f),.42),(s+rs.uniform(.11,.2),ting(f*1.04,.12),.2),(s,part('D_16',.05,1.5),.12)]
+save('rev_eject',mix(*e,(.8,ting(3900,.1),.1),(.9,ting(3300,.1),.06)),.5,1.1)
+save('rev_load',mix(*[(.02+s,part('C_10',.09,1.1+.04*i),.4) for i,s in enumerate((0,.035,.06,.1,.125,.16))],(.02,slide(.2,1200,6000),.1),(.34,part('X_46',.2,1.05),.8),(.56,part('X_3',.22,.95),.9),(.64,ting(2100,.08),.08)),.55,1.2)
+save('rev_close',mix((0,part('X_17',.22,.82),1),(0,thud(170),.4),(.035,part('D_16',.12,.9),.5)),.62,1.3)
+save('gl_open',mix((0,part('D_16',.12,.85),.8),(.07,part('O_5',.4,.78),.9),(.3,thud(120),.45),(.3,part('W_5',.2,.8),.35)),.58,1.2)
+ins=part('O_7',.3,.68); tube=band(ins,180,520,2); tube/=np.abs(tube).max()
+save('gl_in',mix((0,slide(.16,300,2500),.22),(.1,ins,.7),(.1,tube,.5),(.14,thud(135,.2),.6)),.55,1.2)
+save('gl_close',mix((0,part('O_6',.3,.8),.8),(.03,part('X_17',.2,.7),.6),(.03,thud(95,.2),.8),(.075,part('D_16',.1,.75),.35)),.65,1.4)
+w=pitch(cut('W_16',0,1.0,.12,.9,.3),.82)
+save('am50_bolt',mix((0,w,1),(.02,band(pitch(part('W_5',.3),.7),60,3000),.35),(.46,thud(110,.16),.25),(.74,part('X_17',.22,.7),.5),(.74,thud(90,.18),.35)),.66,1.3)
+print()

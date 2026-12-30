@@ -91,14 +91,14 @@ func setup(k: String, wpn := "") -> void:
 	_legl = [(_rest.loleg_L - _rest.upleg_L).length(), (_rest.foot_L - _rest.loleg_L).length()]
 	_arml = [(_rest.loarm_L - _rest.uparm_L).length(), (_rest.hand_L - _rest.loarm_L).length()]
 	if wpn != "":
-		pistol = wpn.begins_with("pistol"); short = wpn in ["pdw", "bullpup"]
+		pistol = wpn.begins_with("pistol"); short = wpn in ["pdw", "bullpup", "mp45"]
 		weapon = GameAssets.gun(wpn)
 		GameAssets.dress(weapon); skel.add_child(weapon)
 		var big := weapon.find_child("magbig", true, false) as Node3D; if big: big.visible = false
 		muzzle = Vector3(0, 0.03, -0.14) if pistol else Vector3(0, 0.03, TIPS.get(wpn, -0.55))
 	_cur = _want(); apply(0.0)
 
-const TIPS := {"mp": -0.43, "shotgun": -0.6, "kompakt": -0.45, "bullpup": -0.42, "kampf": -0.58, "pdw": -0.29, "mg": -0.66}
+const TIPS := {"mp": -0.43, "shotgun": -0.6, "kompakt": -0.45, "bullpup": -0.42, "kampf": -0.58, "pdw": -0.29, "ostgewehr": -0.56, "autoflinte": -0.62, "mp45": -0.32, "mg": -0.66}
 var short := false            ## the front hand sits close to the grip
 
 ## puts a finished weapon into the hands

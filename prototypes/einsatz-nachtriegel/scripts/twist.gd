@@ -36,9 +36,10 @@ static func wave(g: Game, spots: Array, n: int) -> int:
 static func send(e: Enemy, at: Vector3) -> void:
 	at = Game.me.free_pos(at); e.st = Enemy.S.SUSPECT; e.last_seen = at; e.meter = maxf(e.meter, 0.36); e._heard_t = 14.0; e.dug = false; e.react = 0.0; e.wait_t = 0.0; e.goal = at; e._route_to(at)
 
-static func dark(g: Game) -> void:
+static func dark(g: Game, tell := true) -> void:
 	var p := g.props; for i in p.lamp_on.size(): p.lamp_on[i] = false
-	GameAssets.light_lamps(p.lamp_on); g.relight(); Sfx.ui("switch", 2.0, 0.6); g.hq("cut"); var n := 0
+	GameAssets.light_lamps(p.lamp_on); g.relight(); Sfx.ui("switch", 2.0, 0.6); var n := 0
+	if tell: g.hq("cut")
 	for e in g.enemies:
 		if not e.active() or e.weapon == null or e.stun > 0.0: continue
 		n += 1
