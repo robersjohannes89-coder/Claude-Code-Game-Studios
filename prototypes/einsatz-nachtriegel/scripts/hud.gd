@@ -19,6 +19,12 @@ var hit := 0.0
 var subs := ""
 var sub_t := 0.0
 var touch := true
+var _forced := true           ## a phone, or --touch: stays on touch whatever is pressed
+var help := false             ## the key overview (F1)
+var _age := 0.0               ## seconds of this mission, for the F1 note
+## keyboard and mouse, names as printed on a German keyboard; two columns: [key, what it does]
+const KEYS := [[["W A S D", "Laufen"], ["Maus", "Umsehen"], ["Umschalt", "Rennen / im Fernrohr: Luft anhalten"], ["C oder Strg", "Ducken"], ["Y oder Z", "Hinlegen (Scharfschütze, Krieg)"], ["Linke Maustaste", "Schießen"], ["Rechte Maustaste", "Zielen an / aus"], ["R", "Nachladen"], ["Mausrad", "Waffe wechseln / im Fernrohr: Zoom"], ["Q", "Waffe wechseln"], ["1  2  3", "Erste Waffe, zweite Waffe, Pistole"], ["G", "Blendgranate / Handgranate"], ["4", "Taser / Laserzielgerät"], ["5", "Tränengas / Nebelgranate"]],
+	[["E (halten)", "Benutzen, Tür öffnen"], ["V (halten)", "Unter der Tür spähen"], ["B", "Rammen / Messen / Spreng oder Rauch"], ["L", "Messen (Fernrohr)"], ["K", "Tür sprengen"], ["Bild auf / ab", "Höhe am Turm"], ["F", "Anrufen"], ["H, dann 1–0", "Teambefehle"], ["J", "Raum sichern"], ["T  N  M", "Lampe, Nachtsicht, Maske"], ["X", "Abfahren / Einsatz beenden"], ["Tab", "Nächstes Ziel (offene Welt)"], ["Esc", "Pause"], ["F11 oder Alt+Enter", "Vollbild"], ["F1", "Diese Übersicht"]]]
 var btn := {}                ## name -> {c, r, icon, show, label}
 var fingers := {}            ## index -> role
 var stick0 := Vector2.ZERO
@@ -44,7 +50,7 @@ func setup(gm: Game) -> void:
 	fx.material = m; add_child(fx)
 	speed = ColorRect.new(); speed.set_anchors_preset(Control.PRESET_FULL_RECT); speed.mouse_filter = Control.MOUSE_FILTER_IGNORE; speed.visible = false; var bm := ShaderMaterial.new(); bm.shader = load("res://shaders/blur.gdshader"); speed.material = bm; add_child(speed); move_child(speed, 0)
 	draw = Control.new(); draw.set_anchors_preset(Control.PRESET_FULL_RECT); draw.mouse_filter = Control.MOUSE_FILTER_IGNORE; draw.draw.connect(_paint); add_child(draw)
-	touch = DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch")
+	_forced = OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch"); touch = _forced # a laptop with a touch screen starts with the mouse
 	if not touch: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 ## war only: bullets close by darken the edge of the picture and blur it a little
@@ -114,7 +120,9 @@ func _layout() -> void:
 # ---------- input ----------
 func _input(ev: InputEvent) -> void:
 	if g == null or paused or g.over: return
+	if touch and not _forced and ev is InputEventKey and ev.pressed and not ev.echo: release_all(); touch = false; Input.mouse_mode = Input.MOUSE_MODE_CAPTURED # a PC whose screen was touched: back to the keys
 	if ev is InputEventScreenTouch:
+		if not touch: g.player.fire_held = false; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		touch = true
 		if ev.pressed: _down(ev.index, ev.position)
 		else: _up(ev.index)
@@ -122,12 +130,15 @@ func _input(ev: InputEvent) -> void:
 		var r: String = fingers.get(ev.index, "")
 		if r == "stick": stick = (ev.position - stick0).limit_length(88.0) / 88.0; g.player.move_in = stick if stick.length() > 0.14 else Vector2.ZERO
 		elif r in ["look", "fire", "ads", "d_peek", "run"]: g.player.look(ev.relative)
-	elif touch: return
+	elif touch or ev.device == InputEvent.DEVICE_ID_EMULATION: return # a finger also arrives as a click
 	elif ev is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED: g.player.look(ev.relative * 0.6)
 	elif ev is InputEventKey and ev.physical_keycode in [KEY_PAGEUP, KEY_PAGEDOWN]:
-		if ev.pressed and g.snipe: g.player.elev_by(1 if ev.physical_keycode == KEY_PAGEUP else -1)
+		if ev.pressed and (g.snipe or g.war and g.player.long_gun()): g.player.elev_by(1 if ev.physical_keycode == KEY_PAGEUP else -1)
 	elif ev is InputEventMouseButton:
-		if ev.pressed and (g.snipe or g.war and g.player.long_gun()) and g.player.ads and ev.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]: g.player.zoom_by(1 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
+		if ev.pressed and ev.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			var p := g.player
+			if not (p.ads and p.W[p.cur].zoom > 1.0): p.act("swap")
+			elif g.snipe or g.war and p.long_gun(): p.zoom_by(1 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
 		if ev.button_index == MOUSE_BUTTON_LEFT: g.player.fire_held = ev.pressed
 		elif ev.button_index == MOUSE_BUTTON_RIGHT and ev.pressed: g.player.act("ads")
 	elif ev is InputEventKey and not ev.echo:
@@ -143,7 +154,8 @@ func _input(ev: InputEvent) -> void:
 				KEY_R: g.player.act("reload")
 				KEY_F: g.player.act("shout")
 				KEY_C, KEY_CTRL: g.player.act("crouch")
-				KEY_Z: if g.snipe: g.player.act("prone")
+				KEY_Z, KEY_Y: if g.snipe: g.player.act("prone")
+				KEY_1, KEY_2, KEY_3: _weapon(k - KEY_1)
 				KEY_G: g.player.act("bang")
 				KEY_Q: g.player.act("swap")
 				KEY_T: g.player.act("torch")
@@ -161,7 +173,16 @@ func _input(ev: InputEvent) -> void:
 					if g.snipe: g.player.measure()
 					else: g.door_action("ram")
 				KEY_K: g.door_action("charge")
-				KEY_ESCAPE: pause_pressed.emit()
+				KEY_F1: help = not help
+				KEY_ESCAPE:
+					get_viewport().set_input_as_handled() # else the same press would close the pause page again
+					if help: help = false
+					else: pause_pressed.emit()
+
+## keys 1 to 3: the first weapon, the second (on a raid that is the pistol), the pistol
+func _weapon(n: int) -> void:
+	var p := g.player; var w: String = ["rifle", "smg" if p.slots.has("smg") else "pistol", "pistol"][n]
+	if p.hp > 0.0 and p.cur != w: p._draw(w)
 
 var _held := 0.0
 var _next_tick := 0.0
@@ -210,7 +231,7 @@ func _up(i: int) -> void:
 		"d_peek": g.set_peek(false)
 
 func release_all() -> void:
-	fingers.clear(); stick = Vector2.ZERO; g.player.move_in = Vector2.ZERO; g.player.fire_held = false; g.player.hold_b = false; g.player.run_key = false; g.use_held = false; g.set_peek(false)
+	fingers.clear(); stick = Vector2.ZERO; g.player.move_in = Vector2.ZERO; g.player.fire_held = false; g.player.hold_b = false; g.player.run_key = false; g.use_held = false; g.set_peek(false); help = false
 
 func _process(dt: float) -> void:
 	if g == null or g.player == null: return
@@ -222,6 +243,7 @@ func _process(dt: float) -> void:
 	_rush(dt)
 	if g.war: m.set_shader_parameter("supp", p.supp if p.hp > 0 else 0.0)
 	if g.over: return
+	_age += dt
 	if not touch and (g.snipe or g.war and p.long_gun()): p.hold_b = Input.is_physical_key_pressed(KEY_SHIFT) and p.ads
 	if not touch and not g.hold_input: p.run_key = Input.is_physical_key_pressed(KEY_SHIFT)
 	if not touch and not g.hold_input: p.move_in = Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))).limit_length(1.0)
@@ -293,6 +315,7 @@ func _paint() -> void:
 	var s := _safe(); var p := g.player; var c := draw.get_viewport_rect().size * 0.5
 	if p.hp <= 0:
 		if g.war and p.bleed > 0.0 and not g.over: _paint_down(c)
+		if help and not touch: _paint_help(c)
 		return
 	# aim
 	var des := g.war != null and p.cur == "des"
@@ -370,13 +393,38 @@ func _paint() -> void:
 		draw.draw_rect(Rect2(c.x - w * 0.5 - 14, yy - 28, w + 28, 38), Color(0, 0, 0, 0.45 * a)); txt(Vector2(c.x, yy), subs, 27, Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER, FM)
 	if btn.has("art_kind"): _kind_switch(btn.art_kind)
 	if touch: _paint_touch()
-	else:
-		if menu_t > 0.0: for i in g.team.menu().size(): txt(Vector2(s.position.x, s.end.y - 310 + i * 30), "%d  %s" % [(i + 1) % 10, g.team.label(i)], 24, INK)
-		var h := ""
-		if not g.use.is_empty(): h = "E halten: " + String(g.use.t).capitalize()
-		elif g.door_use: h = "E öffnen/schließen   V spähen   B rammen   K sprengen"
-		if h != "": txt(c + Vector2(0, 120), h, 24, INK, HORIZONTAL_ALIGNMENT_CENTER)
-		if not g.use.is_empty() and g.use_t > 0: draw.draw_arc(c, 30, -PI / 2, -PI / 2 + TAU * g.use_t, 40, AMB, 5, true)
+	else: _paint_keys(c, s)
+
+## with keyboard and mouse: what the touch buttons would offer, with its key (same conditions as _layout)
+func _paint_keys(c: Vector2, s: Rect2) -> void:
+	var p := g.player
+	if menu_t > 0.0: for i in g.team.menu().size(): txt(Vector2(s.position.x, s.end.y - 310 + i * 30), "%d  %s" % [(i + 1) % 10, g.team.label(i)], 24, INK)
+	var h := []
+	if btn.has("use"): h.append(("" if g.use.k == "none" else "E halten: ") + String(g.use.t))
+	if btn.has("d_open"): h.append("E " + ("schließen" if g.door_use.is_open() else "öffnen"))
+	if btn.has("d_peek"): h.append("V halten: spähen")
+	if btn.has("d_ram"): h.append("B rammen")
+	if btn.has("d_charge"): h.append("K sprengen (%d)" % p.charges)
+	if not h.is_empty(): txt(c + Vector2(0, 120), "   ".join(h), 24, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	if btn.has("end"): txt(c + Vector2(0, 152), "X  " + ("Abfahren" if g.city else "Einsatz beenden"), 24, AMB, HORIZONTAL_ALIGNMENT_CENTER)
+	if not g.use.is_empty() and g.use_t > 0: draw.draw_arc(c, 30, -PI / 2, -PI / 2 + TAU * g.use_t, 40, AMB, 5, true)
+	var line := []
+	for q in [["measure", "B Messen"], ["breath", "Umschalt Luft anhalten"], ["zoom_in", "Mausrad Zoom"], ["elev_up", "Bild auf/ab Höhe"], ["art_kind", "B Spreng/Rauch"], ["bang", "G " + ("Granate" if g.war else "Blendgranate")], ["gas", "5 " + ("Nebel" if g.war else "Tränengas")], ["des", "4 Laser"], ["taser", "4 Taser"], ["torch", "T Lampe"], ["nv", "N Nachtsicht"], ["mask", "M Maske"], ["prone", "Y Aufstehen" if p.prone else "Y Hinlegen"], ["team", "H Team"]]:
+		if btn.has(q[0]): var b: Dictionary = btn[q[0]]; line.append([q[1] + (" " + String(b.n) if b.has("n") and q[0] != "des" else ""), b.get("off", false)])
+	if g.city: line.append(["Tab nächstes Ziel", false])
+	var x := s.end.x
+	for i in range(line.size() - 1, -1, -1): txt(Vector2(x, s.end.y + 8), line[i][0], 20, Color(INK, 0.28) if line[i][1] else DIM, HORIZONTAL_ALIGNMENT_RIGHT, FM); x -= FM.get_string_size(line[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 22.0
+	if _age < 12.0: txt(Vector2(s.end.x, s.end.y - 22), "F1 Tastenbelegung", 23, Color(AMB, clampf(12.0 - _age, 0.0, 1.0)), HORIZONTAL_ALIGNMENT_RIGHT)
+	if help: _paint_help(c)
+
+## F1: all keys, two columns on a dark panel
+func _paint_help(c: Vector2) -> void:
+	var box := Rect2(c - Vector2(580, 300), Vector2(1160, 600))
+	draw.draw_rect(box, Color(0.02, 0.03, 0.04, 0.92)); draw.draw_rect(box, Color(INK, 0.28), false, 2.0)
+	txt(box.position + Vector2(36, 56), "Tastenbelegung", 40, AMB); txt(Vector2(box.end.x - 36, box.position.y + 52), "F1 oder Esc schließt", 22, DIM, HORIZONTAL_ALIGNMENT_RIGHT, FM)
+	for i in 2:
+		var y := box.position.y + 106.0; var x := box.position.x + 36.0 + i * 570.0
+		for q in KEYS[i]: txt(Vector2(x, y), q[0], 23, AMB); txt(Vector2(x + 190, y), q[1], 23, INK, HORIZONTAL_ALIGNMENT_LEFT, FM); y += 33.0
 
 ## the place to go to, with its distance
 func _marker(a: Array, c: Vector2, s: Rect2) -> void:
@@ -539,8 +587,8 @@ func _war_key(k: Key) -> bool:
 	var p := g.player
 	match k:
 		KEY_4: p.act("des")
-		KEY_Z: p.act("prone")
-		KEY_B:
+		KEY_Z, KEY_Y: p.act("prone")
+		KEY_B, KEY_L:
 			if p.cur == "des": p.act("art_kind")
 			elif p.long_gun(): p.measure()
 			else: return false

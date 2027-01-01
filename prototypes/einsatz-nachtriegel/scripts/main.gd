@@ -2,6 +2,11 @@
 extends Node3D
 ## Title, briefing, pause, options and debriefing around the mission.
 
+## keys that have to work while the game stands still (PC)
+class Keys extends Node:
+	var cb: Callable
+	func _input(ev: InputEvent) -> void: if ev is InputEventKey and ev.pressed and not ev.echo: cb.call(ev)
+
 var ui: CanvasLayer
 var page: Control
 var game: Game
@@ -19,6 +24,8 @@ var _slot := "rifle"
 var _second := false          ## war tab: the second weapon is on show
 var F: Font
 var FM: Font
+var _bot := false
+var _esc := Callable()        ## what Esc does on this page (PC)
 const INK := Color(0.93, 0.95, 0.96)
 const AMB := Color(0.98, 0.76, 0.42)
 
@@ -32,15 +39,24 @@ func _ready() -> void:
 	_apply_quality()
 	ui = CanvasLayer.new(); ui.layer = 20; add_child(ui)
 	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--bot="): var b := Node.new(); b.set_script(load("res://dev/bot.gd")); b.set("job", a.substr(6)); add_child(b)
+		if a.begins_with("--bot="): _bot = true; var b := Node.new(); b.set_script(load("res://dev/bot.gd")); b.set("job", a.substr(6)); add_child(b)
+	if _desk(): var k := Keys.new(); k.process_mode = Node.PROCESS_MODE_ALWAYS; k.cb = _key; add_child(k)
 	title()
+
+static func _desk() -> bool: return not OS.has_feature("mobile")
+## F11 or Alt+Enter: full screen or window. Esc leaves the pause page
+func _key(ev: InputEventKey) -> void:
+	if ev.physical_keycode == KEY_F11 or ev.alt_pressed and ev.physical_keycode in [KEY_ENTER, KEY_KP_ENTER]:
+		var full := DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN); get_viewport().set_input_as_handled()
+	elif ev.physical_keycode == KEY_ESCAPE and _esc.is_valid(): get_viewport().set_input_as_handled(); _esc.call()
 
 func _notification(w: int) -> void:
 	if w == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if game and not game.over and not get_tree().paused: pause()
 		elif game == null: get_tree().quit()
 	elif w == NOTIFICATION_APPLICATION_PAUSED or w == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		if game and not game.over and not get_tree().paused and OS.has_feature("mobile"): pause()
+		if game and not game.over and not get_tree().paused and (OS.has_feature("mobile") or not _bot): pause()
 
 func _apply_quality() -> void:
 	var v := get_viewport(); v.scaling_3d_scale = [0.55, 0.75, 1.0][quality]; v.msaa_3d = Viewport.MSAA_DISABLED if quality == 0 else Viewport.MSAA_2X
@@ -66,6 +82,7 @@ func _backdrop() -> void:
 
 func _clear() -> void: 
 	if page: page.queue_free()
+	_esc = Callable()
 	page = Control.new(); page.set_anchors_preset(Control.PRESET_FULL_RECT); ui.add_child(page)
 
 func _shade(a0: float, a1: float) -> void:
@@ -93,9 +110,10 @@ func _left() -> float:
 
 func title() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; _backdrop(); _clear(); _shade(0.88, 0.0)
-	var b := _box(_left(), 120, 520); _lab(b, "Einsatz\nNachtriegel", 100).add_theme_constant_override("line_spacing", -26)
+	var b := _box(_left(), 70 if _desk() else 120, 520); _lab(b, "Einsatz\nNachtriegel", 100).add_theme_constant_override("line_spacing", -26)
 	_lab(b, "Du gehst allein rein. Kein zweiter Versuch.", 27, Color(INK, 0.75), FM); var s := Control.new(); s.custom_minimum_size.y = 14; b.add_child(s)
 	_btn(b, "Einsätze", select, true); _btn(b, "Ausrüstung", func(): armory(title)); _btn(b, "Einstellungen", func(): options(title))
+	if _desk(): _btn(b, "Beenden", func(): get_tree().quit())
 
 var _open := false           ## the page of the open world
 var town := {"stage": 1, "done": []} ## what has been freed so far, kept only by leaving with the van
@@ -148,7 +166,7 @@ func _town_page(x: float) -> void:
 	for i in 3: _btn(h, ["Leicht", "Normal", "Schwer"][i], func(): level = i; _save(); select(), level == i, 150)
 	var h2 := HBoxContainer.new(); h2.add_theme_constant_override("separation", 12); b.add_child(h2); _btn(h2, "Losfahren", play, true, 230); _btn(h2, "Ausrüstung", func(): armory(select), false, 230)
 	var c := _box(x + 990, 150, 420, 9); _lab(c, "So läuft es", 28, AMB)
-	for s in ["Die Reihenfolge bestimmst du. Der gelbe Punkt führt zum nächsten Ziel, Tippen auf die Karte wechselt es", "Jedes Haus hat eigene Uhren. Sie laufen erst, wenn du dort auffällst", "Fallen Schüsse, kommt nach einer Weile Verstärkung über die Straßen", "Am Einsatzwagen gibt es zweimal Munition, aber keine Heilung", "Abfahren geht jederzeit. Nur dann bleiben befreite Häuser frei. Stirbst du, ist alles seit der Abfahrt verloren"]: _lab(c, s, 24, INK, FM, 420)
+	for s in ["Die Reihenfolge bestimmst du. Der gelbe Punkt führt zum nächsten Ziel, " + ("die Tab-Taste wechselt es" if _desk() else "Tippen auf die Karte wechselt es"), "Jedes Haus hat eigene Uhren. Sie laufen erst, wenn du dort auffällst", "Fallen Schüsse, kommt nach einer Weile Verstärkung über die Straßen", "Am Einsatzwagen gibt es zweimal Munition, aber keine Heilung", "Abfahren geht jederzeit. Nur dann bleiben befreite Häuser frei. Stirbst du, ist alles seit der Abfahrt verloren"]: _lab(c, s, 24, INK, FM, 420)
 
 func _card(p: Node, t1: String, t2: String, t3: String, w: float, cb: Callable) -> void:
 	var b := _btn(p, "", cb, false, w); b.custom_minimum_size.y = 172; var v := VBoxContainer.new(); v.set_anchors_preset(Control.PRESET_FULL_RECT); v.offset_left = 24; v.offset_top = 14; v.mouse_filter = Control.MOUSE_FILTER_IGNORE; v.add_theme_constant_override("separation", 4); b.add_child(v)
@@ -182,7 +200,7 @@ func armory(back: Callable) -> void:
 			if low or war: tb.custom_minimum_size.y = rh
 	if crew:
 		_lab(b, _picked, 23, Color(INK, 0.7), FM, 740); _picked = ""
-		for q in (["Tränengas füllt einen Raum. Wer keine Maske trägt, hustet, sieht nichts und gibt oft auf.", "Ohne eigene Maske trifft es auch dich. Beim Werfen setzt du sie von selbst auf.", "Lampen lassen sich ausschießen. Im Dunkeln sehen die Gegner nichts und feuern blind um sich.", "Mit der Nachtsicht siehst du sie trotzdem. Lampe und Laser verraten dich.", "Liegende Waffen sichern: Sonst greift jemand danach."] if gear else ["Das Team folgt dir in Reihe, stellt sich an Türen auf und sichert die Ecken.", "Es ruft Verdächtige an, fesselt, wer aufgibt, und schießt nur, wenn einer kämpft.", "Links oben im Einsatz öffnet TEAM die Befehle: warten, flankieren, Rücken decken, auf Taser umstellen.", "Mit Blick auf eine Tür: mit Blendgranate stürmen oder seitlich öffnen lassen, dann gehst du zuerst.", "Jeder hat Weste, Gewehr und Taser. Leise ist es nur, wenn du mit Schalldämpfer gehst."]): _lab(b, q, 25, Color(INK, 0.85), FM, 740)
+		for q in (["Tränengas füllt einen Raum. Wer keine Maske trägt, hustet, sieht nichts und gibt oft auf.", "Ohne eigene Maske trifft es auch dich. Beim Werfen setzt du sie von selbst auf.", "Lampen lassen sich ausschießen. Im Dunkeln sehen die Gegner nichts und feuern blind um sich.", "Mit der Nachtsicht siehst du sie trotzdem. Lampe und Laser verraten dich.", "Liegende Waffen sichern: Sonst greift jemand danach."] if gear else ["Das Team folgt dir in Reihe, stellt sich an Türen auf und sichert die Ecken.", "Es ruft Verdächtige an, fesselt, wer aufgibt, und schießt nur, wenn einer kämpft.", ("Im Einsatz öffnet H die Befehle, eine Zahl wählt: warten, flankieren, Rücken decken, auf Taser umstellen." if _desk() else "Links oben im Einsatz öffnet TEAM die Befehle: warten, flankieren, Rücken decken, auf Taser umstellen."), "Mit Blick auf eine Tür: mit Blendgranate stürmen oder seitlich öffnen lassen, dann gehst du zuerst.", "Jeder hat Weste, Gewehr und Taser. Leise ist es nur, wenn du mit Schalldämpfer gehst."]): _lab(b, q, 25, Color(INK, 0.85), FM, 740)
 	# the weapon itself
 	var vw := get_viewport().get_visible_rect().size.x; var w := minf(700.0, vw - x - 800.0); var vc := SubViewportContainer.new(); vc.stretch = true; vc.position = Vector2(x + 790, 120); vc.size = Vector2(w, 300); vc.mouse_filter = Control.MOUSE_FILTER_IGNORE; page.add_child(vc)
 	var sv := SubViewport.new(); sv.own_world_3d = true; sv.transparent_bg = true; sv.msaa_3d = Viewport.MSAA_4X; vc.add_child(sv)
@@ -231,7 +249,7 @@ func briefing() -> void:
 	var c := _box(x + 760, 100, 560, 9); _lab(c, "Auftrag", 30, AMB)
 	for s in Missions.goal_text(mission): _lab(c, s, 26, INK, FM, 560)
 	var q := Control.new(); q.custom_minimum_size.y = 12; c.add_child(q); _lab(c, "So gehst du vor", 30, AMB)
-	for s in ["Spähen: unter der Tür durchsehen, bevor du öffnest", "Zögert einer: auf ihn zielen und rufen, dann gibt er eher auf", "Lampen ausschießen: im Dunkeln sehen sie nichts, du mit Nachtsicht schon", "Liegende Waffen sichern, sonst greift jemand danach", "Tote und Geiseln über Funk melden: gibt Punkte", "Kopf und Rumpf schalten sofort aus, Westen halten mehr"]: _lab(c, s, 26, INK, FM, 560)
+	for s in ["Spähen%s: unter der Tür durchsehen, bevor du öffnest" % (" (V halten)" if _desk() else ""), "Zögert einer: auf ihn zielen und rufen, dann gibt er eher auf", "Lampen ausschießen: im Dunkeln sehen sie nichts, du mit Nachtsicht schon", "Liegende Waffen sichern, sonst greift jemand danach", "Tote und Geiseln über Funk melden: gibt Punkte", "Kopf und Rumpf schalten sofort aus, Westen halten mehr"]: _lab(c, s, 26, INK, FM, 560)
 
 func _brief_long() -> void:
 	_clear(); _shade(0.95, 0.7); var x := _left(); var rnd: bool = mission.id == "zufall_s"; var again := func(): mission = Missions.random_sniper(level); briefing()
@@ -261,7 +279,7 @@ func _brief_long() -> void:
 	_lab(c, mission.look, 25, INK, FM, 300)
 	if not Sniper.computer: _lab(c, _card_text(), 21, Color(INK, 0.75), FM, 300)
 	var d := _box(x + 1070, 60, 380, 9); _lab(d, "So gehst du vor", 28, AMB)
-	for s in ["Liegen im hohen Gras macht dich fast unsichtbar. Meide Lichtkegel, der gelbe Bogen zeigt Verdacht", "Im Fernrohr zuerst MESSEN, dann die Höhe am Turm einstellen", "Die Fahnen zeigen den Wind drüben: je waagrechter, desto stärker (ganz waagrecht ab 7 m/s)", "In den Wind vorhalten" + (": „Wind ~0,9 links“ heißt 0,9 Striche links zielen" if Sniper.computer else ""), "Auf eine Flaute warten, Luft anhalten, abdrücken", "Der Staub am Einschlag zeigt, wie du verbessern musst", "Wirst du entdeckt, flieht das Ziel zum Wagen"]: _lab(d, s, 23, INK, FM, 380)
+	for s in ["Liegen im hohen Gras macht dich fast unsichtbar. Meide Lichtkegel, der gelbe Bogen zeigt Verdacht", ("Im Fernrohr zuerst messen (B), dann die Höhe am Turm einstellen (Bild auf / ab)" if _desk() else "Im Fernrohr zuerst MESSEN, dann die Höhe am Turm einstellen"), "Die Fahnen zeigen den Wind drüben: je waagrechter, desto stärker (ganz waagrecht ab 7 m/s)", "In den Wind vorhalten" + (": „Wind ~0,9 links“ heißt 0,9 Striche links zielen" if Sniper.computer else ""), "Auf eine Flaute warten, Luft anhalten, abdrücken", "Der Staub am Einschlag zeigt, wie du verbessern musst", "Wirst du entdeckt, flieht das Ziel zum Wagen"]: _lab(d, s, 23, INK, FM, 380)
 
 ## the war: orders, a sketch of the ground, and how to get through it
 func _brief_war() -> void:
@@ -281,7 +299,7 @@ func _brief_war() -> void:
 	var c := _box(x + 916, 40, 516, 8); _lab(c, "Auftrag", 30, AMB)
 	for s in Missions.goal_text(mission): _lab(c, s, 25, INK, FM, 516)
 	var q := Control.new(); q.custom_minimum_size.y = 10; c.add_child(q); _lab(c, "So gehst du vor", 30, AMB)
-	for s in ["Der Graben legt Dauerfeuer. Komm durch die Trichter, mit Rauch oder mit Artillerie heran.", "Scharfschützen blitzen beim Zielen auf. Siehst du das, sofort in Deckung.", "Laserzielgerät: den Laser drei Sekunden ruhig auf dem Ziel halten.", "Bleib 30 m vom Einschlag weg.", "Nachschub im genommenen Abschnitt: Munition und neue Platten. Dort stoßen auch frische Kräfte zu euch.", "Die Sanitäter kümmern sich um dich und jeden Verwundeten. Bist du schwer verwundet, bleib liegen: zweimal können sie dich retten.", "Befehl SPERRFEUER: schau auf die Stellung, dann hält der ganze Zug sie unten.", "Über gefallene Gegner gehen gibt Munition. Ihre Waffe nimmst du mit der Aktionstaste.", "Schieß dicht an sie heran, dann bleiben sie unten."]: _lab(c, s, 24, Color(INK, 0.9), FM, 516)
+	for s in ["Der Graben legt Dauerfeuer. Komm durch die Trichter, mit Rauch oder mit Artillerie heran.", "Scharfschützen blitzen beim Zielen auf. Siehst du das, sofort in Deckung.", "Laserzielgerät: den Laser drei Sekunden ruhig auf dem Ziel halten.", "Bleib 30 m vom Einschlag weg.", "Nachschub im genommenen Abschnitt: Munition und neue Platten. Dort stoßen auch frische Kräfte zu euch.", "Die Sanitäter kümmern sich um dich und jeden Verwundeten. Bist du schwer verwundet, bleib liegen: zweimal können sie dich retten.", "Befehl SPERRFEUER: schau auf die Stellung, dann hält der ganze Zug sie unten.", "Über gefallene Gegner gehen gibt Munition. Ihre Waffe nimmst du mit " + ("der Taste E." if _desk() else "der Aktionstaste."), "Schieß dicht an sie heran, dann bleiben sie unten."]: _lab(c, s, 24, Color(INK, 0.9), FM, 516)
 
 ## the five sectors from above, south at the bottom; lit is what this mission covers
 const SECTORS := [["Wald", 205.0, 320.0], ["Graben", 140.0, 205.0], ["Stadtrand", 100.0, 140.0], ["Hauptstraße", 55.0, 100.0], ["Marktplatz", 0.0, 55.0]]
@@ -329,6 +347,7 @@ func _pick(b: Node, head: String, names: Array, cur: int, w: float, back: Callab
 func options(back: Callable) -> void:
 	_clear(); _shade(0.94, 0.8); var x := _left(); var h := HBoxContainer.new(); h.position = Vector2(x, 36); h.add_theme_constant_override("separation", 40); page.add_child(h)
 	_lab(h, "Einstellungen", 58); var ok := _btn(h, "Fertig", func(): _save(); back.call(), true, 170); ok.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if _desk(): _btn(h, "Tastatur", func(): _save(); keyboard(func(): options(back)), false, 200).size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var b := _box(x, 140, 600, 10); var pc := func(n: String) -> Callable: return func(v): return "%s %d %%" % [n, roundi(v * 100)]
 	_slide(b, 0.7, 1.5, Game.pace, pc.call("Lauftempo"), func(v): Game.pace = v)
 	_slide(b, 0.3, 2.5, Game.sens, pc.call("Umsehen: Empfindlichkeit"), func(v): Game.sens = v)
@@ -340,6 +359,14 @@ func options(back: Callable) -> void:
 	_pick(c, "Bilder pro Sekunde", ["30", "60", "90", "120"], fps, 140, back, func(i): fps = i)
 	_pick(c, "Sichtbare Lichtkegel", ["Aus", "Einfach", "Voll"], Beams.level, 190, back, func(i): Beams.level = i)
 	_pick(b, "Bewegungsunschärfe beim Rennen", ["Aus", "Leicht", "Stark"], roundi(Hud.blur), 190, back, func(i): Hud.blur = float(i))
+
+## all keys (PC), reached from the options and the pause page
+func keyboard(back: Callable) -> void:
+	_clear(); _shade(0.97, 0.92); _esc = back; var x := _left(); var h := HBoxContainer.new(); h.position = Vector2(x, 36); h.add_theme_constant_override("separation", 40); page.add_child(h)
+	_lab(h, "Tastatur", 58); _btn(h, "Zurück", back, true, 170).size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	for i in 2:
+		var g := GridContainer.new(); g.columns = 2; g.position = Vector2(x + i * 700, 136); g.add_theme_constant_override("h_separation", 30); g.add_theme_constant_override("v_separation", 2); page.add_child(g)
+		for q in Hud.KEYS[i]: _lab(g, q[0], 26, AMB); _lab(g, q[1], 26, INK, FM)
 
 func play() -> void:
 	_clear(); _shade(1, 1); var l := _lab(_box(_left(), 320, 500), "Anfahrt …", 44); l.add_theme_color_override("font_color", AMB)
@@ -353,10 +380,12 @@ func opts() -> void: options(title)
 func pause() -> void:
 	if game == null or game.over: return
 	game.hud.release_all(); get_tree().paused = true; ui.process_mode = Node.PROCESS_MODE_ALWAYS; Input.mouse_mode = Input.MOUSE_MODE_VISIBLE; _pause_page()
+func resume() -> void:
+	page.queue_free(); page = null; _esc = Callable(); get_tree().paused = false; if not game.hud.touch: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _pause_page() -> void:
 	_clear(); _shade(0.9, 0.6); var b := _box(_left(), 130, 500); _lab(b, "Pause", 62)
-	_btn(b, "Weiter", func(): page.queue_free(); page = null; get_tree().paused = false; if not game.hud.touch: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED, true); _btn(b, "Einstellungen", func(): options(_pause_page))
+	_btn(b, "Weiter", resume, true); _btn(b, "Einstellungen", func(): options(_pause_page)); if _desk(): _esc = resume; _btn(b, "Tastatur", func(): keyboard(_pause_page))
 	if game.snipe and not Sniper.computer: _lab(b, _card_text(), 22, Color(INK, 0.8), FM, 500)
 	_btn(b, "Einsatz neu starten", func(): get_tree().paused = false; play()); _btn(b, "Einsatz abbrechen", func(): get_tree().paused = false; game.queue_free(); game = null; Sfx.stop_loops(); _backdrop(); select())
 
