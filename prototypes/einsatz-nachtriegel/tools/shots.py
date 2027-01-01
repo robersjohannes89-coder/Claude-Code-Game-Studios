@@ -112,6 +112,13 @@ G.update({'r357':(S('A',41,42),S('A',35,36),S('A',33,34),S('A',39,40),.93,.31,1.
  'am50':(S('W',29,27),S('W',28,26),S('W',24,22),S('W',25,23),.76,.35,3.4,.85),
  'am50_s':(S('T',31,29),S('T',30,28),S('T',20),None,.68,.2,1.8,.45),
  'werfer':(S('N',28,30),S('N',27,29),S('N',23,25),S('N',24,26),.78,.22,1.1,.3)})
+def sh_mgn(x,k,i): # heavy machine gun of a nest: the rifle round, half speed 12 gauge below it, the iron of the action after it
+    y=add((lp(x,6500),1),(lp(pitch(x,.62),300),.7),(lp(pitch(pick(G['shotgun'][i],k),.6),170),.55))
+    if i<2: # the bolt slamming: a few damped iron partials
+        t=np.arange(int(.09*R))/R; c=sum(np.sin(2*np.pi*f*(1+.012*k)*t)*a for f,a in((410,1),(1130,.7),(2270,.4)))*np.exp(-t*60)*np.minimum(1,t*2000)
+        y=add((y/np.abs(y).max(),1),(np.concatenate([np.zeros((int(.043*R),2)),np.repeat(c[:,None],2,1)]),.09))
+    return y
+G['mgn']=(S('W',27,29),S('W',26,28),S('C',31,37),S('W',23,25),.84,.33,1.5,.55)
 SHAPE={k[3:]:v for k,v in list(globals().items()) if k.startswith('sh_')}
 def one(n):
     near,back,mid,far,f,loud,L,echo=G[n]; quiet=n.endswith('_s')

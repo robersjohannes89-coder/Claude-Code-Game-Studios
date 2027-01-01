@@ -28,6 +28,8 @@ var FM: Font
 var paused := false
 signal pause_pressed
 
+var _ms: ShaderMaterial      ## with the blur of near misses; it copies the picture, so it is only there while bullets pass
+var _mp: ShaderMaterial
 const INK := Color(0.93, 0.95, 0.96)
 const DIM := Color(0.93, 0.95, 0.96, 0.55)
 const WARN := Color(0.95, 0.36, 0.26)
@@ -38,11 +40,17 @@ func setup(gm: Game) -> void:
 	fx = ColorRect.new(); fx.set_anchors_preset(Control.PRESET_FULL_RECT); fx.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var m := ShaderMaterial.new(); var s := Shader.new()
 	s.code = "shader_type canvas_item; uniform float hurt=0.0; uniform float hurt_dir=0.0; uniform float low=0.0; uniform float flash=0.0; uniform float peek=0.0; uniform float nv=0.0; uniform float mask=0.0; uniform float tears=0.0; uniform float asp=2.2;\nfloat h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}\nvoid fragment(){ vec2 p=UV*2.0-1.0; float v=smoothstep(0.75,1.75,length(p*vec2(1.0,0.95))); float n=h(floor(FRAGCOORD.xy/2.0)+floor(TIME*24.0)*7.13); vec3 c=vec3(0.0); float a=v*0.55; a=max(a,0.0)+ (n-0.5)*0.035; c=mix(c,vec3(1.0),step(0.5,n)*0.0);\n vec2 d=vec2(sin(hurt_dir),-cos(hurt_dir)); float side=smoothstep(0.35,1.2,dot(p,d)); float r=clamp(hurt*side*0.75+low*v*0.8+hurt*v*0.3,0.0,0.85); c=mix(c,vec3(0.42,0.01,0.01),r/max(a+r,0.001)); a=clamp(a+r,0.0,1.0);\n if(peek>0.5){ float e=abs(p.y+0.02)-0.40+0.02*sin(p.x*9.0); float k=smoothstep(-0.05,0.03,e); c=mix(c,vec3(0.006,0.005,0.004),k); a=max(a,k); a=max(a,smoothstep(0.78,1.0,abs(p.x)));}\n if(nv>0.5){ float e=smoothstep(0.92,1.22,length(p*vec2(asp*0.62,1.0))*0.86); float g=(n-0.5)*0.16; c=mix(vec3(step(0.0,g)*0.35,step(0.0,g)*0.7,step(0.0,g)*0.4),vec3(0.0),e); a=max(abs(g),e); }\n if(tears>0.01){ float w=sin(p.x*5.0+TIME*1.7)*0.5+sin(p.y*7.0-TIME*2.3+p.x*3.0)*0.5; float k=clamp(tears*(0.42+0.22*w+0.5*length(p)*0.6),0.0,0.94); c=mix(c,vec3(0.34,0.31,0.27)+w*0.05,k/max(a+k,0.001)); a=clamp(a+k,0.0,1.0); a=max(a,tears*smoothstep(0.62+0.3*sin(TIME*3.1),1.0,abs(p.y))); }\n if(mask>0.01){ vec2 q=vec2(abs(p.x)*asp,p.y+(1.0-mask)*2.4); float e=length(max(abs(q-vec2(asp*0.47,-0.02))-vec2(asp*0.47-0.52,0.40),0.0))-0.50; float br=smoothstep(0.0,0.05,e); float nose=1.0-smoothstep(0.0,0.05,length((vec2(abs(p.x)*asp,p.y-1.12))*vec2(1.0,0.8))-0.30); float k=max(br,nose); float fog=smoothstep(-0.30,0.0,e)*0.16; c=mix(c,vec3(0.012,0.013,0.013)+0.03*smoothstep(0.06,0.0,abs(e-0.03)),max(k,fog)); a=max(max(a,k),fog); }\n float f=clamp(flash*1.25,0.0,1.0); COLOR=vec4(mix(c,vec3(1.0,0.99,0.96),f),max(a,f)); }"
-	m.shader = s; fx.material = m; add_child(fx)
+	m.shader = s; if g.war: _ms = ShaderMaterial.new(); _ms.shader = Shader.new(); _ms.shader.code = _with_supp(s.code); _mp = m
+	fx.material = m; add_child(fx)
 	speed = ColorRect.new(); speed.set_anchors_preset(Control.PRESET_FULL_RECT); speed.mouse_filter = Control.MOUSE_FILTER_IGNORE; speed.visible = false; var bm := ShaderMaterial.new(); bm.shader = load("res://shaders/blur.gdshader"); speed.material = bm; add_child(speed); move_child(speed, 0)
 	draw = Control.new(); draw.set_anchors_preset(Control.PRESET_FULL_RECT); draw.mouse_filter = Control.MOUSE_FILTER_IGNORE; draw.draw.connect(_paint); add_child(draw)
 	touch = DisplayServer.is_touchscreen_available() or OS.has_feature("mobile") or OS.get_cmdline_user_args().has("--touch")
 	if not touch: Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+## war only: bullets close by darken the edge of the picture and blur it a little
+static func _with_supp(code: String) -> String:
+	code = code.replace("uniform float asp=2.2;", "uniform float asp=2.2; uniform float supp=0.0; uniform sampler2D screen: hint_screen_texture, filter_linear_mipmap;")
+	return code.replace("float f=clamp(flash*1.25,0.0,1.0);", "if(supp>0.01){ float l=length(p*vec2(1.0,0.95)); float edge=smoothstep(0.30,1.15,l); float bk=supp*edge; vec2 o=vec2(1.0/asp,1.0)*0.006*bk; vec3 b=vec3(0.0); for(int i=0;i<8;i++){ float an=float(i)*0.7854; b+=textureLod(screen,SCREEN_UV+vec2(cos(an),sin(an))*o*(i%2==0?1.0:0.5),1.3*bk).rgb; } b*=0.125*(1.0-0.45*bk); float ba=clamp(bk*1.6,0.0,1.0); a=clamp(a,0.0,1.0); float at=a+ba*(1.0-a); c=(c*a+b*ba*(1.0-a))/max(at,0.001); a=at; float d=clamp(supp*(smoothstep(0.55,1.45,l)*0.75+0.06),0.0,1.0); c=mix(c,vec3(0.0),d/max(a+d,0.001)); a=clamp(a+d*(1.0-a),0.0,1.0); }\n float f=clamp(flash*1.25,0.0,1.0);")
 
 func say(t: String) -> void: subs = t; sub_t = 2.4 + t.length() * 0.045
 
@@ -82,13 +90,16 @@ func _layout() -> void:
 		btn["zoom_out"] = {"c": Vector2(e.x - 220, top), "r": 38.0, "i": "minus"}; btn["zoom_in"] = {"c": Vector2(e.x - 58, top), "r": 38.0, "i": "plus"}
 		btn["elev_down"] = {"c": Vector2(e.x - 220, top + 100), "r": 38.0, "i": "minus"}; btn["elev_up"] = {"c": Vector2(e.x - 58, top + 100), "r": 38.0, "i": "plus"}
 		btn["measure"] = {"c": Vector2(s.position.x + 286, s.position.y + 270), "r": 48.0, "i": "range", "l": "MESSEN", "on": p.measuring > 0.0}
-	if not g.team.alive().is_empty(): btn["team"] = {"c": Vector2(s.position.x + 78, e.y - 404), "r": 40.0, "i": "team", "on": menu_t > 0.0, "l": "TEAM"}
+	if g.war: _war_layout(s, e)
+	if not g.team.alive().is_empty() and not (g.war and p.long_gun() and p.ads_k > 0.8): btn["team"] = {"c": Vector2(s.position.x + 78, e.y - 404), "r": 40.0, "i": "team", "on": menu_t > 0.0, "l": "TEAM"}
 	if not Loadout.has_nv(): btn.erase("nv")
 	if not Loadout.has_mask(): btn.erase("mask")
 	var x := s.get_center().x; var y := e.y - 132.0
 	if menu_t > 0.0 and btn.has("team"):
+		var j := 0
 		for i in Team.MENU.size():
-			var q: Array = Team.MENU[i]; var nd: bool = q[0] in ["bang", "side", "clear"] and g.team_door == null and not (q[0] == "clear" and g.team.phase == "ready"); var bx := Rect2(s.position.x + 150 + (i % 2) * 252, e.y - 500 + (i / 2) * 66, 244, 58)
+			if g.war and Team.MENU[i][0] == "less": continue # no tasers in the field
+			var q: Array = Team.MENU[i]; var nd: bool = q[0] in ["bang", "side", "clear"] and g.team_door == null and not (q[0] == "clear" and g.team.phase == "ready"); var bx := Rect2(s.position.x + 150 + (j % 2) * 252, e.y - 500 + (j / 2) * 66, 244, 58); j += 1
 			btn["m_" + q[0]] = {"c": bx.get_center(), "r": 0.0, "i": "", "box": bx, "t": g.team.label(i), "off": nd, "on": q[0] == g.team.order and g.team.phase == "" or q[0] == "less" and g.team.less or q[0] == "quiet" and g.team.quiet or q[0] == "flank" and g.team.phase in ["flank", "ready"]}
 	if not g.use.is_empty(): btn["use"] = {"c": Vector2(x, y), "r": 50.0, "i": "shout" if g.use.k == "rep" else "press" if g.use.k in ["obj", "none"] else "hand", "l": g.use.t, "p": g.use_t}
 	elif d and p.peek == null:
@@ -117,7 +128,7 @@ func _input(ev: InputEvent) -> void:
 	elif ev is InputEventKey and ev.physical_keycode in [KEY_PAGEUP, KEY_PAGEDOWN]:
 		if ev.pressed and g.snipe: g.player.elev_by(1 if ev.physical_keycode == KEY_PAGEUP else -1)
 	elif ev is InputEventMouseButton:
-		if ev.pressed and g.snipe and g.player.ads and ev.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]: g.player.zoom_by(1 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
+		if ev.pressed and (g.snipe or g.war and g.player.long_gun()) and g.player.ads and ev.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]: g.player.zoom_by(1 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else -1)
 		if ev.button_index == MOUSE_BUTTON_LEFT: g.player.fire_held = ev.pressed
 		elif ev.button_index == MOUSE_BUTTON_RIGHT and ev.pressed: g.player.act("ads")
 	elif ev is InputEventKey and not ev.echo:
@@ -127,6 +138,7 @@ func _input(ev: InputEvent) -> void:
 			if ev.pressed and g.use.is_empty(): g.door_action("open")
 		elif k == KEY_V: g.set_peek(ev.pressed)
 		elif ev.pressed and menu_t > 0.0 and k >= KEY_0 and k <= KEY_9: pick_order(Team.MENU[wrapi(k - KEY_1, 0, 10)][0])
+		elif ev.pressed and g.war and _war_key(k): pass
 		elif ev.pressed:
 			match k:
 				KEY_R: g.player.act("reload")
@@ -172,6 +184,7 @@ func _down(i: int, p: Vector2) -> void:
 				"zoom_out": g.player.zoom_by(-1)
 				"elev_up", "elev_down": g.player.elev_by(1 if k == "elev_up" else -1); _held = 0.0; _next_tick = 0.45
 				"measure": g.player.measure()
+				"art_kind": g.player.act("art_kind"); fingers[i] = ""
 				"d_open": g.door_action("open")
 				"d_ram": g.door_action("ram")
 				"d_charge": g.door_action("charge")
@@ -203,12 +216,14 @@ func release_all() -> void:
 func _process(dt: float) -> void:
 	if g == null or g.player == null: return
 	sub_t -= dt; menu_t -= dt; hit = move_toward(hit, 0.0, dt * 5.0)
+	if g.war: fx.material = _ms if g.player.supp > 0.02 else _mp
 	var p := g.player; var m := fx.material as ShaderMaterial
 	m.set_shader_parameter("hurt", p.hurt); m.set_shader_parameter("hurt_dir", p.hurt_dir); m.set_shader_parameter("low", (1.0 if p.hp <= 0 else 0.7 + 0.3 * sin(g.time * 5.0)) if p.hp < 60 else 0.0); m.set_shader_parameter("flash", p.flash); m.set_shader_parameter("peek", 1.0 if p.peek else 0.0)
 	m.set_shader_parameter("nv", 1.0 if p.nv and p.hp > 0 else 0.0); _mk = move_toward(_mk, 1.0 if p.masked else 0.0, dt * 4.0); m.set_shader_parameter("mask", _mk); m.set_shader_parameter("tears", p.choke); var vs := draw.get_viewport_rect().size; m.set_shader_parameter("asp", vs.x / vs.y)
 	_rush(dt)
+	if g.war: m.set_shader_parameter("supp", p.supp if p.hp > 0 else 0.0)
 	if g.over: return
-	if not touch and g.snipe: p.hold_b = Input.is_physical_key_pressed(KEY_SHIFT) and p.ads
+	if not touch and (g.snipe or g.war and p.long_gun()): p.hold_b = Input.is_physical_key_pressed(KEY_SHIFT) and p.ads
 	if not touch and not g.hold_input: p.run_key = Input.is_physical_key_pressed(KEY_SHIFT)
 	if not touch and not g.hold_input: p.move_in = Vector2(float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)), float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W))).limit_length(1.0)
 	var turn := int(fingers.values().has("elev_up")) - int(fingers.values().has("elev_down"))
@@ -257,9 +272,10 @@ func _mil(c: Vector2, r: float) -> void:
 	var x := c + Vector2(r * 0.30, r * 0.50); var col := Color(0.75, 0.95, 0.8, 0.9)
 	if not touch: txt(x, "%d×   Höhe %s" % [int(w.zoom), _num(p.elev)], 23, col, HORIZONTAL_ALIGNMENT_LEFT, FM)
 	txt(x + Vector2(0, 28), "misst …" if p.measuring > 0.0 else ("Entf. – m" if p.range_m < 0.0 else "Entf. %d m" % p.range_m), 25, col, HORIZONTAL_ALIGNMENT_LEFT, FM)
-	if p.solution != "" and Sniper.computer: txt(c + Vector2(0, r * 0.71), p.solution, 23, AMB, HORIZONTAL_ALIGNMENT_CENTER, FM)
+	if g.war and p.range_m >= 0.0 and p.measuring <= 0.0: txt(x + Vector2(0, 56), "eingestellt", 23, AMB, HORIZONTAL_ALIGNMENT_LEFT, FM) # the turret set itself
+	if p.solution != "" and Sniper.computer and g.war == null: txt(c + Vector2(0, r * 0.71), p.solution, 23, AMB, HORIZONTAL_ALIGNMENT_CENTER, FM)
 	if p.breath < 0.99: draw.draw_line(c + Vector2(-90, r * 0.8), c + Vector2(90, r * 0.8), Color(0, 0, 0, 0.5), 8.0); draw.draw_line(c + Vector2(-90, r * 0.8), c + Vector2(-90 + 180 * p.breath, r * 0.8), WARN if p._spent > 0.0 else Color(0.75, 0.95, 0.8, 0.8), 5.0)
-	if not Sniper.computer: # the range card from his notebook
+	if not Sniper.computer and g.war == null: # the range card from his notebook
 		var o := Vector2(c.x - r - 116, c.y + 42); draw.draw_rect(Rect2(o + Vector2(-12, -24), Vector2(122, 170)), Color(0.05, 0.06, 0.07, 0.8)); txt(o, "Höhe (mil)", 20, AMB, HORIZONTAL_ALIGNMENT_LEFT, FM)
 		var i := 1
 		for q in Sniper.card(w): txt(o + Vector2(0, i * 27), "%d m" % q[0], 21, INK, HORIZONTAL_ALIGNMENT_LEFT, FM); txt(o + Vector2(98, i * 27), _num(q[1]), 21, INK, HORIZONTAL_ALIGNMENT_RIGHT, FM); i += 1
@@ -278,7 +294,9 @@ func _paint() -> void:
 	var s := _safe(); var p := g.player; var c := draw.get_viewport_rect().size * 0.5
 	if p.hp <= 0: return
 	# aim
-	if p.peek == null:
+	var des := g.war != null and p.cur == "des"
+	if des and p.peek == null: _reticle(c)
+	elif p.peek == null:
 		var w: Dictionary = p.W[p.cur]
 		if w.zoom > 1.0 and p.ads_k > 0.9: _scope(c, w.zoom)
 		elif p.ads_k > 0.85:
@@ -287,18 +305,22 @@ func _paint() -> void:
 		elif w.laser_on and p.reload_t <= 0.0 and not p.sprinting: draw.draw_circle(c, 7.0, Color(1, 0.1, 0.05, 0.22)); draw.draw_circle(c, 2.8, Color(1, 0.2, 0.12))
 		elif p.ads_k < 0.4: draw.draw_circle(c, 2.6, Color(0, 0, 0, 0.35)); draw.draw_circle(c, 1.7, Color(1, 1, 1, 0.7))
 		if hit > 0.0: for a in 4: var d := Vector2.from_angle(PI / 4 + a * PI / 2); draw.draw_line(c + d * 9, c + d * 17, Color(1, 1, 1, hit), 2.0, true)
-	if g.snipe: _paint_snipe(c, s); _anemometer(s)
+	if g.war: _paint_war(c, s)
+	elif g.snipe: _paint_snipe(c, s); _anemometer(s)
 	elif g.op: _marker(g.op.aim_point(), c, s)
 	elif g.city: _marker(g.city.aim_point(), c, s); _map(Vector2(s.position.x + 356, s.position.y + 8))
 	# goals
 	var y := s.position.y + 24.0
 	if g.op: txt(Vector2(s.position.x, y), g.op.title(), 23, AMB); y += 30.0
-	for q in g.goal_list():
+	if g.war: txt(Vector2(s.position.x, y), g.war.title(), 23, AMB); y += 30.0
+	var goals: Array = g.goal_list(); var col2 := 190.0 # the state stands behind the longest line
+	if g.war: for q in goals: col2 = maxf(col2, F.get_string_size(q[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 23).x + 38.0)
+	for q in goals:
 		var col := Color(0.6, 0.85, 0.65, 0.9) if q[2] else (WARN if q[3] else INK)
 		var o := Vector2(s.position.x, y)
 		draw.draw_rect(Rect2(o + Vector2(0, -13), Vector2(13, 13)), Color(col, 0.9), q[2], -1.0 if q[2] else 2.0)
-		txt(o + Vector2(24, 0), q[0], 23, col); txt(o + Vector2(190, 0), q[1], 23, Color(col, 0.75), HORIZONTAL_ALIGNMENT_LEFT, FM); y += 30.0
-	var open := g.unreported().size(); var ln := 0 if g.snipe else g.props.loose().filter(func(q): return q.pos.distance_to(p.position) < 18.0).size() if g.city else g.props.loose().size()
+		txt(o + Vector2(24, 0), q[0], 23, col); txt(o + Vector2(col2, 0), q[1], 23, Color(col, 0.75), HORIZONTAL_ALIGNMENT_LEFT, FM); y += 30.0
+	var open := 0 if g.war else g.unreported().size(); var ln := 0 if g.snipe or g.war else g.props.loose().filter(func(q): return q.pos.distance_to(p.position) < 18.0).size() if g.city else g.props.loose().size()
 	if ln > 0: txt(Vector2(s.position.x + 24, y), "Waffen offen: %d" % ln, 23, AMB); y += 30.0
 	if open > 0: txt(Vector2(s.position.x + 24, y), "Noch zu melden: %d" % open, 23, AMB)
 	# the team
@@ -312,7 +334,7 @@ func _paint() -> void:
 		if g.alarm_on: txt(Vector2(c.x, s.position.y + 26), "ALARM", 26, WARN if fmod(g.time, 1.0) < 0.6 else Color(WARN, 0.5), HORIZONTAL_ALIGNMENT_CENTER)
 		var yy := s.position.y + 56.0
 		for j in g.city.clocks(): txt(Vector2(c.x, yy), "%s: %s %s" % [j.name, {"bomb": "Bombe", "evidence": "Beweise", "hostages": "Geiseln", "capture": "Flucht"}[j.type], _clock(j.t)], 25, WARN if j.t < 40.0 else INK, HORIZONTAL_ALIGNMENT_CENTER); yy += 28.0
-	elif g.alarm_on:
+	elif g.alarm_on and g.war == null:
 		var x := c.x; txt(Vector2(x, s.position.y + 26), "ALARM", 26, WARN if fmod(g.time, 1.0) < 0.6 else Color(WARN, 0.5), HORIZONTAL_ALIGNMENT_CENTER)
 		var t := []
 		if g.burn_risk(): t.append("Beweise " + _clock(g.evidence_t))
@@ -320,25 +342,33 @@ func _paint() -> void:
 		if g.hostage_risk(): t.append("Geiseln " + _clock(g.hostage_t))
 		txt(Vector2(x, s.position.y + 56), "     ".join(t), 25, INK, HORIZONTAL_ALIGNMENT_CENTER)
 	if g.op: var yy := s.position.y + (86.0 if g.alarm_on else 34.0); for q in g.op.clocks(): txt(Vector2(c.x, yy), "%s %s" % [q[0], _clock(q[1])], 30, WARN if q[1] < 40.0 else AMB, HORIZONTAL_ALIGNMENT_CENTER); yy += 32.0
-	if g.op == null and g.city == null and not g._open("bomb").is_empty(): txt(Vector2(c.x, s.position.y + (86 if g.alarm_on else 34)), "Bombe " + _clock(g.bomb_t), 32, WARN if g.bomb_t < 60 else AMB, HORIZONTAL_ALIGNMENT_CENTER)
+	if g.war: var yy := s.position.y + 72.0; for q in g.war.clocks(): txt(Vector2(c.x, yy), "%s %s" % [q[0], _clock(q[1])], 30, WARN if q[1] < 40.0 else AMB, HORIZONTAL_ALIGNMENT_CENTER); yy += 32.0
+	if g.war and g.art.eta >= 0.0 and not des: txt(Vector2(c.x, s.position.y + 72.0 + 32.0 * g.war.clocks().size()), "Einschlag in %d s" % ceili(g.art.eta), 23, AMB, HORIZONTAL_ALIGNMENT_CENTER)
+	if g.op == null and g.city == null and g.war == null and not g._open("bomb").is_empty(): txt(Vector2(c.x, s.position.y + (86 if g.alarm_on else 34)), "Bombe " + _clock(g.bomb_t), 32, WARN if g.bomb_t < 60 else AMB, HORIZONTAL_ALIGNMENT_CENTER)
 	# weapon state, top right, beside pause
-	var gx := s.end.x - 84.0; var gn := p.gun(); var low: bool = gn.n <= p.W[p.cur].mag * 0.25
-	var nw := F.get_string_size(str(gn.n), HORIZONTAL_ALIGNMENT_LEFT, -1, 48).x
-	txt(Vector2(gx, s.position.y + 42), str(gn.n), 48, WARN if low else INK, HORIZONTAL_ALIGNMENT_RIGHT)
-	for i in gn.mags: draw.draw_rect(Rect2(gx - nw - 24 - i * 13, s.position.y + 14, 8, 26), Color(INK, 0.8))
-	for i in int(Game.T.player.armor):
+	var gx := s.end.x - 84.0
+	if des: txt(Vector2(gx, s.position.y + 38), "Laserzielgerät", 28, AMB, HORIZONTAL_ALIGNMENT_RIGHT)
+	else:
+		var gn := p.gun(); var low: bool = gn.n <= p.W[p.cur].mag * 0.25
+		var nw := F.get_string_size(str(gn.n), HORIZONTAL_ALIGNMENT_LEFT, -1, 48).x
+		txt(Vector2(gx, s.position.y + 42), str(gn.n), 48, WARN if low else INK, HORIZONTAL_ALIGNMENT_RIGHT)
+		for i in gn.mags: draw.draw_rect(Rect2(gx - nw - 24 - i * 13, s.position.y + 14, 8, 26), Color(INK, 0.8))
+	for i in int(Game.T.player.armor if g.war == null else Game.T.war.armor):
 		var o := Vector2(gx - 22 - i * 30, s.position.y + 58); var pts := PackedVector2Array([o, o + Vector2(22, 0), o + Vector2(22, 15), o + Vector2(11, 25), o + Vector2(0, 15)])
-		if i < p.armor: draw.draw_colored_polygon(pts, Color(0.62, 0.74, 0.82, 0.9))
+		var rim := pts.duplicate(); rim.append(o); draw.draw_polyline(rim, Color(0, 0, 0, 0.5), 5.0, true)
+		if i < p.armor: draw.draw_colored_polygon(pts, Color(0.62, 0.74, 0.82, 0.95))
 		else: pts.append(o); draw.draw_polyline(pts, Color(INK, 0.35), 2.0, true)
 	if p.hp < 100: txt(Vector2(gx, s.position.y + 108), "VERWUNDET", 22, WARN, HORIZONTAL_ALIGNMENT_RIGHT)
-	if p.reload_t > 0: txt(c + Vector2(0, 70), "Magazinwechsel", 22, DIM, HORIZONTAL_ALIGNMENT_CENTER)
-	elif gn.n == 0: txt(c + Vector2(0, 70), "Leer" if gn.mags == 0 else "Nachladen", 24, WARN, HORIZONTAL_ALIGNMENT_CENTER)
+	if des: pass
+	elif p.reload_t > 0: txt(c + Vector2(0, 70), "Magazinwechsel", 22, DIM, HORIZONTAL_ALIGNMENT_CENTER)
+	elif p.gun().n == 0: txt(c + Vector2(0, 70), "Leer" if p.gun().mags == 0 else "Nachladen", 24, WARN, HORIZONTAL_ALIGNMENT_CENTER)
 	if sub_t > 0.0:
 		var a := clampf(sub_t * 2.0, 0, 1); var w := F.get_string_size(subs, HORIZONTAL_ALIGNMENT_LEFT, -1, 27).x; var yy := s.end.y - 24.0
 		draw.draw_rect(Rect2(c.x - w * 0.5 - 14, yy - 28, w + 28, 38), Color(0, 0, 0, 0.45 * a)); txt(Vector2(c.x, yy), subs, 27, Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER, FM)
+	if btn.has("art_kind"): _kind_switch(btn.art_kind)
 	if touch: _paint_touch()
 	else:
-		if menu_t > 0.0: for i in Team.MENU.size(): txt(Vector2(s.position.x, s.end.y - 310 + i * 30), "%d  %s" % [(i + 1) % 10, g.team.label(i)], 24, INK)
+		if menu_t > 0.0: for i in Team.MENU.size(): if g.war == null or Team.MENU[i][0] != "less": txt(Vector2(s.position.x, s.end.y - 310 + i * 30), "%d  %s" % [(i + 1) % 10, g.team.label(i)], 24, INK)
 		var h := ""
 		if not g.use.is_empty(): h = "E halten: " + String(g.use.t).capitalize()
 		elif g.door_use: h = "E öffnen/schließen   V spähen   B rammen   K sprengen"
@@ -398,6 +428,7 @@ func _paint_touch() -> void:
 	for k in btn:
 		var q: Dictionary = btn[k]; var dn: bool = fingers.values().has(k) or (k == "fire" and g.player.fire_held); var on: bool = q.get("on", false); var a := 0.30 if q.get("off", false) else 0.92
 		var hotk: bool = k in ["use", "d_open", "d_peek", "d_ram"]
+		if k == "art_kind": continue # drawn on its own, with or without fingers
 		if q.has("box"):
 			draw.draw_rect(q.box, Color(0.03, 0.045, 0.06, 0.78)); if on: draw.draw_rect(q.box, Color(AMB, 0.22))
 			draw.draw_rect(q.box, Color(AMB if on else INK, 0.7 if on else 0.28), false, 2.0); txt(q.c + Vector2(0, 8), q.t, 23, Color(INK, 0.38 if q.off else 0.95), HORIZONTAL_ALIGNMENT_CENTER); continue
@@ -408,7 +439,7 @@ func _paint_touch() -> void:
 		if q.has("l"): txt(q.c + Vector2(0, q.r + 24), q.l, 20, INK, HORIZONTAL_ALIGNMENT_CENTER)
 		if q.has("n"): txt(q.c + Vector2(q.r * 0.72, q.r * 0.9), q.n, 22, Color(INK, a), HORIZONTAL_ALIGNMENT_CENTER)
 	if btn.has("zoom_in"): # what the two pairs turn
-		for q in [["zoom_in", "%d×" % int(g.player.W.rifle.zoom)], ["elev_up", "Höhe " + _num(g.player.elev)]]: txt(Vector2(btn[q[0]].c.x - 81, btn[q[0]].c.y + 8), q[1], 22, INK, HORIZONTAL_ALIGNMENT_CENTER)
+		for q in [["zoom_in", "%d×" % int(g.player.W.rifle.zoom)], ["elev_up", "Höhe " + _num(g.player.elev)]]: if btn.has(q[0]): txt(Vector2(btn[q[0]].c.x - 81, btn[q[0]].c.y + 8), q[1], 22, INK, HORIZONTAL_ALIGNMENT_CENTER)
 
 func _icon(i: String, c: Vector2, r: float, col: Color) -> void:
 	var w := maxf(2.5, r * 0.11); var L := func(a: Array, cl := false):
@@ -453,6 +484,15 @@ func _icon(i: String, c: Vector2, r: float, col: Color) -> void:
 		"press": # a finger on something
 			draw.draw_arc(c + Vector2(-0.1, -0.35) * r, r * 0.5, PI * 0.85, TAU + PI * 0.15, 24, col, w, true)
 			P.call([[-0.27, -0.35], [-0.1, -0.52], [0.07, -0.35], [0.07, 0.12], [0.62, 0.26], [0.72, 0.5], [0.52, 0.98], [-0.2, 0.98], [-0.62, 0.42], [-0.5, 0.28], [-0.27, 0.42]])
+		"des": # a laser box on three legs, with its beam
+			P.call([[-0.78, -0.62], [0.16, -0.62], [0.16, -0.06], [-0.78, -0.06]]); P.call([[0.16, -0.5], [0.34, -0.5], [0.34, -0.18], [0.16, -0.18]])
+			for q in [-0.78, -0.3, 0.2]: L.call([[-0.3, -0.06], [q, 0.92]])
+			for q in [0.48, 0.74, 1.0]: draw.draw_line(c + Vector2(q, -0.34) * r, c + Vector2(q + 0.14, -0.34) * r, col, w, true)
+		"frag": # hand grenade: body, fuse, spoon and ring
+			draw.draw_circle(c + Vector2(-0.04, 0.3) * r, r * 0.6, col); P.call([[-0.24, -0.55], [0.18, -0.55], [0.18, -0.22], [-0.24, -0.22]]); L.call([[0.18, -0.52], [0.56, -0.36], [0.66, 0.18]]); draw.draw_arc(c + Vector2(-0.48, -0.6) * r, r * 0.22, 0, TAU, 20, col, w * 0.8, true)
+		"shell": # coming down nose first
+			P.call([[0, 1.0], [0.3, 0.6], [0.34, -0.18], [-0.34, -0.18], [-0.3, 0.6]]); P.call([[-0.16, -0.18], [0.16, -0.18], [0.5, -0.56], [-0.5, -0.56]])
+			for q in [[-0.4, -1.0, -0.72], [0.0, -1.15, -0.72], [0.4, -1.0, -0.72]]: draw.draw_line(c + Vector2(q[0], q[1]) * r, c + Vector2(q[0], q[2]) * r, col, w, true)
 		"plus": L.call([[-0.7, 0], [0.7, 0]]); L.call([[0, -0.7], [0, 0.7]])
 		"minus": L.call([[-0.7, 0], [0.7, 0]])
 		"range": L.call([[-0.95, -0.35], [-0.95, -0.75], [-0.55, -0.75]]); L.call([[0.95, -0.35], [0.95, -0.75], [0.55, -0.75]]); L.call([[-0.95, 0.35], [-0.95, 0.75], [-0.55, 0.75]]); L.call([[0.95, 0.35], [0.95, 0.75], [0.55, 0.75]]); draw.draw_arc(c, r * 0.3, 0, TAU, 20, col, w, true); draw.draw_circle(c, w * 0.8, col)
@@ -465,3 +505,111 @@ func _icon(i: String, c: Vector2, r: float, col: Color) -> void:
 		"charge": P.call([[-0.3, -0.75], [0.3, -0.75], [0.3, 0.75], [-0.3, 0.75]]); L.call([[0.3, -0.35], [0.62, -0.55], [0.78, -0.2], [1.0, -0.4]]); L.call([[-0.5, -0.2], [-0.85, -0.32]]); L.call([[-0.5, 0.15], [-0.9, 0.15]]); L.call([[-0.5, 0.5], [-0.85, 0.62]])
 		"ram": P.call([[-0.95, -0.24], [0.25, -0.24], [0.25, -0.42], [0.5, -0.42], [0.5, 0.42], [0.25, 0.42], [0.25, 0.24], [-0.95, 0.24]]); L.call([[-0.6, -0.24], [-0.6, -0.55], [-0.2, -0.55], [-0.2, -0.24]]); L.call([[0.72, -0.5], [0.95, -0.72]]); L.call([[0.76, 0], [1.05, 0]]); L.call([[0.72, 0.5], [0.95, 0.72]])
 		"hand": draw.draw_arc(c + Vector2(-0.36, 0.1) * r, r * 0.42, 0, TAU, 30, col, w * 1.3, true); draw.draw_arc(c + Vector2(0.36, 0.1) * r, r * 0.42, 0, TAU, 30, col, w * 1.3, true); L.call([[-0.36, -0.32], [-0.2, -0.62], [0.2, -0.62], [0.36, -0.32]])
+
+# ---------- war ----------
+## the buttons of the field instead of those of a police raid
+func _war_layout(s: Rect2, e: Vector2) -> void:
+	var p := g.player; var a: Artillery = g.art
+	for k in ["shout", "taser", "torch", "nv", "mask", "gas", "bang"]: btn.erase(k)
+	var left: int = a.he if a.kind == "he" else a.smoke
+	btn["prone"] = {"c": Vector2(e.x - 58, e.y - 306), "r": 40.0, "i": "prone", "on": p.prone}
+	btn["bang"] = {"c": Vector2(e.x - 212, e.y - 308), "r": 40.0, "i": "frag", "n": str(p.frags), "off": p.frags == 0}
+	btn["swap"] = {"c": Vector2(e.x - 58, e.y - 424), "r": 36.0, "i": "swap"}
+	var at: int = p.slots.find(p.cur)
+	if p.cur != "des" and at >= 0: btn.swap["l"] = {"rifle": "GEWEHR", "smg": "MP", "pistol": "PISTOLE"}.get(p.slots[(at + 1) % 3], "")
+	btn["des"] = {"c": Vector2(e.x - 168, e.y - 414), "r": 42.0, "i": "des", "on": p.cur == "des", "n": str(left), "off": left == 0}
+	btn["gas"] = {"c": Vector2(e.x - 280, e.y - 412), "r": 36.0, "i": "gas", "n": str(p.smokes), "off": p.smokes == 0}
+	if p.cur == "des":
+		btn.erase("reload")
+		var bx := Rect2(e.x - 300, e.y - 536, 270, 56); btn["art_kind"] = {"c": bx.get_center(), "r": 0.0, "i": "", "box": bx}
+	# the long rifle at the eye: like on a precision mission, but the turret sets itself
+	if p.long_gun() and p.ads_k > 0.8:
+		for k in ["swap", "run", "fire2", "des", "bang", "gas"]: btn.erase(k)
+		var top: float = s.position.y + 172.0
+		btn["zoom_out"] = {"c": Vector2(e.x - 220, top), "r": 38.0, "i": "minus"}; btn["zoom_in"] = {"c": Vector2(e.x - 58, top), "r": 38.0, "i": "plus"}
+		btn["measure"] = {"c": Vector2(s.position.x + 286, s.position.y + 270), "r": 48.0, "i": "range", "l": "MESSEN", "on": p.measuring > 0.0}
+		btn["breath"] = {"c": Vector2(s.position.x + 96, s.position.y + 270), "r": 56.0, "i": "breath", "on": p.hold_b, "l": "LUFT ANHALTEN", "p": p.breath if p.breath < 1.0 else 0.0}
+	elif p.hold_b and not fingers.values().has("breath"): p.hold_b = false
+
+## keys that mean something else in the field; true = dealt with
+func _war_key(k: Key) -> bool:
+	var p := g.player
+	match k:
+		KEY_4: p.act("des")
+		KEY_Z: p.act("prone")
+		KEY_B:
+			if p.cur == "des": p.act("art_kind")
+			elif p.long_gun(): p.measure()
+			else: return false
+		KEY_F, KEY_T, KEY_N, KEY_M: pass
+		_: return false
+	return true
+
+## HE or smoke, and how many calls are left of each
+func _kind_switch(q: Dictionary) -> void:
+	var a: Artillery = g.art; var bx: Rect2 = q.box; var w := bx.size.x * 0.5
+	draw.draw_rect(bx, Color(0.03, 0.045, 0.06, 0.72))
+	for i in 2:
+		var on: bool = a.kind == ["he", "smoke"][i]; var n: int = [a.he, a.smoke][i]; var r := Rect2(bx.position + Vector2(i * w, 0), Vector2(w, bx.size.y))
+		if on: draw.draw_rect(r, Color(AMB, 0.26)); draw.draw_rect(r.grow(-1.0), AMB, false, 2.0)
+		txt(r.get_center() + Vector2(0, 8), "%s %d" % [["SPRENG", "RAUCH"][i], n], 24, Color(AMB if on else INK, 0.4 if n == 0 else 0.95), HORIZONTAL_ALIGNMENT_CENTER)
+	draw.draw_rect(bx, Color(INK, 0.3), false, 2.0)
+
+## the glass of the laser designator: ring, ticks, a thin cross, and what the battery says
+func _reticle(c: Vector2) -> void:
+	var a: Artillery = g.art; var col := Color(AMB, 0.92); var shade := Color(0, 0, 0, 0.5)
+	for q in [[shade, 3.6], [col, 1.6]]:
+		draw.draw_arc(c, 62.0, 0, TAU, 72, q[0], q[1], true)
+		for i in 24: var d := Vector2.from_angle(i * TAU / 24.0); draw.draw_line(c + d * 62.0, c + d * (50.0 if i % 6 == 0 else 57.0), q[0], q[1], true)
+		for i in 4: var d := Vector2.from_angle(i * PI / 2); draw.draw_line(c + d * 9.0, c + d * 46.0, q[0], q[1] * 0.7, true); draw.draw_line(c + d * 62.0, c + d * 92.0, q[0], q[1], true)
+	draw.draw_circle(c, 2.0, col)
+	draw.draw_arc(c, 73.0, 0, TAU, 72, Color(0, 0, 0, 0.35), 8.0, true)
+	var lock := clampf(a.lock, 0.0, 1.0)
+	if lock > 0.0: draw.draw_arc(c, 73.0, -PI / 2, -PI / 2 + TAU * lock, 72, col, 6.0, true)
+	var t := "Laser halten"; var tc := INK
+	if a.state == "fire": t = "Einschlag in %d s" % ceili(a.eta) if a.eta >= 0.0 else "Feuer liegt"; tc = AMB
+	elif a.state == "wait" or a.cool > 0.0: t = "Bereit in " + _clock(ceilf(a.cool)); tc = DIM
+	elif (a.he if a.kind == "he" else a.smoke) <= 0: t = "Keine Aufträge mehr"; tc = WARN
+	elif a.too_near: t = "Zu nah an eigenen Leuten"; tc = WARN
+	elif a.dist < 0.0: t = "Zu weit"; tc = WARN
+	elif lock >= 1.0: t = "Ziel erfasst"; tc = AMB
+	txt(c + Vector2(0, 120), "– m" if a.dist < 0.0 else "%d m" % a.dist, 26, AMB, HORIZONTAL_ALIGNMENT_CENTER, FM)
+	txt(c + Vector2(0, 152), t, 27, tc, HORIZONTAL_ALIGNMENT_CENTER)
+
+## direction on the screen of a place in the world (up = ahead)
+func _toward(at: Vector3) -> float:
+	var p := g.player; return -PI / 2 - angle_difference(p.yaw, atan2(-(at.x - p.position.x), -(at.z - p.position.z)))
+
+func _paint_war(c: Vector2, s: Rect2) -> void:
+	var p := g.player; var aim: Array = g.war.aim_point()
+	_marker([] if p.cur == "des" else aim, c, s); _compass(c, s, aim)
+	# a sniper takes aim at you: an arc towards him, from amber to red, then the shot
+	for q in g.war.glints:
+		var k := clampf(q.k, 0.0, 1.0); var an := _toward(q.pos); var beat := 0.5 + 0.5 * sin(g.time * (9.0 + 9.0 * k)); var col := AMB.lerp(WARN, k)
+		draw.draw_arc(c, 168.0, an - 0.22, an + 0.22, 20, Color(0, 0, 0, 0.45), 15.0 + 6.0 * k, true)
+		draw.draw_arc(c, 168.0, an - 0.20, an + 0.20, 20, Color(col, 0.65 + 0.35 * beat), 8.0 + 6.0 * k + 3.0 * beat * k, true)
+	if not g.war.glints.is_empty(): txt(c + Vector2(0, -200), "SCHARFSCHÜTZE", 28, AMB.lerp(WARN, g.war.glints.map(func(q): return q.k).max()), HORIZONTAL_ALIGNMENT_CENTER)
+	# grenades and shells close by
+	for q in g.war.dangers:
+		var an := _toward(q.pos); var d := Vector2.from_angle(an); var n := d.orthogonal(); var at := c + d * 236.0
+		var beat := sin(TAU * 3.5 * log(maxf(q.t, 0.0) + 0.4)) > -0.25 # quicker and quicker
+		var col := Color(WARN, 1.0 if beat else 0.3)
+		draw.draw_circle(at, 30.0, Color(0.08, 0.01, 0.01, 0.6)); draw.draw_arc(at, 30.0, 0, TAU, 40, col, 2.5, true)
+		_icon("shell" if q.k == "art" else "frag", at, 19.0, col)
+		draw.draw_colored_polygon(PackedVector2Array([at + d * 52.0, at + d * 35.0 + n * 12.0, at + d * 35.0 - n * 12.0]), col)
+		txt(at + Vector2(0, 52), "%d m" % Sniper.flat(p.position, q.pos), 22, WARN, HORIZONTAL_ALIGNMENT_CENTER)
+
+## a small strip: where north is, and the way to the goal
+func _compass(c: Vector2, s: Rect2, aim: Array) -> void:
+	var p := g.player; var head := -rad_to_deg(p.yaw); const HALF := 150.0; const SPAN := 75.0; var y := s.position.y + 4.0
+	draw.draw_rect(Rect2(c.x - HALF - 8, y, HALF * 2 + 16, 30), Color(0.02, 0.03, 0.04, 0.42))
+	for i in 24:
+		var d := wrapf(i * 15.0 - head, -180.0, 180.0)
+		if absf(d) > SPAN: continue
+		var x := c.x + d / SPAN * HALF; var a := 0.75 * clampf((SPAN - absf(d)) / 20.0, 0.25, 1.0)
+		if i % 6 == 0: txt(Vector2(x, y + 22), ["N", "O", "S", "W"][i / 6], 21, Color(AMB if i == 0 else INK, a), HORIZONTAL_ALIGNMENT_CENTER)
+		else: draw.draw_line(Vector2(x, y + 10), Vector2(x, y + 20), Color(INK, a * 0.55), 1.5)
+	draw.draw_line(Vector2(c.x, y + 25), Vector2(c.x, y + 32), INK, 2.0)
+	if aim.is_empty(): return
+	var to: Vector3 = aim[0] - p.position; var d := clampf(wrapf(rad_to_deg(atan2(to.x, -to.z)) - head, -180.0, 180.0), -SPAN, SPAN); var o := Vector2(c.x + d / SPAN * HALF, y + 32)
+	draw.draw_colored_polygon(PackedVector2Array([o + Vector2(0, -5), o + Vector2(6, 2), o + Vector2(0, 9), o + Vector2(-6, 2)]), AMB)

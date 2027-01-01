@@ -64,6 +64,7 @@ func _init(r: Node3D, model: String, w: Dictionary, slot: String) -> void:
 	var h := v(w.hand); var stock := Transform3D(Basis(Vector3.RIGHT, -0.262), Vector3(0, -0.052, 0.046) if small else Vector3(0, h.y - 0.016, h.z - 0.062)); var f := v(w.fore)
 	home.R = FpHand.at("grip", stock); home.L = FpHand.at("fore_pistol", stock) if small else FpHand.at("fore", Transform3D(Basis.IDENTITY, Vector3(0, f.y + 0.079, f.z - 0.06)))
 	home.lp = "fore_pistol" if small else "fore"
+	if model == "designator": home.lp = "mag"; home.R = palm(h, Vector3(-0.15, 0.62, -0.78), Vector3(1, 0.1, 0)); home.L = palm(f, Vector3(0.15, 0.62, -0.78), Vector3(-1, 0.1, 0)) # like field glasses
 	var m: Dictionary = d.get("mag", {}); var g: Vector3 = v(m.get("grab", [-0.01, -0.12, -0.09])); g.x = v(m.get("well", [0, 0, 0])).x
 	_hold_mag = FpHand.at("mag", Transform3D(Basis.IDENTITY if g.y < 0.03 else Basis(Vector3.BACK, -1.25) * Basis(Vector3.RIGHT, PI * 0.5), g)) # one that lies flat on top is taken from above
 	_rear = g.z > 0.1 and not small; _top = g.y >= 0.03
@@ -117,7 +118,7 @@ func _mag_at(k: float) -> Transform3D:
 func tick(dt: float, trigger: bool, aiming: bool, reload_u: float) -> void:
 	ev.clear(); _shot += dt; _sel = move_toward(_sel, 0.0, dt * 3.0)
 	_trig = move_toward(_trig, 1.0 if trigger else 0.0, dt * (22.0 if trigger else 12.0))
-	hands.R = [home.R, "trigger_in" if trigger or aiming else "trigger_out"]; hands.L = [home.L, home.lp]
+	hands.R = [home.R, "mag" if home.lp == "mag" else "trigger_in" if trigger or aiming else "trigger_out"]; hands.L = [home.L, home.lp]
 	if reload_u >= 0.0 and _u >= 0.0:
 		_u = reload_u
 		match kind:

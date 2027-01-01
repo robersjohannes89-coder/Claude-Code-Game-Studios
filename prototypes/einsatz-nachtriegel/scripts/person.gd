@@ -12,6 +12,10 @@ const LOOK := {
 	"officer": {"suit": "sweater_suit", "skin": "skin_b", "shoes": "shoes02", "hair": "", "tint": Vector3(0.20, 0.25, 0.36)},
 	"guard": {"suit": "guard_suit", "skin": "skin_a", "shoes": "shoes01", "hair": "hair_guard", "tint": Vector3(0.42, 0.42, 0.46)},
 	"shooter": {"suit": "shooter_suit", "skin": "skin_b", "shoes": "shoes02", "hair": "", "tint": Vector3(0.6, 0.6, 0.6)},
+	"soldat_a": {"suit": "soldat_a_suit", "kit": "soldat_a_kit", "skin": "skin_soldat_a", "shoes": "boots", "hair": "", "tint": Vector3(1, 1, 1)},
+	"soldat_b": {"suit": "soldat_b_suit", "kit": "soldat_b_kit", "skin": "skin_soldat_b", "shoes": "boots", "hair": "", "tint": Vector3(1, 1, 1)},
+	"offizier": {"suit": "offizier_suit", "kit": "offizier_kit", "skin": "skin_offizier", "shoes": "boots", "hair": "", "tint": Vector3(1, 1, 1)},
+	"kamerad": {"suit": "kamerad_suit", "kit": "kamerad_kit", "skin": "skin_kamerad", "shoes": "boots", "hair": "", "tint": Vector3(1, 1, 1)},
 	"heavy": {"suit": "heavy_suit", "skin": "skin_b", "shoes": "shoes02", "hair": "", "tint": Vector3(0.6, 0.6, 0.6)},
 	"hostage_f": {"suit": "hostage_f_suit", "skin": "skin_f", "shoes": "shoes04", "hair": "hair_f", "tint": Vector3(1, 1, 1)},
 	"hostage_m": {"suit": "hostage_m_suit", "skin": "skin_a", "shoes": "shoes02", "hair": "hair_m", "tint": Vector3(1, 1, 1)},
@@ -72,8 +76,9 @@ func setup(k: String, wpn := "") -> void:
 			var m: Material
 			match nm:
 				"suit":
-					m = pmat("suit", L.suit + ".jpg", L.suit + "_n.jpg" if k != "hostage_m" else "", 1.0, 0.0, k)
+					m = pmat("suit", L.suit + ".jpg", L.suit + "_n.jpg" if not k in ["hostage_m", "offizier"] else "", 1.0, 0.0, k)
 					(m as ShaderMaterial).set_shader_parameter("tint", L.tint)
+				"kit": m = pmat("suit", L.kit + ".jpg", L.kit + "_n.jpg", 1.0, 0.0, k)
 				"skin": m = pmat("dynamic", L.skin + ".jpg", "", 0.72, 1.0)
 				"shoes": m = pmat("dynamic", L.shoes + ".jpg", "", 0.7)
 				"eyes": m = pmat("dynamic", "eyes.jpg", "", 0.12)
@@ -98,7 +103,7 @@ func setup(k: String, wpn := "") -> void:
 		muzzle = Vector3(0, 0.03, -0.14) if pistol else Vector3(0, 0.03, TIPS.get(wpn, -0.55))
 	_cur = _want(); apply(0.0)
 
-const TIPS := {"mp": -0.43, "shotgun": -0.6, "kompakt": -0.45, "bullpup": -0.42, "kampf": -0.58, "pdw": -0.29, "ostgewehr": -0.56, "autoflinte": -0.62, "mp45": -0.32, "mg": -0.66}
+const TIPS := {"mp": -0.43, "shotgun": -0.6, "kompakt": -0.45, "bullpup": -0.42, "kampf": -0.58, "pdw": -0.29, "ostgewehr": -0.56, "autoflinte": -0.62, "mp45": -0.32, "mg": -0.66, "sr": -0.82}
 var short := false            ## the front hand sits close to the grip
 
 ## puts a finished weapon into the hands

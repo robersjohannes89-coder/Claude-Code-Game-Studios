@@ -15,19 +15,23 @@ static var sun := Vector3.ZERO     ## towards the sun
 static var sun_col := Vector3.ZERO
 static var _off_tint := Vector3(0.77, 1.02, 1.57)
 static var _vis: PackedFloat32Array ## how much of the sun reaches a place, on the probe grid
+static var dir := "res://assets/level/" ## dev: another place for a level still in the making
+## numbers come as a list or, on the large map, as base64 of floats
+static func f32(d: Dictionary, k: String) -> PackedFloat32Array:
+	return Marshalls.base64_to_raw(d[k + "64"]).to_float32_array() if d.has(k + "64") else PackedFloat32Array(d.get(k, []))
 static func load_level(n := "villa", evening := false) -> void:
 	if level_name == n and gold == evening: return
 	level_name = n; gold = evening; _rooms_of = ""
 	for k in _mats.keys(): if String(k).left(2) in ["L_", "V_"]: _mats.erase(k)
-	level = JSON.parse_string(FileAccess.get_file_as_string("res://assets/level/%s.json" % n))
-	if gold: level.merge(JSON.parse_string(FileAccess.get_file_as_string("res://assets/level/%s_gold.json" % n)), true)
-	_p = level.probes; var su: Dictionary = level.get("sun", {}); _vis = PackedFloat32Array(su.get("vis", []))
+	level = JSON.parse_string(FileAccess.get_file_as_string(dir + "%s.json" % n))
+	if gold: level.merge(JSON.parse_string(FileAccess.get_file_as_string(dir + "%s_gold.json" % n)), true)
+	_p = level.probes; var su: Dictionary = level.get("sun", {}); _vis = f32(su, "vis")
 	sun = Vector3(su.dir[0], su.dir[1], su.dir[2]) if gold else Vector3.UP; sun_col = Vector3(su.col[0], su.col[1], su.col[2]) if gold else Vector3.ZERO; if level.has("off_tint"): _off_tint = Vector3(level.off_tint[0], level.off_tint[1], level.off_tint[2])
 	RenderingServer.global_shader_parameter_set("sun_dir", sun); RenderingServer.global_shader_parameter_set("sun_col", sun_col); RenderingServer.global_shader_parameter_set("off_tint", _off_tint); RenderingServer.global_shader_parameter_set("rain", 0.0 if gold or n in DRY else 1.0)
 	var gp: Dictionary = level.get("gap", {}); gap_z = gp.get("z", 0.0); gap = gp.get("len", 0.0)
 	_far = level.get("far", {}); _fh = PackedFloat32Array(_far.get("h", []))
-	_off = PackedFloat32Array(_p.get("off", [])); _make_dim()
-	_probe = PackedFloat32Array(_p.rgb); _h = PackedFloat32Array(level.height.h) if level.has("height") else PackedFloat32Array()
+	_off = f32(_p, "off"); _make_dim()
+	_probe = f32(_p, "rgb"); _index(); _h = f32(level.height, "h") if level.has("height") else PackedFloat32Array()
 
 ## A valley between two blocks (sniper maps): baked grids are folded, they skip it.
 static var gap_z := 0.0            ## where the north block ends
@@ -69,17 +73,17 @@ static func light_lamps(states: Array) -> void:
 ## the ceiling as every shiny surface sees it: one picture with all burning lamps, one that tells the rooms apart
 static var _ceil: ImageTexture
 static func _ceiling(states: Array) -> void:
-	var G: Array = level.get("grid", [104, 110]); var w := float(G[0]) * 0.25; var h := float(G[1]) * 0.25; var im := Image.create(int(w * 10.0), int(h * 10.0), false, Image.FORMAT_RGBA8); im.fill(Color.BLACK)
+	var G: Array = level.get("grid", [104, 110]); var w := float(G[0]) * 0.25; var h := float(G[1]) * 0.25; var S := 4.0 if level.has("blocked") else 10.0; var im := Image.create(int(w * S), int(h * S), false, Image.FORMAT_RGBA8); im.fill(Color.BLACK)
 	var ls: Array = level.get("lamps", [])
 	for i in ls.size():
 		if (i < states.size() and not states[i]) or ls[i].a[1] < 1.9: continue
 		var a: Array = ls[i].a; var b: Array = ls[i].b; var l := light_at(Vector3((a[0] + b[0]) * 0.5, a[1] * 0.5, (a[2] + b[2]) * 0.5)); var m := maxf(0.001, maxf(l.x, maxf(l.y, l.z)))
-		im.fill_rect(Rect2i(int((a[0] + 3.0) * 10.0), int(a[2] * 10.0), maxi(1, roundi((b[0] - a[0]) * 10.0)), maxi(1, roundi((b[2] - a[2]) * 10.0))), Color(l.x / m, l.y / m, l.z / m))
+		im.fill_rect(Rect2i(int((a[0] + 3.0) * S), int(a[2] * S), maxi(1, roundi((b[0] - a[0]) * S)), maxi(1, roundi((b[2] - a[2]) * S))), Color(l.x / m, l.y / m, l.z / m))
 	im.generate_mipmaps(); _ceil = ImageTexture.create_from_image(im); RenderingServer.global_shader_parameter_set("ceil_tex", _ceil)
 	RenderingServer.global_shader_parameter_set("ceil_rect", Vector4(-3.0, 0.0, 1.0 / w, 1.0 / h)); RenderingServer.global_shader_parameter_set("ceil_h", float(level.get("h", 2.9)) - 0.05)
 	if _rooms_of == level_name: return
-	_rooms_of = level_name; var q := Image.create(int(w * 10.0), int(h * 10.0), false, Image.FORMAT_R8); q.fill(Color.BLACK); var n := 0
-	for k in level.rooms: n += 1; if level.rooms[k].has("rect"): var r: Array = level.rooms[k].rect; q.fill_rect(Rect2i(roundi((r[0] + 3.0) * 10.0), roundi(r[1] * 10.0), roundi((r[2] - r[0]) * 10.0), roundi((r[3] - r[1]) * 10.0)), Color(n * 4.0 / 255.0, 0, 0))
+	_rooms_of = level_name; var q := Image.create(int(w * S), int(h * S), false, Image.FORMAT_R8); q.fill(Color.BLACK); var n := 0
+	for k in level.rooms: n += 1; if level.rooms[k].has("rect"): var r: Array = level.rooms[k].rect; q.fill_rect(Rect2i(roundi((r[0] + 3.0) * S), roundi(r[1] * S), roundi((r[2] - r[0]) * S), roundi((r[3] - r[1]) * S)), Color(n * 4.0 / 255.0, 0, 0))
 	_room = ImageTexture.create_from_image(q); RenderingServer.global_shader_parameter_set("room_tex", _room)
 static var _rooms_of := ""
 static var _room: ImageTexture
@@ -103,8 +107,29 @@ static func ground(p: Vector3) -> float:
 	var H: Dictionary = level.height; var fx := clampf(p.x - H.x0, 0, H.nx - 1.001); var fz := clampf(fold(p.z) - H.z0, 0, H.nz - 1.001); var x := int(fx); var z := int(fz); fx -= x; fz -= z; var n := int(H.nx); var i := z * n + x
 	return lerpf(lerpf(_h[i], _h[i + 1], fx), lerpf(_h[i + n], _h[i + n + 1], fx), fz)
 static func in_grass(p: Vector3) -> bool:
-	for r in level.get("grass", []): if p.x > r[0] and p.x < r[2] and p.z > r[1] and p.z < r[3]: return true
+	for r in _grass.get(_tile(p.x, p.z), []): if p.x > r[0] and p.x < r[2] and p.z > r[1] and p.z < r[3]: return true
 	return false
+## thick undergrowth
+static func in_bush(p: Vector3) -> bool:
+	for r in _bush.get(_tile(p.x, p.z), []): if Vector2(p.x - r[0], p.z - r[1]).length() < r[2]: return true
+	return false
+## rooms, grass and bushes by tiles of 8 m, so that a question costs the same on a large map
+static var _rooms := {}
+static var _grass := {}
+static var _bush := {}
+static func _tile(x: float, z: float) -> Vector2i: return Vector2i(floori(x / 8.0), floori(z / 8.0))
+static func _put(d: Dictionary, r: Array, v) -> void:
+	var a := _tile(r[0], r[1]); var b := _tile(r[2], r[3])
+	for x in range(a.x, b.x + 1): for z in range(a.y, b.y + 1): var k := Vector2i(x, z); if not d.has(k): d[k] = []
+	for x in range(a.x, b.x + 1): for z in range(a.y, b.y + 1): d[Vector2i(x, z)].append(v)
+static func _index() -> void:
+	_rooms = {}; _grass = {}; _bush = {}
+	for k in level.get("rooms", {}): var r = level.rooms[k].get("rect"); if r: _put(_rooms, r, [k, r])
+	for r in level.get("grass", []): _put(_grass, r, r)
+	for r in level.get("bush", []): _put(_bush, [r[0] - r[2], r[1] - r[2], r[0] + r[2], r[1] + r[2]], r)
+static func room_at(p: Vector3) -> String:
+	for q in _rooms.get(_tile(p.x, p.z), []): var r: Array = q[1]; if p.x >= r[0] and p.x <= r[2] and p.z >= r[1] and p.z <= r[3]: return q[0]
+	return "aussen"
 
 ## Baked light (linear RGB) at a point, for things that move.
 static func light_at(p: Vector3) -> Vector3:
@@ -139,6 +164,8 @@ static func mat(name: String) -> Material:
 	if kind == "L_" or kind == "V_":
 		var d: Dictionary = level.mats[base]
 		m.shader = load("res://shaders/lightmapped.gdshader" if kind == "L_" else ("res://shaders/leaves.gdshader" if d.get("two", 0) else "res://shaders/vertexlit.gdshader"))
+		if d.has("shader"): m.shader = load("res://shaders/%s.gdshader" % d.shader) # the ground of the large map: four surfaces in one; houses from afar
+		for i in d.get("pics", []).size(): m.set_shader_parameter("a%d" % i, tex(d.pics[i] + "_a.jpg")); m.set_shader_parameter("n%d" % i, tex(d.pics[i] + "_n.png")); m.set_shader_parameter("t%d" % i, Vector3(d.tints[i][0], d.tints[i][1], d.tints[i][2])); m.set_shader_parameter("rep", Vector4(d.rep[0], d.rep[1], d.rep[2], d.rep[3]))
 		_fill(m, d.tex, d.scale, Vector3(d.tint[0], d.tint[1], d.tint[2]), d.rough, d.metal)
 		m.set_shader_parameter("glow", d.glow * (0.5 if gold else 1.0))
 		m.set_shader_parameter("lum", d.get("lum", 0.0) * (0.12 if gold and d.tex == "city" else 1.0)); m.set_shader_parameter("dim", dim_tex); m.set_shader_parameter("lamps", lamp_tex); m.set_shader_parameter("dim_rect", Vector4(_p.x0 - _p.step * 0.5, _p.z0 - _p.step * 0.5, 1.0 / (_p.nx * _p.step), 1.0 / (_p.nz * _p.step)))
@@ -168,7 +195,9 @@ static func layer(m: ShaderMaterial, t: String) -> void:
 	var d: Dictionary = _lay[t]; var s: Array = d.soil; m.set_shader_parameter("soil", Vector4(s[0], s[1], s[2], s[3])); m.set_shader_parameter("outdoor", float(d.get("outdoor", 0)))
 	if d.has("under"): var u: Array = d.under; m.set_shader_parameter("tex_b", tex(u[0] + "_a.jpg")); m.set_shader_parameter("under", Vector4(u[1], u[3], u[4], u[5])); m.set_shader_parameter("under_tint", Vector3(u[2][0], u[2][1], u[2][2]))
 
-const DYN := {
+const DYN := {"gun_olive": ["gunmetal", 5.0, Vector3(0.150, 0.160, 0.105), 1.15, 0.0], "gun_crate": ["planks", 1.6, Vector3(1.05, 1.25, 1.05), 1.1, 0.0],
+	"gun_case": ["gunmetal", 4.0, Vector3(0.46, 0.29, 0.11), 0.8, 0.35], "gun_tarp": ["sleeve", 1.4, Vector3(0.215, 0.218, 0.155), 1.1, 0.0], "flag": ["sleeve", 1.2, Vector3(3.3, 3.3, 3.2), 1.0, 0.0],
+	
 # weapons: scans of phosphated steel, bare steel, grained plastic, rubber and oiled walnut
 	"gun_metal": ["gunmetal", 7.0, Vector3(0.105, 0.107, 0.114), 1.0, 0.85], "gun_dark": ["gunpoly", 7.0, Vector3(0.016, 0.016, 0.017), 1.2, 0.0],
 	"gun_poly": ["gunpoly", 9.0, Vector3(0.056, 0.056, 0.059), 1.0, 0.0], "rubber": ["gunrubber", 7.0, Vector3(0.036, 0.035, 0.034), 1.2, 0.0],
@@ -213,15 +242,17 @@ static func set_bright(v: float) -> void:
 	_nv_env(_nv_on)
 
 ## evening: the eye opens wider where little sun gets in
-const EVE := {"hochhaus": 1.9, "klinik": 1.9, "lager": 1.9, "ubahn": 1.9, "jva": 1.9}
+const EVE := {"front": 1.36, "hochhaus": 1.9, "klinik": 1.9, "lager": 1.9, "ubahn": 1.9, "jva": 1.9}
+static var quality := 2 ## what the player has chosen: how thick and how far the small things stand
 static func _expo() -> float: return EVE.get(level_name, 1.25) if gold else 1.9
 static func make_env() -> WorldEnvironment:
 	var w := WorldEnvironment.new(); var e := Environment.new()
-	var sk := ShaderMaterial.new(); sk.shader = load("res://shaders/%s.gdshader" % ("sky_gold" if gold else "sky")); var sy := Sky.new(); sy.sky_material = sk; sy.radiance_size = Sky.RADIANCE_SIZE_32; e.background_mode = Environment.BG_SKY; e.sky = sy; e.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED; e.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+	var sk := ShaderMaterial.new(); sk.shader = load("res://shaders/%s.gdshader" % (String(level.get("env", {}).get("sky", "sky_gold")) if gold else "sky")); var sy := Sky.new(); sy.sky_material = sk; sy.radiance_size = Sky.RADIANCE_SIZE_32; e.background_mode = Environment.BG_SKY; e.sky = sy; e.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED; e.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES; e.tonemap_exposure = _expo() * bright; _env = e; e.tonemap_white = 6.0
 	e.glow_enabled = true; e.glow_intensity = 0.55; e.glow_bloom = 0.04; e.glow_hdr_threshold = 1.1; e.glow_strength = 0.95
 	e.fog_enabled = true; e.fog_light_color = Color(0.05, 0.07, 0.10); e.fog_density = 0.0055 if level.has("height") or not level.get("yard", true) else 0.012; e.fog_sky_affect = 0.0
 	if gold: e.fog_light_color = Color(0.62, 0.40, 0.24); e.fog_density *= 0.55; e.fog_sun_scatter = 0.0
+	if level.has("env"): var v: Dictionary = level.env; e.fog_light_color = Color(v.fog[0], v.fog[1], v.fog[2]); e.fog_density = v.fog_density
 	if level.has("gap"): e.fog_density = 0.0008 if gold else 0.0013 # one has to see across the valley
 	_nv_env(false); w.environment = e
 	return w
@@ -245,8 +276,22 @@ static func make_torch() -> SpotLight3D:
 	return s
 
 ## Rooms as separate nodes (named after the room) so the game can hide what no open door shows.
+## dev: a bare room made of grey blocks, to watch one behaviour at a time (dev/bot.gd)
+static func _gray() -> Node3D:
+	var r := Node3D.new(); var m := StandardMaterial3D.new(); m.albedo_color = Color(0.75, 0.75, 0.74); var f := StandardMaterial3D.new(); f.albedo_color = Color(0.42, 0.43, 0.44)
+	var l := DirectionalLight3D.new(); l.rotation = Vector3(-0.9, 0.5, 0); l.shadow_enabled = true; r.add_child(l)
+	if level.has("height"): # dev: the land as it is
+		var H: Dictionary = level.height; var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var n := int(H.nx)
+		for z in int(H.nz): for x in n: st.add_vertex(Vector3(H.x0 + x, _h[z * n + x], H.z0 + z))
+		for z in int(H.nz) - 1: for x in n - 1: var i := z * n + x; for k in [i, i + 1, i + n, i + 1, i + n + 1, i + n]: st.add_index(k)
+		st.generate_normals(); var t := MeshInstance3D.new(); t.mesh = st.commit(); t.material_override = f; r.add_child(t)
+	for s in ([] if level.has("height") else [[-3, -0.1, 0, 37, 0.0, 40, "floor"]]) + level.solids:
+		var q := MeshInstance3D.new(); var b := BoxMesh.new(); b.size = Vector3(s[3] - s[0], s[4] - s[1], s[5] - s[2]); q.mesh = b; q.position = Vector3(s[0] + s[3], s[1] + s[4], s[2] + s[5]) * 0.5; q.material_override = f if s[6] == "floor" else m; r.add_child(q)
+	return r
+
 static func build_villa() -> Node3D:
-	var v: Node3D = (load("res://assets/level/%s.glb" % level_name) as PackedScene).instantiate()
+	if level.has("gray") or not dir.begins_with("res:"): return _gray()
+	var v: Node3D = (load(dir + "%s.glb" % level_name) as PackedScene).instantiate()
 	dress(v)
 	for g in level.glass:
 		var mi := MeshInstance3D.new(); var q := QuadMesh.new(); var a := Vector3(g[0], g[1], g[2]); var b := Vector3(g[3], g[4], g[5]); var d := b - a
@@ -255,4 +300,5 @@ static func build_villa() -> Node3D:
 		var m := ShaderMaterial.new(); m.shader = load("res://shaders/glass.gdshader"); if g.size() > 6 and g[6]: m.set_shader_parameter("dry", 1.0)
 		mi.material_override = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.name = "glass"
 		v.add_child(mi)
+	if FileAccess.file_exists("res://assets/level/%s_inst.json" % level_name): var sc := Scatter.new(); v.add_child(sc); sc.setup(level_name, [0.45, 0.8, 1.0][quality], [0.75, 0.9, 1.0][quality]); Scatter.tune(v)
 	return v

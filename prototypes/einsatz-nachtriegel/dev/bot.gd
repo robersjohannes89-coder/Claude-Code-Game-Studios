@@ -14,6 +14,7 @@ func _ready() -> void:
 				RenderingServer.render_loop_enabled = true
 			"shot":
 				for i in 2: await RenderingServer.frame_post_draw
+				print("DRAW %s calls=%d prims=%d" % [String(c[1]).get_file(), Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME), Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)])
 				get_viewport().get_texture().get_image().save_png(c[1])
 			"call": m.call(c[1])
 			"strip": await _strip(g, c)
@@ -54,6 +55,27 @@ func _ready() -> void:
 				for e in g.enemies: e.queue_free()
 				g.enemies.clear()
 			"tally": print("KINDS ", g.mission.map, " ", g.enemies.map(func(e): return "%s:%s:%s" % [e.info.kind, Enemy.S.keys()[e.st], e.tac if e.st == Enemy.S.FIGHT else "-"]), " guns ", g.props.guns.size(), " loose ", g.props.loose().size(), " choke ", snappedf(g.player.choke, 0.01), " mask ", g.player.masked, " nv ", g.player.nv, " lamps ", g.props.lamp_on.count(true), "/", g.props.lamp_on.size())
+			"ai": await _ai(m, c[1])
+			"warstub": GameAssets.dir = c[1] + "/"; War.file = c[1] + "/front_data.json"
+			"war": m.mission = Missions.wars()[c[1]] if int(c[1]) >= 0 else Missions.random_war(1); var t0 := Time.get_ticks_msec(); await m.play(); await get_tree().physics_frame; print("WAR up in %d ms, foes %d" % [Time.get_ticks_msec() - t0, m.game.enemies.size()])
+			"wput": _put(g, Vector3(c[1], 0, c[2])); g.player.yaw = deg_to_rad(c[3]); g.player.pitch = deg_to_rad(c[4]); g.hold_input = true; g.player.hp = 1e6; g.grace = c[5] if c.size() > 5 else 999.0
+			"wface": # stand in front of the first enemy of a kind or a role (or of a comrade) and look at him
+				var who: Node3D = null; for x in (g.team.mates if c[1] == "kamerad" else g.enemies): if who == null and (c[1] == "kamerad" or x.role == c[1] or x.kind == c[1]): who = x
+				if who: who.process_mode = Node.PROCESS_MODE_DISABLED; who.visible = true; var f := Vector3(sin(who.rotation.y), 0, cos(who.rotation.y)) * -1.0; _put(g, Game.on_ground(who.position + f * c[2])); g.player.yaw = atan2(f.x, f.z); g.player.pitch = deg_to_rad(c[3]); g.hold_input = true; g.player.hp = 1e6; g.grace = 999.0
+				else: print("WFACE nobody ", c[1])
+			"btns": # touch every button of the war by its place on the glass and say what it did
+				for k in c[1]:
+					if not g.hud.btn.has(k): print("P BTN %s missing" % k); continue
+					var a := [g.player.cur, g.player.frags, g.player.smokes, g.player.prone, g.player.crouched, g.art.kind, g.art.used, g.props.clouds.size() if "clouds" in g.props else 0]; var at: Vector2 = g.hud.btn[k].c if g.hud.btn[k].has("c") else g.hud.btn[k].rect.get_center() if g.hud.btn[k].has("rect") else Vector2.ZERO
+					_t(5, at, true); for i in 8: await get_tree().physics_frame
+					_t(5, at, false); for i in 70: await get_tree().physics_frame
+					print("P BTN %s %s -> %s" % [k, a, [g.player.cur, g.player.frags, g.player.smokes, g.player.prone, g.player.crouched, g.art.kind, g.art.used]])
+			"wact": g.player.act(c[1])
+			"blast": g.war.blast(Game.on_ground(Vector3(c[1], 0, c[2])), c[3], true)
+			"wsmoke": g.props.smoke(Game.on_ground(Vector3(c[1], 0, c[2])), 7.0, 42.0)
+			"supp": g.player.supp = c[1]
+			"warrun": await _warrun(g, float(c[1]), c.size() > 2 and int(c[2]) == 1, c.size() > 2 and int(c[2]) == 2)
+			"wart": await _wart(g, c[1])
 			"beh": await _beh(g, c[1], c[2], c[3])
 			"dep": g.snipe.depart = c[1]
 			"killkind": for e in g.enemies: if e.info.has(c[1]): e.damage(9.0, "head", Vector3(0, 0, -1)); break
@@ -232,10 +254,12 @@ func _auto(g: Game, limit: float, god := false) -> void:
 	var hot_t := 0.0; var block := 0.0; var lag := 0.0; var ahead := 0.0; var frames := 0.0
 	var dbg = null; var p := g.player; g.hold_input = true; var path := PackedVector3Array(); var pi_ := 0; var re := 0.0; var t0 := g.time; var opened := 0
 	var mp := p.position; var mt := g.time; var side := Vector2.ZERO; var side_t := 0.0 # caught on a corner: step aside
-	var lp := -9.0; var lp0 := -9.0; var foe_: Enemy = null
+	var lp := -9.0; var lp0 := -9.0; var foe_: Enemy = null; var stay := Vector3.INF
 	while not g.over and g.time - t0 < limit:
 		if g.time - lp > 6.0: lp = g.time; if g.time > 80.0 and foe_: print("STUCK st=%d meter=%.2f route=%s errand=%s fd=%.1f cd=%.1f " % [foe_.st, foe_.meter, foe_.route, foe_.errand, foe_.position.distance_to(p.position), g.shout_cd], "%s tac=%s sees=%s react=%.2f shots=%d lost=%.1f pose=%s vip=%s bangs=%d ads=%s stun=%.1f courage=%.2f tac_t=%.1f ang=%.3f cover=%s pos=%s hp=%.2f" % [foe_.info, foe_.tac, foe_.sees, foe_.react, foe_.shots_left, foe_.lost_t, foe_.pose, foe_.vip, p.bangs, p.ads, foe_.stun, foe_.courage, foe_.tac_t, p.aim_dir().angle_to(foe_.bone("chest") - p.cam.global_position), foe_.cover, foe_.position, foe_.hp])
 		if g.time - lp0 > 6.0 and g.goals_met and g.time > 100.0: print("OPEN guns=%s unrep=%s room=%s end=%.1f voice=%.1f" % [g.props.loose().map(func(q): return [q.kind, q.pos, q.node.global_position, g.room_at(q.pos), g.walkable(q.pos), g._free_pos(q.pos)]), g.unreported().map(func(q): return [q.kind, q.pos, g._free_pos(q.pos)]), g.room_at(p.position), g._end_t, g.voice_t])
+		if g.time - lp0 > 6.0 and g.time > 120.0 and g.door_use: print("DOOR %s open=%s ang=%.2f seg=%s path=%s near=%s" % [g.door_use.id, g.door_use.is_open(), g.door_use.get("angle") if g.door_use.get("angle") != null else -9.0, g.door_use.position, path, g.enemies.filter(func(e): return e.position.distance_to(p.position) < 2.5).map(func(e): return [e.position, e.st])])
+		if g.time - lp0 > 6.0 and g.time > 250.0 and g.time - mt > 2.0: print("JAM peek=%s walk=%s slides=%s tg? held=%s wall=%s" % [p.peek, g.walkable(p.position), range(p.get_slide_collision_count()).map(func(i): var c = p.get_slide_collision(i); return [c.get_collider(), c.get_normal()]), g.use_held, p.cur]); 
 		if g.time - lp0 > 6.0: lp0 = g.time; print("  t=%.0f pos=%s use=%s ut=%.2f door=%s foe=%s path=%d/%d mv=%s vel=%s hp=%.0f/%d en=%s" % [g.time, p.position, g.use.get("k", "-"), g.use_t, g.door_use.id if g.door_use else "-", str(dbg), pi_, path.size(), p.move_in, p.velocity, p.hp, p.armor, g.enemies.map(func(e): return str(e.st) + ("s" if e.stun > 0 else ""))])
 		if g.city and g.time - mt > 20.0 and int(g.time * 60) % 1200 == 0: print("HANG pick=%s jobs=%s use=%s held=%s over=%s end=%.1f unrep=%d" % [g.city.pick, g.city.jobs.map(func(j): return [j.id, j.type, j.st, j.hot, j.objs.map(func(o): return o.st), j.hosts.map(func(x): return [x.safe, x.dead]), j.foes.map(func(e): return e.st)]), g.use, g.use_held, g.over, g._end_t, g.unreported().size()])
 		await get_tree().physics_frame; re -= 1.0 / 60.0; frames += 1.0; if god: p.hp = 100.0; p.armor = 3; for k in p.guns: p.guns[k].mags = 4
@@ -283,7 +307,8 @@ func _auto(g: Game, limit: float, god := false) -> void:
 			if g.op == null: for e in g.enemies: if not e.done() and (g.mission.goals.has("clear") or e.vip): c.append(e.position)
 			for q in g.unreported(): c.append(q.pos)
 			if g.goals_met: for q in g.props.loose(): c.append(q.pos)
-			for q in c: if q.distance_to(p.position) < bd: bd = q.distance_to(p.position); tg = q
+			for q in c: var far: float = q.distance_to(p.position) - (8.0 if q.distance_to(stay) < 1.5 else 0.0); if far < bd: bd = far; tg = q # he keeps to what he has begun
+			stay = tg
 		if tg == Vector3.INF: p.move_in = Vector2.ZERO; continue
 		if not g.use.is_empty() and g.use.k != "none": g.use_held = true; p.move_in = Vector2.ZERO; continue
 		g.use_held = false
@@ -540,3 +565,193 @@ func _strip(g: Game, c: Array) -> void:
 		im.convert(Image.FORMAT_RGB8); if out == null: w = im.get_width(); h = im.get_height(); out = Image.create(w * int(c[2]), h * ceili(n / float(c[2])), false, Image.FORMAT_RGB8)
 		out.blit_rect(im, Rect2i(0, 0, w, h), Vector2i(i % int(c[2]) * w, i / int(c[2]) * h)); i += 1
 	RenderingServer.render_loop_enabled = true; g.player.fire_held = false; out.save_png(c[1]); print("STRIP ", c[1])
+
+# ---------- the field ----------
+func _put(g: Game, p: Vector3) -> void: var q := g.free_pos(p); g.player.position = q; g.player._pp = q; g.player._pc = q
+func _face(g: Game, at: Vector3) -> void: var v := at - g.player.cam.global_position; g.player.yaw = atan2(-v.x, -v.z); g.player.pitch = atan2(v.y, Vector2(v.x, v.z).length())
+## plays the attack like a careful beginner: guns, shells, cover, then the next jump
+func _warrun(g: Game, limit: float, god: bool, careful := false) -> void:
+	var mp := Vector3.ZERO; var mt := 0.0; var shy := 0.0; var ditch: Array = w_ditch(g) if careful else []; if careful: g.player.act("crouch")
+	g.hold_input = true; var p := g.player; var w := g.war; var t := 0.0; var path := PackedVector3Array(); var pi_ := 0; var re := 0.0; var hits := 0; var hp0 := p.hp + p.armor * 100.0; var slow := 0; var worst := 0; var seci := w.i; var secs := []; var arty := 0; var still := 0.0; var log_t := 0.0; var dn := 0; var tick_ := []
+	while t < limit and not g.over:
+		var u := Time.get_ticks_usec(); await get_tree().physics_frame; var ms := (Time.get_ticks_usec() - u) / 1000; if ms > 40: slow += 1
+		tick_.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0); worst = maxi(worst, ms); t += 1.0 / 60.0; re -= 1.0 / 60.0; log_t -= 1.0 / 60.0; var h := p.hp + p.armor * 100.0; if h < hp0 - 1.0: hits += 1; shy = 4.0
+		hp0 = h
+		if careful: # down on the belly under fire, up to a crouch when it is over
+			shy -= 1.0 / 60.0; if p.supp > 0.75: shy = maxf(shy, 1.5)
+			if shy <= 0.0 and not w.glints.is_empty() and fmod(t, 7.0) < 3.5: shy = 2.0 # a flash of glass: flat
+			p.prone = shy > 0.0; p.crouched = true; if shy > 3.9 and p.smokes > 0 and g.time > 5.0: p.act("gas")
+			if shy > 0.0 and p.armor < 3: p.fire_held = false; p.move_in = Vector2.ZERO; continue
+		hp0 = h; if god: p.hp = 100.0; p.armor = maxi(p.armor, 2)
+		if w.i != seci: secs.append([w.sectors[seci].id, snappedf(t, 1)]); seci = w.i; path = []
+		if log_t <= 0.0: log_t = 60.0; print("WARLOG t=%.0f sec=%d hold=%.0f left=%d down=%d hp=%.0f/%d mates=%d pos=%s d=%.0f %s" % [t, w.i, w.hold_t, w._living(mini(w.i, w.last)).size(), w.down, p.hp, p.armor, g.team.alive().size(), p.position.round(), War.flat(p.position, w.sectors[mini(w.i, w.last)].hold), p.cur])
+		p.fire_held = false; p.move_in = Vector2.ZERO; p.run_key = false
+		if log_t > 59.9 and t > 200.0: print("WARLEFT ", w._living(mini(w.i, w.last)).map(func(e): return [e.role, e.position.round(), Enemy.S.keys()[e.st], e.asleep, e.pinned(), e.info.has("wave")]), " queue ", w._queue.size(), " lying ", p.prone, " shy ", snappedf(shy, 0.1), " glints ", w.glints.size(), " supp ", snappedf(p.supp, 0.01), " part ", snappedf(w._strength(mini(w.i, w.last)), 0.01))
+		var best: Enemy = null; var bd := 120.0
+		for e in g.enemies: if e.active() and not e.asleep: var d := e.position.distance_to(p.position); if d < bd and (g.clear(p.head(), e.eye()) or g.clear(p.head(), e.bone("chest"))): best = e; bd = d
+		var us := w.uses(); p.act("reload") if p.gun().n == 0 and p.reload_t <= 0.0 else null
+		if best:
+			var want := "rifle" if bd > 32.0 and p.guns.rifle.n + p.guns.rifle.mags > 0 else "smg" if p.guns.smg.n + p.guns.smg.mags > 0 else "pistol"; if p.cur != want: p.act("swap")
+			p.ads = true; var c := best.bone("chest") if g.clear(p.cam.global_position, best.bone("chest")) else best.eye(); if p.cur == "rifle" and bd > 25.0: p.range_m = bd; p.measure()
+			var v := _lay(g, c, true) if false else c; _face(g, v + Vector3(randfn(0, 1), randfn(0, 1), randfn(0, 1)) * bd * 0.004); still += 1.0 / 60.0
+			if p.cur == want and still > 0.7 and fmod(t, 1.6 if want == "rifle" else 0.5) < 0.1 + float(want == "smg") * 0.2: p.fire_held = true
+			if w.down != dn: dn = w.down; still = 0.3
+			if still < 9.0: continue
+			if still > 14.0: print("WARSTUCK at %s d=%.0f aim at chest=%s elev=%.1f n=%d pos=%s role=%s" % [best.position, bd, g.clear(p.cam.global_position, best.bone("chest")), p.elev, p.gun().n, p.position, best.role]); still = 0.0
+		if best == null: still = 0.0
+		p.ads = false; p.fire_held = false
+		if not us.is_empty(): g.use_held = true; continue
+		g.use_held = false
+		if g.art.he > 0 and g.art.cool <= 0.0 and g.art.state == "ready" and _call(g): arty += 1
+		if w._end > 0.0 or w.i > w.last: continue
+		var s: Dictionary = w.sectors[w.i]; var goal: Vector3 = w.flag.pos if s.has("flag") else s.hold
+		if s.has("box") and w.short() and w.boxes.any(func(b): return not b.used): goal = w.boxes.filter(func(b): return not b.used)[0].pos
+		elif War.flat(p.position, goal) < 4.0 and not s.has("flag"): var L := w._living(w.i).filter(func(e): return e.role != "scharf"); goal = L[0].position if not L.is_empty() and w.hold_t < 0.0 else p.position
+		if p.position.distance_to(mp) > 0.6: mp = p.position; mt = t
+		elif t - mt > 15.0: mt = t; print("WARJAM at %s goal=%s path=%d/%d next=%s uses=%s prone=%s low=%s vel=%s walk=%s slides=%s" % [p.position, goal, pi_, path.size(), path[pi_] if pi_ < path.size() else null, us, p.prone, p.crouched, p.velocity, g.walkable(p.position), range(p.get_slide_collision_count()).map(func(j): return [p.get_slide_collision(j).get_normal(), p.get_slide_collision(j).get_position()])])
+		if careful and w.sectors[w.i].id == "graben" and not ditch.is_empty() and p.position.z > 158.0:
+			while not ditch.is_empty() and (War.flat(War.v3(ditch[0]), p.position) < 3.0 or ditch[0][1] > p.position.z + 4.0): ditch.pop_front(); re = 0.0
+			if not ditch.is_empty(): goal = War.v3(ditch[0])
+		var ap := w.aim_point(); if ap.size() > 1 and ap[1] == "Gegner": goal = ap[0]
+		if re <= 0.0 or path.is_empty(): re = 3.0; path = g.find_path(p.position, goal); pi_ = 1
+		while pi_ < path.size() and War.flat(path[pi_], p.position) < 0.5: pi_ += 1
+		if pi_ < path.size(): var at := path[pi_] + Vector3(0, 1.5, 0); _face(g, Vector3(at.x, p.cam.global_position.y, at.z)); p.move_in = Vector2(0, -1); p.run_key = not careful and p.position.z < 205.0 and p.position.z > 152.0
+	g.use_held = false; await get_tree().physics_frame; tick_.sort(); print("WARTICK median %.1f ms, 95%% %.1f ms, 99%% %.1f ms" % [tick_[tick_.size() / 2], tick_[int(tick_.size() * 0.95)], tick_[int(tick_.size() * 0.99)]])
+	print("WARRUN over=%s won=%s t=%.0f sec=%d/%d secs=%s down=%d of %d hits=%d art=%d(+%d) ammo=%s slow=%d worst=%dms why=%s" % [g.over, g.report_card().won if g.has_method("report_card") else w._end, t, w.i, w.last, secs, w.down, g.enemies.size(), hits, g.art.used, g.art.kills, str(p.guns), slow, worst, g.hud.subs if "subs" in g.hud else ""])
+func w_ditch(g: Game) -> Array: return (g.war.D.get("approach", {}).get("west ditch", []) as Array).duplicate()
+func _call(g: Game) -> bool:
+	for e in g.enemies: if e.active() and not e.asleep and e.st == Enemy.S.FIGHT and e.position.distance_to(g.player.position) > 34.0 and g.officers().all(func(m): return m.position.distance_to(e.position) > 27.0): g.art.call_in(e.position, "he"); return true
+	return false
+func _wart(g: Game, what: String) -> void:
+	var p := g.player; var w := g.war; g.hold_input = true; var fr := func(n: int): for i in n: await get_tree().physics_frame
+	match what:
+		"nests": # can one walk out of every nest, every perch and every post again
+			for k in w.D.sectors: for q in k.mg + k.foes: var at := Game.on_ground(War.v3(q)); var r := g.find_path(at, War.v3(k.hold)); if r.is_empty() or War.flat(r[-1], War.v3(k.hold)) > 1.0 or not g.walkable(at): print("WART shut in %s %s walkable=%s way=%d" % [k.id, at, g.walkable(at), r.size()])
+			for x in g.enemies: x.st = Enemy.S.CUFFED; x.position = Vector3(5, 0, 10); x.process_mode = Node.PROCESS_MODE_DISABLED
+			var n := 0
+			for s in GameAssets.level.solids: # things that stand in the way although the map says one can walk there
+				var gx: float = (s[0] + s[3]) * 0.5; var gz: float = (s[2] + s[5]) * 0.5
+				for q in [Vector3(gx, 0, gz), Vector3(lerpf(s[0], s[3], 0.1), 0, gz), Vector3(lerpf(s[0], s[3], 0.9), 0, gz), Vector3(gx, 0, lerpf(s[2], s[5], 0.1)), Vector3(gx, 0, lerpf(s[2], s[5], 0.9))]:
+					var y := GameAssets.ground(q); if s[4] > y + 0.05 and s[1] < y + 1.6 and g.walkable(q): n += 1; if n < 30: print("WART in the way: %s at %s ground %.2f" % [s, q, y])
+			print("WART in the way %d" % n)
+			for a in range(-4, 5): for b in range(-4, 5):
+				var at := Game.on_ground(Vector3(98 + a * 0.25, 0, 27 + b * 0.25)); _put(g, at); await fr.call(2); var path := g.find_path(p.position, Vector3(99.8, 0, 18)); var k := 1
+				for i in 400:
+					await get_tree().physics_frame; while k < path.size() and War.flat(path[k], p.position) < 0.5: k += 1
+					if k >= path.size(): break
+					_face(g, Vector3(path[k].x, p.cam.global_position.y, path[k].z)); p.move_in = Vector2(0, -1)
+				if k < path.size() or path.is_empty(): print("WART caught from %s walkable=%s at %s next %s path=%d" % [at, g.walkable(at), p.position, path[k] if k < path.size() else null, path.size()])
+		"path":
+			for k in w.sectors.size(): var u := Time.get_ticks_usec(); var q := g.find_path(p.position, w.sectors[k].hold); print("WART path to %s %d points %.1f ms end %.1f" % [w.sectors[k].id, q.size(), (Time.get_ticks_usec() - u) / 1000.0, War.flat(q[-1], w.sectors[k].hold) if q.size() else -1.0])
+			var bad := 0; var far := 0
+			for s in w.D.sectors: for f in s.foes: if g.find_path(War.v3(f), w.sectors[0].hold).is_empty(): bad += 1
+			var u := Time.get_ticks_usec(); for i in 20: g.cover_for(g.team.mates[0], p.position + Vector3(0, 1.6, -60), 9.0)
+			print("WART foes without a way: %d; cover search %.1f ms" % [bad, (Time.get_ticks_usec() - u) / 20000.0])
+		"walk": # out of the trench along the way the map gives
+			for x in g.enemies: x.st = Enemy.S.CUFFED; x.position = Vector3(5, 0, 10); x.process_mode = Node.PROCESS_MODE_DISABLED
+			w._queue.clear(); var path := g.find_path(p.position, w.sectors[w.i].hold); var k := 1; var stuck := 0.0; var last := p.position
+			for i in 3000:
+				await get_tree().physics_frame; while k < path.size() and War.flat(path[k], p.position) < 0.5: k += 1
+				if k >= path.size(): break
+				_face(g, Vector3(path[k].x, p.cam.global_position.y, path[k].z)); p.move_in = Vector2(0, -1)
+				if i % 30 == 29: stuck = stuck + 0.5 if p.position.distance_to(last) < 0.2 else 0.0; last = p.position; if stuck > 1.0: print("WART stuck at %s next %s steep here=%s there=%s walkable=%s ground ahead %.2f" % [p.position, path[k], Game.steep(p.position), Game.steep(path[k]), g.walkable(p.position), GameAssets.ground(p.position + (path[k] - p.position).normalized() * 0.3)]); stuck = 0.0; break
+			print("WART walk arrived=%s left %.1f m" % [k >= path.size(), War.flat(p.position, w.sectors[w.i].hold)]); p.move_in = Vector2.ZERO
+		"laser": # hold the laser on the trench until the shells come
+			_put(g, Vector3(w.sectors[1].hold.x, 0, 199)); p.position.y = GameAssets.ground(p.position); await fr.call(5); p.act("des"); await fr.call(90); var tr: Vector3 = w.sectors[1].hold; var foe := w._living(1).size(); _face(g, tr + Vector3(0, 0.1, 1.5)); p.fire_held = true; var top := 0.0; var t := 0.0
+			while g.art.used == 0 and t < 8.0: await get_tree().physics_frame; p.hp = 100; t += 1.0 / 60.0; top = maxf(top, g.art.lock); _face(g, tr + Vector3(0, 0.1, 1.5))
+			p.fire_held = false; print("WART laser ok=%s cur=%s after %.1f s lock=%.2f dist=%.0f near=%s shells=%d" % [g.art.used == 1, p.cur, t, top, g.art.dist, g.art.too_near, g.art.shells.size()]); var most := 0
+			while g.art.state != "ready": await get_tree().physics_frame; p.hp = 100; p.armor = 4; most = maxi(most, w.dangers.size())
+			print("WART shells kills=%d living before %d after %d craters=%d cool=%.0f hp=%.0f" % [g.art.kills, foe, w._living(1).size(), g._craters.size(), g.art.cool, p.hp])
+			_face(g, p.position + p.aim_dir() * Vector3(1, 0, 1) * 9.0); g.art.cool = 0.0; p.fire_held = true; await fr.call(300); print("WART near refused=%s used=%d near=%s dist=%.0f" % [g.art.used == 1, g.art.used, g.art.too_near, g.art.dist])
+		"mg": # one gun, the player pops up and goes into cover: does it keep firing at the place
+			print("WART nests ", w.nests.map(func(n): return [n.sector, n.pos, n.man]), " i=", w.i)
+			var q: Dictionary = w.nests.filter(func(n): return n.sector == w.i)[0]; for e in g.enemies: if e != q.man: e.process_mode = Node.PROCESS_MODE_DISABLED; e.position = Vector3(5, 0, 10); e.st = Enemy.S.CUFFED
+			for m in g.team.mates: m.position = Vector3(5, 0, 300); m.process_mode = Node.PROCESS_MODE_DISABLED
+			var e: Soldier = q.man; for k in 60: _put(g, q.pos + Vector3(randf_range(-15, 15), 0, randf_range(38, 50))); if g.clear(e.eye(), g.player.position + Vector3(0, 1.3, 0)): break
+			await fr.call(60); g.grace = 0.0; var r0 := e.rounds; var seen := 0; var sup := 0.0; var h := 0; var hp0 := p.hp + p.armor * 100
+			for i in 420: await get_tree().physics_frame; seen += int(e.sees); sup = maxf(sup, p.supp); var hh := p.hp + p.armor * 100; h += int(hh < hp0); p.hp = 100; p.armor = 4; hp0 = 500.0
+			print("WART mg open: sees=%d/420 rounds=%d supp=%.2f hits=%d st=%d" % [seen, e.rounds - r0, sup, h, e.st]); r0 = e.rounds; p.prone = true; p.crouched = true; e.sees = false
+			var b := StaticBody3D.new(); b.collision_layer = 1; var cs := CollisionShape3D.new(); var bx := BoxShape3D.new(); bx.size = Vector3(6, 3, 0.5); cs.shape = bx; b.add_child(cs); g.add_child(b); b.position = p.position + Vector3(0, 1.2, -1.2); r0 = e.rounds; sup = 0.0
+			for i in 480: await get_tree().physics_frame; sup = maxf(sup, p.supp)
+			print("WART mg behind cover: rounds=%d still at the place, hidden=%s reload=%.1f" % [e.rounds - r0, not e.sees, e.reload_t])
+			e.pin = 1.6; await fr.call(30); print("WART mg pinned low=%s" % (e.pose == "low")); e.damage(9.0, "head", Vector3.FORWARD); await fr.call(30); print("WART mg gunner dead=%s" % (e.st == Enemy.S.DEAD))
+		"scharf":
+			var e: Soldier = w._living(w.i).filter(func(x): return x.role == "scharf")[0]; for m in g.team.mates: m.position = Vector3(5, 0, 300); m.process_mode = Node.PROCESS_MODE_DISABLED
+			for x in g.enemies: if x != e: x.process_mode = Node.PROCESS_MODE_DISABLED; x.st = Enemy.S.CUFFED
+			for k in 60: _put(g, e.position + Vector3(randf_range(-20, 20), 0, randf_range(50, 75))); if g.clear(e.eye(), g.player.position + Vector3(0, 1.5, 0)): break
+			g.grace = 0.0; e.asleep = false; e.process_mode = Node.PROCESS_MODE_INHERIT; var first := -1.0; var top := 0.0; var h := 0; var gl := 0; var hp0 := p.hp + p.armor * 100
+			for i in 1800:
+				await get_tree().physics_frame; top = maxf(top, e.aim_k); gl = maxi(gl, w.glints.size()); if e.rounds > 0 and first < 0.0: first = i / 60.0
+				var hh := p.hp + p.armor * 100; h += int(hh < hp0); p.hp = 100; p.armor = 4; hp0 = 500.0
+			print("WART scharf perch y=%.1f sees=%s first shot %.1f s rounds=%d hits=%d aim=%.2f glints=%d clear=%s" % [e.position.y, e.sees, first, e.rounds, h, top, gl, g.clear(e.eye(), p.head())])
+		"gren":
+			var e: Soldier = null; for x in w._living(w.i): if x.role == "gren": e = x
+			for x in g.enemies: if x != e: x.process_mode = Node.PROCESS_MODE_DISABLED; x.st = Enemy.S.CUFFED
+			_put(g, e.position + Vector3(0, 0, 18)); g.grace = 0.0; e.asleep = false; e.process_mode = Node.PROCESS_MODE_INHERIT; e._enter_fight(0.2, p.position); e.lost_t = 2.0; e.sees = false; e._gren_cd = 0.0; e.last_seen = p.position; e._throw(p.position, 18.0); var most := 0; var hit0 := p.hp + p.armor; var bpos := Vector3.ZERO
+			for i in 260: await get_tree().physics_frame; most = maxi(most, w.dangers.size()); if not w._tracked.is_empty() and w._tracked[0].has("b") and is_instance_valid(w._tracked[0].b): bpos = w._tracked[0].b.global_position
+			print("WART gren landed %.1f m off, warned=%d, armour/hp %s -> %s" % [War.flat(bpos, p.position), most, hit0, p.hp + p.armor])
+
+# ---------- the grey room: one behaviour of the enemies at a time ----------
+func _gray_room(m: Node, foes: Array, start: Array) -> Game:
+	var S := [[-3, 0, 0, 37, 3, 0.4], [-3, 0, 39.6, 37, 3, 40], [-3, 0, 0, -2.6, 3, 40], [36.6, 0, 0, 37, 3, 40], [8, 0, 10, 10.4, 1.25, 11], [16, 0, 8, 17, 2.6, 11], [23, 0, 11, 25.5, 1.25, 12], [4, 0, 16, 5, 2.6, 19], [12, 0, 17, 15, 1.25, 18], [20, 0, 17, 21, 2.6, 20], [28, 0, 17, 31, 1.25, 18], [14, 0, 25, 20, 2.6, 25.6], [7, 0, 26, 9, 1.25, 27], [27, 0, 24, 28, 2.6, 28]]
+	S = S.map(func(s): return s + ["wall"]); var nx := 41; var nz := 41; var rgb := []; rgb.resize(nx * nz * 6); rgb.fill(0.35)
+	GameAssets.level_name = "grau"; GameAssets.gold = false; GameAssets.level = {"gray": true, "rooms": {}, "doors": [], "glass": [], "lamps": [], "solids": S, "mats": {}, "grid": [161, 161], "h": 3.0, "yard": true, "probes": {"x0": -3, "z0": 0, "step": 1, "nx": nx, "nz": nz, "rgb": rgb}}
+	GameAssets._p = GameAssets.level.probes; GameAssets._probe = PackedFloat32Array(rgb); GameAssets._off = PackedFloat32Array(); GameAssets._h = PackedFloat32Array(); GameAssets._vis = PackedFloat32Array(); GameAssets._make_dim()
+	m.mission = {"id": "grau", "raw": true, "map": "grau", "title": "Grauer Raum", "kind": "Test", "goals": [], "start": start, "enemies": foes.map(func(f): return {"kind": f[2], "weapon": f[3], "pos": [f[0], f[1], 180], "courage": f[4]}), "hostages": [], "objects": []}
+	Game.daytime = 1; Loadout.kit.team = "0"; await m.play(); var g: Game = m.game; g.hold_input = true; g.player.hp = 1e9; g.player.torch_on = false; g.grace = 0.0
+	await get_tree().physics_frame
+	return g
+func _wake(g: Game) -> void:
+	for e in g.enemies: e.fake = false; e.relapse = false; e.runs = 0; e.yaw_want = e._yaw_to(g.player.position); e.rotation.y = e.yaw_want; e._enter_fight(0.4, g.player.position)
+func _ai(m: Node, what: String) -> void:
+	var foes := {"cover": [[9, 7, "guard", "ak", 0.6]], "peek": [[9, 7, "guard", "ak", 0.6]], "pin": [[9, 7, "guard", "ak", 0.6]], "last": [[9, 7, "guard", "ak", 0.6]],
+		"tokens": [[6, 7, "guard", "ak", 0.6], [10, 6, "guard", "ak", 0.6], [14, 7, "guard", "ak", 0.6], [19, 7, "shooter", "ak", 0.6], [24, 8, "guard", "ak", 0.6], [29, 9, "guard", "ak", 0.6]],
+		"flank": [[9, 7, "guard", "ak", 0.6], [18, 6, "guard", "ak", 0.6], [24, 8, "shooter", "ak", 0.6], [28, 8, "guard", "ak", 0.6]]}
+	var g: Game = await _gray_room(m, foes[what], [17, 22, 0] if what != "flank" else [13.5, 19.6, 0]); var p := g.player; _wake(g); var e: Enemy = g.enemies[0]
+	var fr := func(n: int): for i in n: await get_tree().physics_frame
+	match what:
+		"cover":
+			var t := 0.0
+			while t < 8.0 and not (e.tac == "hide"): await get_tree().physics_frame; t += 1.0 / 60.0
+			await fr.call(20); print("AI cover ok=%s after %.1f s, line of sight=%s at %s" % [e.tac in ["hide", "pop"] and not g.clear(p.head(), e.position + Vector3(0, 1.05, 0)), t, g.clear(p.head(), e.position + Vector3(0, 1.05, 0)), e.position])
+		"peek":
+			var seq := []; var hot := 0; var low := 0; var last := ""
+			for i in 1500:
+				await get_tree().physics_frame; if e.tac != last: last = e.tac; seq.append(last)
+				hot = e.rounds
+				if e.pose == "low" and not g.clear(p.head(), e.eye()): low += 1
+			print("AI peek ok=%s times up=%d share hidden=%.2f %s" % [seq.count("pop") >= 3 and hot > 0 and low > 300, seq.count("pop"), low / 1500.0, str(seq)])
+		"pin":
+			while e.tac != "hide": await get_tree().physics_frame
+			await fr.call(30); var up := 0; var n := 0; var pops := 0; var aft := -1.0; var top := 0.0
+			for i in 300:
+				await get_tree().physics_frame; if i % 8 == 0: var to := e.position + Vector3(randf_range(-0.7, 0.7), 1.75, 0); g.bullet(p.head(), (to - p.head()).normalized(), null)
+				if i > 60: n += 1; up += int(g.clear(p.head(), e.eye())); pops += int(e.tac == "pop"); top = maxf(top, e.pin)
+			for i in 900: await get_tree().physics_frame; if e.tac == "pop": aft = i / 60.0; break
+			print("AI pin ok=%s under fire: seen %d of %d ticks, pops=%d, pin=%.2f; up again after %.1f s" % [up == 0 and pops == 0 and aft > 0.0, up, n, pops, top, aft])
+		"last":
+			await fr.call(60); var old := p.position; e.sees = false; p.position = Vector3(29.5, 0.02, 27); p._pp = p.position; p._pc = p.position; var a := 0.0; var b := 0.0; var n := 0; var r0 := e.rounds; var blind := 0
+			for i in 420:
+				await get_tree().physics_frame; if i > 20 and e.sees: break
+				if i > 40: n += 1; a += absf(angle_difference(e.rotation.y, e._yaw_to(old))); b += absf(angle_difference(e.rotation.y, e._yaw_to(p.position))); blind = e.rounds - r0
+			print("AI last ok=%s off the old spot %.2f rad, off the new one %.2f rad, thinks he is %.1f m from the old spot, rounds fired there=%d" % [n > 100 and a / n < 0.15 and b / n > 0.25, a / maxi(1, n), b / maxi(1, n), e.last_seen.distance_to(old), blind])
+		"tokens":
+			var most := 0; var who := {}; var at := {}; var amm := {}
+			for i in 2400:
+				await get_tree().physics_frame
+				for q in g.enemies: if q.burst != amm.get(q, 0): if q.burst < int(amm.get(q, 0)) or int(amm.get(q, 0)) == 0: at[q] = i; who[q] = int(who.get(q, 0)) + 1
+				for q in g.enemies: amm[q] = q.burst
+				most = maxi(most, g.enemies.filter(func(q): return at.has(q) and i - int(at[q]) < 20).size())
+			print("AI tokens ok=%s most at once=%d of 6, had a turn=%d" % [most <= int(Game.D.tokens) and who.size() >= 4, most, who.size()])
+		"flank":
+			await fr.call(60); p.crouched = true; p.position.z = 18.9; p._pp = p.position; p._pc = p.position; await fr.call(30); var one: Enemy = null; var best := 0.0; var busy := 0; var t0 := -1.0; var seen_at := -1.0; var r1 := 0
+			for i in 2400:
+				await get_tree().physics_frame
+				if g.flanker and one != g.flanker: one = g.flanker; t0 = i / 60.0; for q in g.enemies: if q != one: r1 += q.rounds
+				if one:
+					var o := Vector3.ZERO; var k := 0
+					for q in g.enemies: if q != one: o += q.position - p.position; k += 1
+					o /= k; var v := one.position - p.position; best = maxf(best, absf(angle_difference(atan2(o.x, o.z), atan2(v.x, v.z)))); busy = -r1; for q in g.enemies: if q != one: busy += q.rounds
+					if one.sees and seen_at < 0.0: seen_at = i / 60.0
+				if seen_at > 0.0: break
+			print("AI flank ok=%s starts after %.1f s, comes from %.0f degrees off, sees him after %.1f s, others fired %d rounds" % [best > 0.9 and busy > 0, t0, rad_to_deg(best), seen_at, busy])

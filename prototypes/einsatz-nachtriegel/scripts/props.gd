@@ -56,6 +56,8 @@ func take(q: Dictionary) -> Node3D: guns.erase(q); return q.node
 
 # ---------- tear gas ----------
 static var _tex: Texture2D
+## a white screen nobody sees through; it does no harm
+func smoke(at: Vector3, r := 5.5, life := 34.0) -> void: gas(at); var c: Dictionary = clouds[-1]; c.harmless = true; c.R = r; c.life = life; c.pos.y = GameAssets.ground(at); var o := Vector3(at.x, 0, at.z); for q in c.quads: q[1] = c.pos + (q[1] - o) * Vector3(r / float(Game.T.gas.radius), 1.5, r / float(Game.T.gas.radius)); q[2] *= 1.8
 func gas(at: Vector3) -> void:
 	var c := {"pos": Vector3(at.x, 0, at.z), "t": 0.0, "k": 0.0, "quads": []}; clouds.append(c); Sfx.at("hiss", at + Vector3(0, 0.1, 0), 4.0); if _tex == null: _tex = load("res://assets/textures/gas_a.png")
 	for i in 16:
@@ -63,11 +65,12 @@ func gas(at: Vector3) -> void:
 		if not h.is_empty(): r = maxf(0.0, (h.position - o).length() - 0.5)
 		var q := MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(1, 1); q.mesh = qm; q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; var m := StandardMaterial3D.new(); m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED; m.billboard_keep_scale = true; m.albedo_texture = _tex; m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA; m.distance_fade_min_distance = 0.1; m.distance_fade_max_distance = 1.1; m.albedo_color = Color(0, 0, 0, 0); q.material_override = m; add_child(q); q.position = c.pos
 		c.quads.append([q, c.pos + d * r + Vector3(0, randf_range(0.5, 1.55), 0), randf_range(1.9, 2.9), randf() * TAU])
-func radius(c: Dictionary) -> float: return minf(float(Game.T.gas.radius), 0.7 + c.t * 1.0)
+func radius(c: Dictionary) -> float: return minf(float(c.get("R", Game.T.gas.radius)), 0.7 + c.t * (1.0 if not c.has("R") else 2.6))
 ## 0 = clean air, 1 = in the thick of it
 func density(p: Vector3) -> float:
 	var best := 0.0
 	for c in clouds:
+		if c.has("harmless"): continue
 		var r := radius(c); var d := Vector2(p.x - c.pos.x, p.z - c.pos.z).length(); if d > r: continue
 		var v: float = c.k * smoothstep(r, r * 0.55, d); if v > best and g.clear(c.pos + Vector3(0, 1.3, 0), p): best = v
 	return best
@@ -82,11 +85,10 @@ func fog(a: Vector3, b: Vector3) -> float:
 
 func _physics_process(dt: float) -> void:
 	if g == null or clouds.is_empty(): return
-	var life: float = Game.T.gas.time
 	for c in clouds:
-		c.t += dt; c.k = clampf(c.t / 1.6, 0.0, 1.0) * clampf((life - c.t) / 5.0, 0.0, 1.0); var e: float = clampf(radius(c) / float(Game.T.gas.radius), 0.0, 1.0); var fresh: bool = Engine.get_physics_frames() % 12 == 0
+		var life: float = c.get("life", Game.T.gas.time); c.t += dt; c.k = clampf(c.t / 1.6, 0.0, 1.0) * clampf((life - c.t) / 5.0, 0.0, 1.0); var e: float = clampf(radius(c) / float(c.get("R", Game.T.gas.radius)), 0.0, 1.0); var fresh: bool = Engine.get_physics_frames() % 12 == 0
 		for q in c.quads:
 			var n: MeshInstance3D = q[0]; q[3] += dt * 0.25; n.position = c.pos.lerp(q[1], e) + Vector3(sin(q[3]) * 0.16, 0.12 * sin(q[3] * 0.7), cos(q[3] * 0.8) * 0.16); n.scale = Vector3.ONE * q[2] * (0.35 + 0.75 * e)
 			if fresh or c.t < 0.2: var l := (GameAssets.light_at(n.position) * 1.1 + Vector3.ONE * (0.012 + (0.05 if g.player.torch_on and not g.player.nv else 0.0) + (0.07 if g.player.nv else 0.0))).limit_length(1.4); (n.material_override as StandardMaterial3D).albedo_color = Color(l.x, l.y, l.z * 0.96).linear_to_srgb(); 
 			(n.material_override as StandardMaterial3D).albedo_color.a = 0.5 * c.k
-	for c in clouds.filter(func(x): return x.t >= life): for q in c.quads: q[0].queue_free(); clouds.erase(c)
+	for c in clouds.filter(func(x): return x.t >= float(x.get("life", Game.T.gas.time))): for q in c.quads: q[0].queue_free(); clouds.erase(c)

@@ -117,6 +117,8 @@ Der erste bewaffnete Gegner steht im zweiten Raum. Die Weste fängt wenige Treff
 - [x] Sechs neue Waffen
 - [x] Stahltüren und Sprengladung
 - [x] Begleitschutz
+- [x] Modus Krieg: Wald, Schützengraben, Stadtrand, Hauptstraße, Marktplatz; fünf Aufträge und Zufallsgefecht, Artillerie per Lasergerät
+- [x] Sechs Gegnerverhalten: Deckung, Spähen, Unterdrückung, letzte Position, Angriffsmarken, Umgehen von der Seite
 
 ## Avoid
 - automatisches Schießen, Retro-Look, Heilung, Kontrollpunkte, Browser

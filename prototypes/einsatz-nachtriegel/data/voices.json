@@ -241,5 +241,97 @@
    "incoming": "Sie kommen! Aufpassen!",
    "holdok": "Sieht ruhig aus."
   }
+ },
+ "hq_war": {
+  "name": "hq",
+  "voices": [
+   2
+  ],
+  "fx": "radio",
+  "speed": 1.08,
+  "lines": {
+   "war_start": "Angriff beginnt. Durch den Wald, dann auf den Graben.",
+   "war_wood": "Der Vorposten ist gefallen. Weiter zum Waldrand.",
+   "war_trench": "Vor euch liegt der Graben. Achtung, Maschinengewehre.",
+   "war_trench_ok": "Graben genommen. Gute Arbeit. Weiter zur Stadt.",
+   "war_edge_ok": "Der Stadtrand gehört uns. Rückt auf die Hauptstraße vor.",
+   "war_street_ok": "Die Hauptstraße ist frei. Nehmt den Marktplatz.",
+   "war_done": "Die Stadt ist genommen. Der Auftrag ist erfüllt.",
+   "war_lost": "Der Angriff ist gescheitert. Rückzug.",
+   "war_sniper": "Vorsicht, feindlicher Scharfschütze. Sucht Deckung.",
+   "war_counter": "Sie greifen an! Haltet die Stellung.",
+   "war_target": "Ziel zerstört.",
+   "war_back": "Der Feind zieht sich zurück.",
+   "art_ok": "Koordinaten empfangen. Feuer kommt.",
+   "art_fire": "Geschütze feuern. Einschlag in wenigen Sekunden.",
+   "art_last": "Das war die letzte Salve.",
+   "art_wait": "Batterie lädt nach. Bitte warten.",
+   "art_no": "Keine Munition mehr für euch.",
+   "art_near": "Zu nah an euren Leuten. Ziel abgelehnt.",
+   "art_smoke": "Nebel kommt."
+  }
+ },
+ "rep_war": {
+  "name": "rep",
+  "voices": [
+   5
+  ],
+  "fx": "radio",
+  "speed": 1.05,
+  "lines": {
+   "art_call0": "Ziel markiert. Erbitte Artilleriefeuer.",
+   "art_call1": "Batterie, Feuer auf meine Markierung.",
+   "smoke_call": "Erbitte Nebel auf meine Markierung.",
+   "taken": "Stellung genommen. Wir rücken vor."
+  }
+ },
+ "mate_war": {
+  "name": "mate",
+  "voices": [
+   8,
+   3,
+   6
+  ],
+  "fx": "shout",
+  "speed": 1.08,
+  "lines": {
+   "cover0": "Deckung!",
+   "w_incoming": "Artillerie! Runter!",
+   "mgun": "MG voraus!",
+   "sniper0": "Scharfschütze!",
+   "gren": "Granate!",
+   "move0": "Vorwärts!",
+   "move1": "Los, weiter!",
+   "suppr0": "Ich gebe Feuerschutz!",
+   "reload0": "Ich lade nach!",
+   "kill0": "Ziel ausgeschaltet."
+  }
+ },
+ "foe_war": {
+  "name": "foe",
+  "voices": [
+   6,
+   7,
+   9,
+   4
+  ],
+  "fx": "shout",
+  "speed": 1.12,
+  "lines": {
+   "w_contact0": "Feind voraus!",
+   "w_contact1": "Da sind sie!",
+   "w_supp0": "Sperrfeuer!",
+   "w_supp1": "Haltet sie unten!",
+   "w_flank0": "Ich gehe außen rum!",
+   "w_flank1": "Über die Seite!",
+   "w_gren": "Granate!",
+   "w_reload": "Lade nach!",
+   "w_pinned0": "Ich komme hier nicht weg!",
+   "w_pinned1": "Die schießen sich ein!",
+   "w_back": "Zurück! Zurück!",
+   "w_art": "Artillerie! In Deckung!",
+   "w_lost": "Wo ist er hin?",
+   "w_med": "Mann getroffen!"
+  }
  }
 }

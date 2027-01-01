@@ -44,6 +44,22 @@ static func cast(m: Dictionary) -> Dictionary:
 	for i in mini(int(m.civs), C.size()): var e := {"kind": "civ", "body": folk[i % folk.size()], "weapon": "", "pos": C[i], "civ": true}; var q: Array = C[(i + 1) % C.size()]; e.route = [[C[i][0], C[i][1], randf_range(10, 20)], [q[0] + 1.2, q[1] + 1.0, randf_range(8, 16)]]; v.enemies.append(e)
 	return v
 
+## the field: one map, five ways to play it
+const WARS := [
+	["Morgengrauen", "Der ganze Angriff", 0, 4, 1.0, ["Eine Kleinstadt an der Front. Der Gegner hält den Wald, einen Schützengraben und die Häuser.", "Kämpf dich durch den Wald, nimm den Graben und dann die Stadt, Straße für Straße.", "Mit dem Lasergerät rufst du Artillerie. Genommene Stellungen haben Munition."]],
+	["Stilles Unterholz", "Nur der Wald", 0, 0, 1.15, ["Vor dem Graben liegt ein Vorposten im Wald. Streifen und Scharfschützen sichern ihn.", "Nimm den Vorposten, bevor der Hauptangriff beginnt."]],
+	["Nasser Lehm", "Der Graben", 1, 1, 1.3, ["Der Wald ist genommen. Vor dir liegen offenes Feld und ein Graben mit Maschinengewehren.", "Nutze Trichter, Hohlweg und Nebel. Halte den Graben gegen den Gegenangriff."]],
+	["Haus um Haus", "Die Stadt", 2, 4, 1.0, ["Der Graben ist gefallen. Jetzt geht es in die Stadt.", "Nimm den Stadtrand, die Hauptstraße und den Marktplatz mit der Kommandantur."]],
+	["Kalter Blick", "Gegen die Scharfschützen", 1, 3, 0.75, ["Scharfschützen halten den Vormarsch auf. Achte auf das Aufblitzen ihrer Zielfernrohre.", "Schalte sie aus und bring den Zug bis auf die Hauptstraße."]]]
+static func _war(i: int) -> Dictionary:
+	var w: Array = WARS[i]; var m := {"id": "krieg%d" % i, "title": w[0], "kind": w[1], "brief": w[5], "map": "front", "time": "gold", "radio": "war_start" if w[2] == 0 else "war_trench" if w[2] == 1 else "war_trench_ok", "war": {"from": w[2], "to": w[3], "foes": w[4]}, "start": [100, 310, 0], "enemies": [], "hostages": [], "objects": [], "goals": ["war"]}
+	if i == 4: m.war.scharf = 1
+	return m
+static func wars() -> Array: return range(WARS.size()).map(func(i): return _war(i))
+static func random_war(level: int) -> Dictionary:
+	var a := randi() % 4; var b := mini(4, a + 1 + randi() % 2); var N := ["Wald", "Graben", "Stadtrand", "Hauptstraße", "Marktplatz"]; var m := _war(0); m.id = "zufall_w"; m.kind = "Zufallsauftrag"; m.title = ["Grauer Horizont", "Schweres Wetter", "Letzte Anhöhe", "Kaltes Eisen", "Roter Lehm", "Früher Nebel"][randi() % 6]
+	m.war = {"from": a, "to": b, "foes": [0.85, 1.05, 1.3][level], "scharf": randi() % 3}; m.radio = ["war_start", "war_trench", "war_trench_ok", "war_edge_ok"][a]; m.brief = ["Abschnitte: %s." % " → ".join(N.slice(a, b + 1)), "Wer sich hält und wo die Scharfschützen sitzen, ist jedes Mal anders."]; return m
+
 static func _vj() -> Dictionary: return JSON.parse_string(FileAccess.get_file_as_string("res://data/viertel.json"))
 const PAIRS := [["bar", "sp"], ["we", "wo"], ["la", "pa"], ["bar", "we"], ["sp", "wo"]]
 ## the places of a map; in the quarter only those of the given houses
@@ -269,7 +285,7 @@ static func arm(e: Dictionary, soft: Array, hard: Array, amb := 0) -> int:
 	return amb
 
 ## every start is different: temperaments, weapons, places, way in, open doors, dead lamps
-static func vary(m: Dictionary) -> Dictionary: return secure(cast(m) if m.has("spot") else cast_city(m) if m.has("city") else cast_op(m) if m.has("stages") else _vary(m))
+static func vary(m: Dictionary) -> Dictionary: return m.duplicate(true) if m.has("war") else m if m.has("raw") else secure(cast(m) if m.has("spot") else cast_city(m) if m.has("city") else cast_op(m) if m.has("stages") else _vary(m))
 
 # ---------- a safe place to begin ----------
 const NEAR := 7.5            ## nobody armed stands or passes closer than this to the start
@@ -359,6 +375,7 @@ static func _vary(m: Dictionary) -> Dictionary:
 	return v
 
 static func goal_text(m: Dictionary) -> Array:
+	if m.has("war"): var N := ["Vorposten im Wald nehmen", "Schützengraben nehmen und halten", "Stadtrand nehmen", "Hauptstraße nehmen und halten", "Marktplatz nehmen, Fahne hissen"]; return N.slice(int(m.war.from), int(m.war.to) + 1)
 	if m.has("spot"): return ["Unerkannt %s erreichen" % m.where, "Zielperson erkennen und ausschalten", "Zum Startpunkt zurückziehen"]
 	if m.has("stages"): return range(m.stages.size()).map(func(k): return "%d.  %s" % [k + 1, m.stages[k].title])
 	if m.has("city"): return m.jobs.map(func(j): return "%s: %s" % [j.name, "frei" if j.before else JOBS[j.type]])

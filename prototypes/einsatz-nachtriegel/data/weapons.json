@@ -1159,5 +1159,54 @@
   ],
   "hands": "long",
   "bolt": "am50_bolt"
+ },
+ "designator": {
+  "name": "Lasergerät",
+  "slot": "des",
+  "model": "designator",
+  "sound": "",
+  "mag": 1,
+  "big": 1,
+  "mags": 1,
+  "rpm": 70,
+  "auto": false,
+  "pellets": 1,
+  "damage": 0,
+  "recoil": 0.004,
+  "spread_hip": 0.012,
+  "spread_ads": 0.004,
+  "reload": 1.9,
+  "noise": 0,
+  "move": 0.95,
+  "ads_t": 6.0,
+  "optic": [
+   0.06,
+   0.03
+  ],
+  "muzzle": [
+   0.0,
+   -0.11
+  ],
+  "supp": [
+   "supp9",
+   0
+  ],
+  "hip": [
+   0.0,
+   -0.155,
+   -0.33
+  ],
+  "eye": -0.3,
+  "hand": [
+   0.098,
+   -0.005,
+   0.01
+  ],
+  "fore": [
+   -0.108,
+   -0.005,
+   0.01
+  ],
+  "hands": "side"
  }
 }

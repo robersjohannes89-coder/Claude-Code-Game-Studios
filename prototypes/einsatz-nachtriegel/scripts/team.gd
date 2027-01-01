@@ -263,6 +263,7 @@ func _clearing(dt: float) -> void:
 func _follow(r: String) -> void:
 	var g := Game.me; var p := g.player; var l := alive(); posted = false
 	if l.is_empty(): return
+	if g.war and r == "aussen": _advance_line(l); return
 	if order == "rear": # behind him, looking the way he came
 		_spots = {}
 		for i in l.size(): _spots[l[i]] = _behind(1.4 + 0.9 * i); l[i].face = p.yaw + PI + [0.0, 0.7, -0.7][i]
@@ -281,6 +282,26 @@ func _follow(r: String) -> void:
 	for i in l.size(): # in file behind him, on ground he has already walked
 		_spots[l[i]] = _behind(1.35 + 1.05 * i); var turn: float = [0.45, -0.6, PI][i] if i < l.size() - 1 or l.size() == 1 else PI # the last one watches the rear
 		l[i].face = p.yaw + turn
+
+## in the open they spread out beside and behind him; once he halts in a fight each looks for cover of his own
+var _cov_t := 0.0
+var _incov := false
+func _advance_line(l: Array) -> void:
+	var g := Game.me; var p := g.player; var hot_ := g.alarm_on and g.war.known_t < 14.0; _cov_t -= 0.1
+	if hot_ and _still > 0.7:
+		posted = true; if _cov_t > 0.0 and _incov: return
+		_cov_t = 4.0; _incov = true; var th := Vector3.INF; var bd := 1e9
+		for e in g.enemies: if e.st == Enemy.S.FIGHT and not e.asleep: var d := e.position.distance_to(p.position); if d < bd: bd = d; th = e.eye()
+		if th == Vector3.INF: return
+		for m in l:
+			if _spots.has(m) and m.position.distance_to(_spots[m]) < 0.6 and m.position.distance_to(p.position) < 15.0 and not g.clear(th, m.position + Vector3(0, 0.6, 0)): continue
+			var c := g.cover_for(m, th, 9.0); if not c.is_empty() and c.at.distance_to(p.position) < 16.0 and l.all(func(o): return o == m or _spots.get(o, Vector3.INF).distance_to(c.at) > 1.2): _spots[m] = c.at
+		return
+	if _incov and _still > 0.3 and hot_: return
+	_incov = false; _cov_t = 0.0; var b := Basis(Vector3.UP, p.yaw)
+	for i in l.size():
+		var q: Vector3 = p.position + b * ([Vector3(-3.4, 0, 2.2), Vector3(3.4, 0, 2.6), Vector3(0.8, 0, 5.0)][l[i].idx] * (1.0 if not p.crouched else 0.75)); var f := g.free_pos(q)
+		_spots[l[i]] = f if f.distance_to(q) < 1.5 and absf(f.y - p.position.y) < 1.8 and not Game.steep(f) else _behind(1.6 + 1.2 * i); l[i].face = p.yaw + [0.5, -0.6, 0.0][l[i].idx]
 
 func _behind(want: float) -> Vector3:
 	var last := Game.me.player.position
@@ -304,6 +325,10 @@ func pace_for(m: Mate, d: float) -> float:
 func spotted(m: Mate, e: Enemy) -> void:
 	if _known.has(e) or e.st in [Enemy.S.GIVEUP, Enemy.S.CUFFED, Enemy.S.DEAD]: return
 	_known[e] = true
+	if Game.me.war:
+		if e.info.get("role", "") in ["mg", "scharf"]: var s: bool = e.info.role == "scharf"; m.say("sniper0" if s else "mgun", 1, "Scharfschütze!" if s else "MG voraus!", 2.0)
+		elif e.st == Enemy.S.FIGHT and randf() < 0.3: m.say("contact", 1, "Kontakt!", 2.0)
+		return
 	if e.st in [Enemy.S.IDLE, Enemy.S.SUSPECT]: m.say("see", 1, "Da vorne steht einer.", -8.0)
 	elif e.st == Enemy.S.FIGHT: m.say("contact", 1, "Kontakt!", 2.0)
 
@@ -353,6 +378,11 @@ func next_task(m: Mate) -> Dictionary:
 		var d: float = q.pos.distance_to(m.position); if d < bd and g.clear(m.head(), q.pos + Vector3(0, 0.5, 0)): best = q; bd = d
 	return best
 
+var fallen := 0
+## a man from the rear takes the place of one who fell
+func join(m: Mate, at: Vector3) -> void:
+	fallen += 1; var n := Mate.new(); Game.me.add_child(n); mates[mates.find(m)] = n; n.init_mate(m.idx, at, Game.me.player.yaw); n.set_light(GameAssets.light_at(at + Vector3.UP) * 1.15); _spots.erase(m)
+	Game.me.sub("Verstärkung rückt auf: " + n.call_name + ".")
 func lost(m: Mate) -> void:
 	for o in alive(): o.say("man", 1, "Kollege verletzt!", 3.0); return
 	Game.me.sub(m.call_name + " ist verletzt.")

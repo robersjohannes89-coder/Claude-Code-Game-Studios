@@ -1,7 +1,10 @@
 # PROTOTYPE - NOT FOR PRODUCTION
 """Spoken German lines. usage: voices.py <model dir> <out dir> [whisper dir to check the words]
-Needs sherpa-onnx, numpy, soundfile. Models: sherpa-onnx release 'tts-models'."""
-import os, sys, glob, json, numpy as np, soundfile as sf, sherpa_onnx as so
+Needs sherpa-onnx, numpy, soundfile. Models: sherpa-onnx release 'tts-models'.
+A group with "name" writes its files under that name (the war groups add to hq, rep, mate, foe without a second key
+in the old group). With a whisper dir a line that is heard wrong is spoken again at another speed; the best take stays.
+ONLY="hq_war mate_war" renders single groups, LINES="hq_art_ok foe1_w_gren" single files."""
+import os, sys, glob, json, re, difflib, numpy as np, soundfile as sf, sherpa_onnx as so
 MD,OUT=sys.argv[1:3]; R=44100
 su=glob.glob(f'{MD}/sherpa-onnx-supertonic-3*/')[0]
 def mk(**k): return so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(num_threads=2,**k)))
@@ -22,16 +25,29 @@ def plain(x): return room(level(x,.08),.14)
 def radio(x):
     x=level(x); y=np.tanh(filt(x,420,2900)*3/np.abs(x).max()); r=np.random.RandomState(4); y=filt(y,380,3100); h=lambda s:filt(r.randn(int(s*R)),700,3600)*.16
     y=y/np.abs(y).max()+filt(r.randn(len(y)),500,3000)*.03; return np.concatenate([h(.05),np.zeros(1800),y,h(.09)])
-def save(n,x,pk=.85): x=x/np.abs(x).max()*pk; k=300; x[-k:]*=np.linspace(1,0,k); sf.write(f'{OUT}/{n}.wav',x,R,subtype='PCM_16')
+def save(n,x,pk=.85): x=x/np.abs(x).max()*pk; k=300; x[-k:]*=np.linspace(1,0,k); x[:90]*=np.linspace(0,1,90); sf.write(f'{OUT}/{n}.wav',x,R,subtype='PCM_16')
 if __name__=='__main__':
     L=json.load(open(__file__.rsplit('/',2)[0]+'/data/voices.json')); FX={'shout':shout,'plain':plain,'radio':radio}
     rec=None
     if len(sys.argv)>3: w=sys.argv[3]; rec=so.OfflineRecognizer.from_whisper(encoder=w+'/small-encoder.int8.onnx',decoder=w+'/small-decoder.int8.onnx',tokens=w+'/small-tokens.txt',language='de',num_threads=2)
-    only=os.environ.get('ONLY','').split()
+    only=os.environ.get('ONLY','').split(); lines=os.environ.get('LINES','').split()
+    norm=lambda t:' '.join(re.sub(r'[^a-zäöüß ]',' ',t.lower()).split())
+    def hear(x):
+        s=rec.create_stream(); m=int(len(x)*16000/R); y=np.interp(np.arange(m)*R/16000,np.arange(len(x)),x/np.abs(x).max()); s.accept_waveform(16000,np.concatenate([y,np.zeros(8000)]).astype(np.float32)); rec.decode_stream(s); return s.result.text.strip()
     for k,g in L.items():
         if only and k not in only: continue
+        base=g.get('name',k)
         for v,who in enumerate(g['voices']):
             for n,t in g['lines'].items():
-                if os.environ.get('NEW') and os.path.exists(f"{OUT}/{f'{k}{v}_{n}' if len(g['voices'])>1 else f'{k}_{n}'}.wav"): continue
-                x=FX[g['fx']](say(who,t.split('|')[0],g.get('speed',1.0))); name=f'{k}{v}_{n}' if len(g['voices'])>1 else f'{k}_{n}'; save(name,x)
-                if rec: s=rec.create_stream(); m=int(len(x)*16000/R); s.accept_waveform(16000,np.interp(np.arange(m)*R/16000,np.arange(len(x)),x/np.abs(x).max()).astype(np.float32)); rec.decode_stream(s); print(f'{name:18s} {len(x)/R:4.1f}s  {t}  ->  {s.result.text.strip()}',flush=True)
+                name=f'{base}{v}_{n}' if len(g['voices'])>1 else f'{base}_{n}'
+                if lines and name not in lines: continue
+                if os.environ.get('NEW') and os.path.exists(f"{OUT}/{name}.wav"): continue
+                said,shown=t.split('|')[0],t.split('|')[-1]; sp=g.get('speed',1.0); best=None
+                for i,f in enumerate((1,1,.95,1.04,.9,.97,1.08,.86,1,.92,1.02,.83) if rec else (1,)):
+                    x=FX[g['fx']](say(who,said,sp*f))
+                    if not rec: best=(0,x,'',i); break
+                    h=hear(x/np.abs(x).max()*.85); q=difflib.SequenceMatcher(None,norm(shown).replace(' ',''),norm(h).replace(' ','')).ratio()
+                    if best is None or q>best[0]: best=(q,x,h,i)
+                    if q==1: break
+                q,x,h,i=best; save(name,x)
+                if rec: print(f'{name:22s} {len(x)/R:4.1f}s take{i} {q:.2f}  {shown}  ->  {h}',flush=True)
