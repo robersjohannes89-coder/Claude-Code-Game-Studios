@@ -549,7 +549,7 @@
   "pin_r": 1.7,
   "calm": 0.42
  },
- "war": {
+ "war": {"squad": 4, "ally_armor": 2, "ally_dmg": 1.0, "ally_spread": 0.3, "fill": 55, "lead": 24, "lead_quiet": -3, "wounded": 0.8, "bleed": 70, "player_bleed": 40, "saves": 2, "treat": 4.0, "back_hp": 70, 
   "armor": 6,
   "frags": 3,
   "smokes": 2,

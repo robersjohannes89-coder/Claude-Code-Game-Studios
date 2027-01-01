@@ -57,7 +57,21 @@ func _ready() -> void:
 			"tally": print("KINDS ", g.mission.map, " ", g.enemies.map(func(e): return "%s:%s:%s" % [e.info.kind, Enemy.S.keys()[e.st], e.tac if e.st == Enemy.S.FIGHT else "-"]), " guns ", g.props.guns.size(), " loose ", g.props.loose().size(), " choke ", snappedf(g.player.choke, 0.01), " mask ", g.player.masked, " nv ", g.player.nv, " lamps ", g.props.lamp_on.count(true), "/", g.props.lamp_on.size())
 			"ai": await _ai(m, c[1])
 			"warstub": GameAssets.dir = c[1] + "/"; War.file = c[1] + "/front_data.json"
+			"gunsweep": await _gunsweep(g)
+			"taketest": await _taketest(g)
+			"tab2": m._second = bool(c[1]); m._slot = "war"; m.armory(m.title)
+			"lay": g.props.lay(c[1], Game.on_ground(g.player.position + Vector3(0, 0, -float(c[2])).rotated(Vector3.UP, g.player.yaw)))
+			"short": g.player.guns.smg.mags = 2; g.player._told_ammo = 9
+			"held": print("HELD ", g.player.cur, " ", g.player.held, " ", g.player.guns)
 			"war": m.mission = Missions.wars()[c[1]] if int(c[1]) >= 0 else Missions.random_war(1); var t0 := Time.get_ticks_msec(); await m.play(); await get_tree().physics_frame; print("WAR up in %d ms, foes %d" % [Time.get_ticks_msec() - t0, m.game.enemies.size()])
+			"wmen": # the platoon in front of him: one wounded, the medic at work, the rest firing
+				for e in g.enemies: e.process_mode = Node.PROCESS_MODE_DISABLED
+				var M: Array = g.war.men.men; var po := g.player.position; var bs := Basis(Vector3.UP, g.player.yaw); var sp := [Vector3(-1.2, 0, -4.6), Vector3(-0.2, 0, -4.2), Vector3(2.0, 0, -7.0), Vector3(3.6, 0, -9.0), Vector3(-3.4, 0, -8.0)]; var who := [M[0], g.war.men.medics()[0], M[1], M[2], M[3]]
+				for i in 5: who[i].position = Game.on_ground(po + bs * sp[i]); who[i].spot = who[i].position; who[i]._way = PackedVector3Array()
+				who[0]._fall(); who[0].bleed = 70.0; who[0].pose = "hurt"; who[1].patient = who[0]
+				g.team.supp_at = Game.on_ground(po + bs * Vector3(0, 0, -45)); g.team.supp_t = 14.0; g.alarm_on = true
+			"tmenu": g.hud.toggle_menu()
+			"wdown": g.player.hp = 1.0; g.player.armor = 0; g.player._hit_hard("Test")
 			"wput": _put(g, Vector3(c[1], 0, c[2])); g.player.yaw = deg_to_rad(c[3]); g.player.pitch = deg_to_rad(c[4]); g.hold_input = true; g.player.hp = 1e6; g.grace = c[5] if c.size() > 5 else 999.0
 			"wface": # stand in front of the first enemy of a kind or a role (or of a comrade) and look at him
 				var who: Node3D = null; for x in (g.team.mates if c[1] == "kamerad" else g.enemies): if who == null and (c[1] == "kamerad" or x.role == c[1] or x.kind == c[1]): who = x
@@ -175,7 +189,7 @@ func _ready() -> void:
 				var e := g.enemies[0]; var p := g.player; p.act("taser"); e.position = g.free_pos(p.position + p.aim_dir() * 4.0); e.rotation.y = p.yaw + PI; e.set_light(Vector3.ONE * 0.15); await get_tree().create_timer(0.8).timeout
 				for i in 20: var v: Vector3 = e.bone("chest") - p.head(); p.yaw = atan2(-v.x, -v.z); p.pitch = atan2(v.y, Vector2(v.x, v.z).length()); p.fire_held = i > 15; await get_tree().physics_frame
 				p.fire_held = false; print("TASED cam=%s rec=%s pitch=%.2f chest=%s stun=%.1f st=%s armor=%d" % [p.cam.global_rotation, p._rec, p.pitch, e.bone("chest"), e.stun, Enemy.S.keys()[e.st], e.armor]); await get_tree().create_timer(0.15).timeout
-			"order": print("ORDER ", g.team.order, " ", g.team.phase, " btn ", g.hud.btn.keys())
+			"order": print("ORDER ", g.team.order, " supp ", snappedf(g.team.supp_t, 0.1), " ", g.team.phase, " btn ", g.hud.btn.keys())
 			"norender": get_viewport().disable_3d = true # dev only: input checks without the slow software renderer
 			"crew": await _teamrun(g)
 			"hush": await _hush(g)
@@ -259,6 +273,10 @@ func _auto(g: Game, limit: float, god := false) -> void:
 		if g.time - lp > 6.0: lp = g.time; if g.time > 80.0 and foe_: print("STUCK st=%d meter=%.2f route=%s errand=%s fd=%.1f cd=%.1f " % [foe_.st, foe_.meter, foe_.route, foe_.errand, foe_.position.distance_to(p.position), g.shout_cd], "%s tac=%s sees=%s react=%.2f shots=%d lost=%.1f pose=%s vip=%s bangs=%d ads=%s stun=%.1f courage=%.2f tac_t=%.1f ang=%.3f cover=%s pos=%s hp=%.2f" % [foe_.info, foe_.tac, foe_.sees, foe_.react, foe_.shots_left, foe_.lost_t, foe_.pose, foe_.vip, p.bangs, p.ads, foe_.stun, foe_.courage, foe_.tac_t, p.aim_dir().angle_to(foe_.bone("chest") - p.cam.global_position), foe_.cover, foe_.position, foe_.hp])
 		if g.time - lp0 > 6.0 and g.goals_met and g.time > 100.0: print("OPEN guns=%s unrep=%s room=%s end=%.1f voice=%.1f" % [g.props.loose().map(func(q): return [q.kind, q.pos, q.node.global_position, g.room_at(q.pos), g.walkable(q.pos), g._free_pos(q.pos)]), g.unreported().map(func(q): return [q.kind, q.pos, g._free_pos(q.pos)]), g.room_at(p.position), g._end_t, g.voice_t])
 		if g.time - lp0 > 6.0 and g.time > 120.0 and g.door_use: print("DOOR %s open=%s ang=%.2f seg=%s path=%s near=%s" % [g.door_use.id, g.door_use.is_open(), g.door_use.get("angle") if g.door_use.get("angle") != null else -9.0, g.door_use.position, path, g.enemies.filter(func(e): return e.position.distance_to(p.position) < 2.5).map(func(e): return [e.position, e.st])])
+		if g.time - lp0 > 6.0 and g.time > 250.0 and g.time - mt > 2.0:
+			for jx in g.enemies.map(func(e): return [e, e.bone("chest"), Enemy.S.keys()[e.st]]) + g.hostages.map(func(h): return [h.node, h.node.bone("chest"), "host safe=%s" % h.safe]) + g.objs.map(func(o): return [o.type, o.pos + Vector3(0, 0.25, 0), o.st]):
+				if jx[1].distance_to(g.player.position) < 3.0:
+					var jh := g.ray(g.player.cam.global_position, jx[1], 11 | Game.GND); print("JAMNEAR ", jx[0], jx[1], jx[2], " cam ", g.player.cam.global_position, " hit ", jh.get("position"), " layer ", jh.collider.collision_layer if jh else 0)
 		if g.time - lp0 > 6.0 and g.time > 250.0 and g.time - mt > 2.0: print("JAM peek=%s walk=%s slides=%s tg? held=%s wall=%s" % [p.peek, g.walkable(p.position), range(p.get_slide_collision_count()).map(func(i): var c = p.get_slide_collision(i); return [c.get_collider(), c.get_normal()]), g.use_held, p.cur]); 
 		if g.time - lp0 > 6.0: lp0 = g.time; print("  t=%.0f pos=%s use=%s ut=%.2f door=%s foe=%s path=%d/%d mv=%s vel=%s hp=%.0f/%d en=%s" % [g.time, p.position, g.use.get("k", "-"), g.use_t, g.door_use.id if g.door_use else "-", str(dbg), pi_, path.size(), p.move_in, p.velocity, p.hp, p.armor, g.enemies.map(func(e): return str(e.st) + ("s" if e.stun > 0 else ""))])
 		if g.city and g.time - mt > 20.0 and int(g.time * 60) % 1200 == 0: print("HANG pick=%s jobs=%s use=%s held=%s over=%s end=%.1f unrep=%d" % [g.city.pick, g.city.jobs.map(func(j): return [j.id, j.type, j.st, j.hot, j.objs.map(func(o): return o.st), j.hosts.map(func(x): return [x.safe, x.dead]), j.foes.map(func(e): return e.st)]), g.use, g.use_held, g.over, g._end_t, g.unreported().size()])
@@ -305,7 +323,7 @@ func _auto(g: Game, limit: float, god := false) -> void:
 			else: for x in g.hostages: if not x.safe and not x.dead: c.append(x.node.position)
 			if g.city == null and g.op == null: for o in g.objs: if o.st == "open": c.append(Vector3(o.pos.x, 0, o.pos.z))
 			if g.op == null: for e in g.enemies: if not e.done() and (g.mission.goals.has("clear") or e.vip): c.append(e.position)
-			for q in g.unreported(): c.append(q.pos)
+			for q in g.unreported(): if g.op == null or c.is_empty() or q.pos.distance_to(p.position) < 1.0 or War.flat(([p.position] + Array(g.find_path(p.position, q.pos, not g.op.items.has("card"))))[-1], q.pos) < 2.0: c.append(q.pos) # not one who lies behind bars
 			if g.goals_met: for q in g.props.loose(): c.append(q.pos)
 			for q in c: var far: float = q.distance_to(p.position) - (8.0 if q.distance_to(stay) < 1.5 else 0.0); if far < bd: bd = far; tg = q # he keeps to what he has begun
 			stay = tg
@@ -576,6 +594,7 @@ func _warrun(g: Game, limit: float, god: bool, careful := false) -> void:
 	while t < limit and not g.over:
 		var u := Time.get_ticks_usec(); await get_tree().physics_frame; var ms := (Time.get_ticks_usec() - u) / 1000; if ms > 40: slow += 1
 		tick_.append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0); worst = maxi(worst, ms); t += 1.0 / 60.0; re -= 1.0 / 60.0; log_t -= 1.0 / 60.0; var h := p.hp + p.armor * 100.0; if h < hp0 - 1.0: hits += 1; shy = 4.0
+		if ms > 60: print("WARSLOW t=%.1f %d ms tick %.0f plan %d" % [t, ms, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0, w.men._plan.size()])
 		hp0 = h
 		if careful: # down on the belly under fire, up to a crouch when it is over
 			shy -= 1.0 / 60.0; if p.supp > 0.75: shy = maxf(shy, 1.5)
@@ -584,7 +603,7 @@ func _warrun(g: Game, limit: float, god: bool, careful := false) -> void:
 			if shy > 0.0 and p.armor < 3: p.fire_held = false; p.move_in = Vector2.ZERO; continue
 		hp0 = h; if god: p.hp = 100.0; p.armor = maxi(p.armor, 2)
 		if w.i != seci: secs.append([w.sectors[seci].id, snappedf(t, 1)]); seci = w.i; path = []
-		if log_t <= 0.0: log_t = 60.0; print("WARLOG t=%.0f sec=%d hold=%.0f left=%d down=%d hp=%.0f/%d mates=%d pos=%s d=%.0f %s" % [t, w.i, w.hold_t, w._living(mini(w.i, w.last)).size(), w.down, p.hp, p.armor, g.team.alive().size(), p.position.round(), War.flat(p.position, w.sectors[mini(w.i, w.last)].hold), p.cur])
+		if log_t <= 0.0: log_t = 60.0; print("WARMEN alive %d wounded %d dead %d healed %d saves %d squads %s lead %s by_ally %d" % [w.men.alive().size(), w.men.men.filter(func(m): return m.bleed > 0.0).size(), w.men.fallen, w.men.healed_n, w.men.saves, w.men.squads.map(func(q): return q.st + str(q.at.round())), w.men.alive().map(func(m): return int(p.position.z - m.position.z)), w.men.kills]); print("WARLOG t=%.0f sec=%d hold=%.0f left=%d down=%d hp=%.0f/%d mates=%d pos=%s d=%.0f %s" % [t, w.i, w.hold_t, w._living(mini(w.i, w.last)).size(), w.down, p.hp, p.armor, g.team.alive().size(), p.position.round(), War.flat(p.position, w.sectors[mini(w.i, w.last)].hold), p.cur])
 		p.fire_held = false; p.move_in = Vector2.ZERO; p.run_key = false
 		if log_t > 59.9 and t > 200.0: print("WARLEFT ", w._living(mini(w.i, w.last)).map(func(e): return [e.role, e.position.round(), Enemy.S.keys()[e.st], e.asleep, e.pinned(), e.info.has("wave")]), " queue ", w._queue.size(), " lying ", p.prone, " shy ", snappedf(shy, 0.1), " glints ", w.glints.size(), " supp ", snappedf(p.supp, 0.01), " part ", snappedf(w._strength(mini(w.i, w.last)), 0.01))
 		var best: Enemy = null; var bd := 120.0
@@ -625,6 +644,30 @@ func _call(g: Game) -> bool:
 func _wart(g: Game, what: String) -> void:
 	var p := g.player; var w := g.war; g.hold_input = true; var fr := func(n: int): for i in n: await get_tree().physics_frame
 	match what:
+		"medic": # a wounded ally, then the officer with a scratch, then the officer on the ground
+			for e in g.enemies: e.process_mode = Node.PROCESS_MODE_DISABLED; e.position = Vector3(5, 0, 10)
+			for who in [w.men.men[0], g.team.mates[0], p, p]:
+				var down: bool = who != p or w.men.healed_n > 2; var h0: int = w.men.healed_n
+				if who == p and not down: p.hp = 40.0
+				elif who == p: p.hp = 1.0; p.armor = 0; p.hurt_by(w.men.men[1], 999.0) if p.has_method("hurt_by") else p._hit_hard("Test")
+				else: who._fall(); who.bleed = 70.0; who.pose = "hurt"
+				var t := 0.0
+				while t < 45.0 and w.men.healed_n == h0 and not g.over: await get_tree().physics_frame; t += 1.0 / 60.0
+				print("WART medic for %s: after %.1f s hp=%s over=%s alive=%s" % ["me" if who == p else who.call_name, t, who.hp, g.over, who.alive()])
+		"supp": # the order, and do the heads stay down
+			var e: Enemy = null; var r0 := 0
+			for x in g.enemies: if x.active() and not x.asleep: x.process_mode = Node.PROCESS_MODE_DISABLED; if e == null or x.position.distance_to(p.position) < e.position.distance_to(p.position): e = x
+			var at := e.position; _face(g, at + Vector3(0, 1.0, 0)); g.team.supp_at = at; g.team.supp_t = 14.0; for m in g.friends(): r0 += m.mag; m._look_s = 0.0
+			e.process_mode = Node.PROCESS_MODE_INHERIT; var pm := 0.0; var n := 0
+			for i in 600: await get_tree().physics_frame; pm = maxf(pm, e.pin); n += int(e.pinned())
+			var r1 := 0; for m in g.friends(): r1 += m.mag
+			print("WART supp: rounds about %d (less reloads), dist %.0f, pin max %.2f, pinned %d of 600 frames, dead %s" % [r0 - r1, at.distance_to(p.position), pm, n, e.st == Enemy.S.DEAD])
+		"shots": # lines that used to end at a box and are free now
+			var sp := g.get_world_3d().direct_space_state; var old := 0; var now := 0; var N := 20000
+			for i in N:
+				var b: Array = GameAssets.level.solids[g._loose_i[randi() % g._loose_i.size()]]; var c := Vector3(randf_range(b[0], b[3]), randf_range(b[1], b[4]), randf_range(b[2], b[5])); var d := Vector3(randfn(0, 1), randfn(0, 0.08), randfn(0, 1)).normalized() * 4.0
+				var q := PhysicsRayQueryParameters3D.create(c - d, c + d, Game.LEGS); old += int(not sp.intersect_ray(q).is_empty()); now += int(not g.clear(c - d, c + d))
+			print("WART shots at loose boxes: %d of %d met a box, %d meet something now" % [old, N, now])
 		"nests": # can one walk out of every nest, every perch and every post again
 			for k in w.D.sectors: for q in k.mg + k.foes: var at := Game.on_ground(War.v3(q)); var r := g.find_path(at, War.v3(k.hold)); if r.is_empty() or War.flat(r[-1], War.v3(k.hold)) > 1.0 or not g.walkable(at): print("WART shut in %s %s walkable=%s way=%d" % [k.id, at, g.walkable(at), r.size()])
 			for x in g.enemies: x.st = Enemy.S.CUFFED; x.position = Vector3(5, 0, 10); x.process_mode = Node.PROCESS_MODE_DISABLED
@@ -755,3 +798,78 @@ func _ai(m: Node, what: String) -> void:
 					if one.sees and seen_at < 0.0: seen_at = i / 60.0
 				if seen_at > 0.0: break
 			print("AI flank ok=%s starts after %.1f s, comes from %.0f degrees off, sees him after %.1f s, others fired %d rounds" % [best > 0.9 and busy > 0, t0, rad_to_deg(best), seen_at, busy])
+
+func _frames(n: int) -> void: for i in n: await get_tree().physics_frame
+## dev: every first and second weapon of the war: build, numbers, fire, reload, aim, swap
+func _gunsweep(g: Game) -> void:
+	var p := g.player; g.hold_input = true; p.hp = 1e9; g.grace = 1e9
+	var first: Array = Loadout.war_rows(false)[0][2]; var second: Array = Loadout.war_rows(true)[0][2]
+	for i in first.size():
+		Loadout.kit.w_a = first[i][0]; Loadout.kit.w_b = second[i % second.size()][0]
+		for q in ["wa_optic", "wb_optic"]: Loadout.kit[q] = ["iron", "dot", "holo", "x2", "x4"][i % 5]
+		Loadout.kit.wa_grip = ["none", "vert", "angle"][i % 3]; Loadout.kit.wa_laser = ["none", "laser"][i % 2]; Loadout.kit.wa_mag = ["std", "big"][i % 2]
+		for sl in ["rifle", "smg"]:
+			p.held[sl] = Loadout.held_of(sl); p.W[sl] = Loadout.stats(sl, p._of(sl)); p.guns[sl] = {"n": int(p.W[sl].mag), "mags": int(p.W[sl].mags) - 1}; p._make(sl)
+		p.set_zoom(1)
+		for sl in ["rifle", "smg"]:
+			if p.cur != sl: p._draw(sl); await _frames(40)
+			var w: Dictionary = p.W[sl]; p.pitch = 0.1; p.ads = true; await _frames(40); var k: float = p.ads_k
+			var n0: int = p.guns[sl].n
+			for j in 5: p.fire_held = true; await _frames(12); p.fire_held = false; await _frames(3)
+			if w.has("v0"): p.measure(); await _frames(45)
+			var n1: int = p.guns[sl].n; var long := p.long_gun(); var sw := p.sway_amp()
+			p.act("reload"); var rl: bool = p.reload_t > 0.0; await _frames(int(float(p.reload_len) * 60) + 20)
+			print("GUN %s %s ads=%.1f shot %d>%d reload=%s after=%d/%d long=%s zoom=%.0f sway=%.4f sup=%s" % [sl, p.held[sl].gun, k, n0, n1, rl, p.guns[sl].n, p.guns[sl].mags, long, w.zoom, sw, w.suppressed])
+			p.ads = false
+		p.act("swap"); await _frames(40); print("SWAP -> ", p.cur)
+	p.act("des"); await _frames(40); p.act("des"); await _frames(40); print("DES back ", p.cur)
+func _take_one(g: Game, q: Dictionary) -> bool:
+	var ok := g.player.take_gun(q); await _frames(45); return ok
+## dev: ammunition and guns off the ground, for every weapon the enemy has
+func _taketest(g: Game) -> void:
+	var p := g.player; g.hold_input = true; p.hp = 1e9; g.grace = 1e9; for e in g.enemies: e.process_mode = Node.PROCESS_MODE_DISABLED
+	await _frames(20); var fails := 0
+	var check := func(ok: bool, what: String): if not ok: fails += 1; print("FAIL ", what)
+	for kind in Game.T.enemy_guns:
+		var start := {}; for sl in p.held: start[sl] = p.held[sl].duplicate()
+		for sl in p.held: p.guns[sl] = {"n": int(p.W[sl].mag), "mags": int(p.W[sl].mags) - 1}
+		g.props.guns.clear()
+		var at := Game.on_ground(p.position + Vector3(0, 0, -1.2).rotated(Vector3.UP, p.yaw))
+		# all full: nothing is used up
+		g.props.lay(kind, at); var q: Dictionary = g.props.guns[-1]; await _frames(5); check.call(int(q.get("ammo", 1)) == 1, kind + " eaten while full")
+		p.guns.smg.mags = 2; await _frames(5); var tot := 0; for sl in p.held: tot += p.guns[sl].mags
+		check.call(q.get("ammo", 1) == 0 and tot == 19 - 1 - 0 or q.get("ammo", 1) == 0, kind + " ammo")
+		var m1: int = p.guns.smg.mags; await _frames(5); check.call(p.guns.smg.mags == m1, kind + " ammo twice")
+		p.pitch = -0.6; var u := p.take_use(); check.call(not u.is_empty() and is_same(u.o, q), kind + " no use button")
+		var before := p.cur; var had := {}; for sl in p.held: had[sl] = [p.held[sl].gun, p.guns[sl].n, p.guns[sl].mags]
+		p.reload_t = 0.5; check.call(not p.take_gun(q), kind + " taken while reloading"); p.reload_t = 0.0
+		check.call(await _take_one(g, q), kind + " take")
+		var sl: String = p.cur; var key := Loadout.key_of(kind)
+		check.call(p.held[sl].gun == key, kind + " held " + str(p.held[sl])); check.call(p.guns[sl].n >= 1 and p.guns[sl].n <= int(p.W[sl].mag) and p.guns[sl].mags >= 1, kind + " rounds " + str(p.guns[sl]))
+		var got := [p.guns[sl].n, p.guns[sl].mags]; var label: String = u.get("t", "")
+		p.ads = true; await _frames(30); p.fire_held = true; await _frames(10); p.fire_held = false; p.ads = false; await _frames(5); check.call(p.guns[sl].n < got[0], kind + " does not fire")
+		var old: Dictionary = g.props.guns[-1]; check.call(old.has("own") and old.own.gun == had[sl][0], kind + " old one not laid down")
+		check.call(g.props.gun_for(g.enemies[0], 999.0).is_empty(), kind + " enemy could grab his gun")
+		check.call(g.props.loose().is_empty(), kind + " mates could collect")
+		var left := [p.guns[sl].n, p.guns[sl].mags]
+		await _frames(45); check.call(await _take_one(g, old), kind + " take back")
+		check.call(p.held[sl].gun == had[sl][0] and p.guns[sl].n == had[sl][1] and p.guns[sl].mags == had[sl][2] and p.held[sl] == start[sl], kind + " back wrong %s %s want %s" % [p.held[sl], p.guns[sl], had[sl]])
+		# the stranger's gun lies there again, with what was left in it
+		var again: Dictionary = g.props.guns[-1]; check.call(again.has("own") and again.n == left[0] and again.mags == left[1], kind + " laid %s want %s" % [again.get("n"), left])
+		print("TAKE %-10s slot=%-6s %s %s [%s] from=%s" % [kind, sl, got, p.W[sl].name, label, before])
+		if p.cur != "rifle": p._draw("rifle"); await _frames(45)
+	# with the second weapon in hand the second one is swapped, the first stays
+	g.props.guns.clear(); p._draw("smg"); await _frames(45); g.props.lay("ak", Game.on_ground(p.position + Vector3(0, 0, -1.2).rotated(Vector3.UP, p.yaw))); await _frames(40); var first: Dictionary = p.held.rifle.duplicate(); await _take_one(g, g.props.guns[0]); check.call(p.cur == "smg" and p.held.smg.gun == "ostgewehr" and p.held.rifle == first, "take into smg %s %s" % [p.cur, p.held]); await _take_one(g, g.props.guns[-1]); p._draw("rifle"); await _frames(45)
+	# supply box fills whatever he carries
+	g.props.guns.clear(); g.props.lay("mg", Game.on_ground(p.position + Vector3(0, 0, -1.2).rotated(Vector3.UP, p.yaw))); await _frames(3); await _take_one(g, g.props.guns[0])
+	var box := {"used": false}; p.guns[p.cur].n = 0; p.guns[p.cur].mags = 0; g.war.on_use({"k": "supply", "o": box}); check.call(p.guns[p.cur].n == int(p.W[p.cur].mag) and p.guns[p.cur].mags == 6, "supply %s" % [p.guns[p.cur]])
+	# by the button, held down
+	g.props.guns.clear(); g.props.lay("sr", Game.on_ground(p.position + Vector3(0, 0, -1.0).rotated(Vector3.UP, p.yaw))); await _frames(40); p.pitch = -0.9; await _frames(5); print("BTN ", g.use.get("t"), " ", g.hud.btn.has("use")); g.use_held = true; await _frames(90); g.use_held = false; await _frames(30); check.call(p.held.rifle.gun == "sr" and p.cur == "rifle" and p.long_gun(), "button sr " + str(p.held.rifle))
+	# a gun a man really dropped
+	g.props.guns.clear(); var e: Enemy = g.enemies.filter(func(x): return x.weapon != null)[0]; e.process_mode = Node.PROCESS_MODE_INHERIT; var kd: String = e.info.weapon; e.damage(99.0, "head", Vector3(0, 0, -1)); await _frames(90)
+	check.call(g.props.guns.size() >= 1, "no drop")
+	if g.props.guns.size() >= 1:
+		var d: Dictionary = g.props.guns[-1]; _put(g, Game.on_ground(d.pos + Vector3(0, 0, 1.0))); p.yaw = 0.0; p.pitch = -0.8; p.guns.rifle.mags = 1; await _frames(20)
+		print("DROP ", kd, " ammo=", d.get("ammo", 1), " use=", g.use.get("t"), " mags=", p.guns.rifle.mags)
+		check.call(await _take_one(g, d), "take dropped"); print("HELD ", p.cur, " ", p.held[p.cur].gun, " ", p.guns[p.cur])
+	print("TAKETEST fails=", fails)

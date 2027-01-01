@@ -16,6 +16,8 @@ const LOOK := {
 	"soldat_b": {"suit": "soldat_b_suit", "kit": "soldat_b_kit", "skin": "skin_soldat_b", "shoes": "boots", "hair": "", "tint": Vector3(1, 1, 1)},
 	"offizier": {"suit": "offizier_suit", "kit": "offizier_kit", "skin": "skin_offizier", "shoes": "boots", "hair": "", "tint": Vector3(1, 1, 1)},
 	"kamerad": {"suit": "kamerad_suit", "kit": "kamerad_kit", "skin": "skin_kamerad", "shoes": "boots", "hair": "", "tint": Vector3(1, 1, 1)},
+	"kamerad_b": {"body": "kamerad", "suit": "kamerad_b_suit", "suit_n": "kamerad_suit_n", "kit": "kamerad_b_kit", "kit_n": "kamerad_kit_n", "skin": "skin_kamerad_b", "shoes": "boots", "hair": "", "tint": Vector3(1, 1, 1)},
+	"sani": {"body": "kamerad", "suit": "kamerad_suit", "kit": "sani_kit", "kit_n": "kamerad_kit_n", "skin": "skin_kamerad", "shoes": "boots", "hair": "", "tint": Vector3(1, 1, 1)},
 	"heavy": {"suit": "heavy_suit", "skin": "skin_b", "shoes": "shoes02", "hair": "", "tint": Vector3(0.6, 0.6, 0.6)},
 	"hostage_f": {"suit": "hostage_f_suit", "skin": "skin_f", "shoes": "shoes04", "hair": "hair_f", "tint": Vector3(1, 1, 1)},
 	"hostage_m": {"suit": "hostage_m_suit", "skin": "skin_a", "shoes": "shoes02", "hair": "hair_m", "tint": Vector3(1, 1, 1)},
@@ -62,11 +64,11 @@ static func pmat(sh: String, a: String, n := "", rough := 1.0, sss := 0.0, who :
 func setup(k: String, wpn := "") -> void:
 	kind = k
 	if _meta.is_empty(): _meta = JSON.parse_string(FileAccess.get_file_as_string("res://assets/people/meta.json"))
-	var root: Node3D = (load("res://assets/people/%s.glb" % k) as PackedScene).instantiate()
+	var L: Dictionary = LOOK[k]
+	var root: Node3D = (load("res://assets/people/%s.glb" % L.get("body", k)) as PackedScene).instantiate()
 	root.rotation.y = PI
 	add_child(root)
 	skel = root.find_children("*", "Skeleton3D", true, false)[0]
-	var L: Dictionary = LOOK[k]
 	for n in root.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D; meshes.append(mi)
 		mi.extra_cull_margin = 1.0
@@ -76,9 +78,9 @@ func setup(k: String, wpn := "") -> void:
 			var m: Material
 			match nm:
 				"suit":
-					m = pmat("suit", L.suit + ".jpg", L.suit + "_n.jpg" if not k in ["hostage_m", "offizier"] else "", 1.0, 0.0, k)
+					m = pmat("suit", L.suit + ".jpg", L.get("suit_n", L.suit + "_n") + ".jpg" if not k in ["hostage_m", "offizier"] else "", 1.0, 0.0, k)
 					(m as ShaderMaterial).set_shader_parameter("tint", L.tint)
-				"kit": m = pmat("suit", L.kit + ".jpg", L.kit + "_n.jpg", 1.0, 0.0, k)
+				"kit": m = pmat("suit", L.kit + ".jpg", L.get("kit_n", L.kit + "_n") + ".jpg", 1.0, 0.0, k)
 				"skin": m = pmat("dynamic", L.skin + ".jpg", "", 0.72, 1.0)
 				"shoes": m = pmat("dynamic", L.shoes + ".jpg", "", 0.7)
 				"eyes": m = pmat("dynamic", "eyes.jpg", "", 0.12)
@@ -149,6 +151,16 @@ func _want() -> Dictionary:
 			p.hold = 0.0 if weapon == null else 0.35; p.hip.y -= 0.2; p.lean = 0.55; p.nod = 0.5
 			p.hl = Vector3(0.09, sh - 0.12, 0.36); p.hr = Vector3(-0.09, sh - 0.10, 0.38)
 			p.hlf = Vector3(-0.3, 1, -0.1); p.hrf = Vector3(0.3, 1, -0.1); p.hln = Vector3(0, 0, -1); p.hrn = Vector3(0, 0, -1)
+		"hurt": # on his back, one knee drawn up, both hands on the wound, the gun beside him
+			p.hold = 0.0; p.hip = Vector3(0, 0.15, -0.3); p.body = Quaternion(Vector3.RIGHT, -PI * 0.5); p.lean = 0.1 + sin(_t * 2.3) * 0.03; p.nod = 0.35; p.head = sin(_t * 0.9) * 0.3
+			p.fl = Vector3(0.2, 0.02, 0.28); p.fr = Vector3(-0.16, 0.06, 0.5); p.kf = Vector3(0.25, 1.0, 0.0); p.toe = -0.5
+			p.hl = Vector3(0.05, 0.36, -0.5); p.hr = Vector3(-0.07, 0.35, -0.44); p.hlf = Vector3(-1, -0.2, 0.2); p.hrf = Vector3(1, -0.2, 0.2); p.hln = Vector3(0, -1, 0); p.hrn = Vector3(0, -1, 0)
+			p.wp = Vector3(-0.62, 0.06, -0.25); p.wd = Vector3(0.25, 0.0, 1.0)
+		"tend": # on his knees beside somebody, hands at work
+			var j := sin(_t * 3.1) * 0.05; p.hold = 0.0; p.hip = Vector3(0, 0.46, -0.1); p.lean = 0.62; p.kf = Vector3(0, -0.3, 1); p.nod = 0.35; p.toe = 0.9
+			p.fl = Vector3(0.14, 0.05, -0.3); p.fr = Vector3(-0.16, 0.0, 0.16)
+			p.hl = Vector3(0.1, 0.34 + j, 0.5); p.hr = Vector3(-0.09, 0.34 - j, 0.52 + j); p.hlf = Vector3(-0.2, -0.5, 1); p.hrf = Vector3(0.2, -0.5, 1); p.hln = Vector3(0, -1, -0.2); p.hrn = Vector3(0, -1, -0.2)
+			p.wp = Vector3(-0.28, 0.62, -0.18); p.wd = Vector3(0.1, -1.0, 0.2)
 		"dead":
 			var s := death_dir
 			p.hold = 0.0; p.hip = Vector3(0, 0.13, -0.35 * s); p.body = Quaternion(Vector3.RIGHT, -PI * 0.5 * s); p.lean = 0.0; p.head = 0.7
@@ -258,11 +270,15 @@ func set_light(c: Vector3) -> void:
 	for k in worn: GameAssets.set_probe(worn[k], c, s)
 	if weapon: GameAssets.set_probe(weapon, c, s)
 
-## gear on the head: gasmask or goggles, placed by the eyes of this figure
+## gear on the head: gasmask or goggles, placed by the eyes of this figure; the medic's bag goes on the back
+const BAG_AT := Vector3(0, 0.08, -0.142) ## from the chest bone, turned by PI about y
 var worn := {}
 func wear(n: String, on := true) -> void:
 	if not worn.has(n):
 		if not on: return
+		if n == "medbag":
+			var bat := BoneAttachment3D.new(); bat.bone_name = "chest"; skel.add_child(bat); var bag: Node3D = (load("res://assets/models/prop_medbag.glb") as PackedScene).instantiate(); GameAssets.dress(bag); bat.add_child(bag); worn[n] = bag
+			bag.position = BAG_AT; bag.rotation.y = PI; GameAssets.set_probe(bag, _lp); return
 		var at := BoneAttachment3D.new(); at.bone_name = "head"; skel.add_child(at); var m: Node3D = (load("res://assets/models/%s.glb" % n) as PackedScene).instantiate(); GameAssets.dress(m); at.add_child(m); worn[n] = m
 		var z := 0.09
 		for mi in meshes: for i in mi.mesh.get_surface_count(): if mi.mesh.surface_get_material(i).resource_name == "eyes": for v in (mi.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX] as PackedVector3Array): z = maxf(z, v.z)

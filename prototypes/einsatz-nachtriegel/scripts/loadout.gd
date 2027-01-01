@@ -4,13 +4,38 @@ extends RefCounted
 ## What the player carries: numbers for the game and a finished model for hands and menu.
 
 static var DATA := {}
-static var kit := {"rifle": "rifle", "optic": "dot", "muzzle": "supp", "grip": "none", "laser": "none", "mag": "std", "pistol": "p9", "p_optic": "iron", "p_muzzle": "supp", "team": "2", "s_rifle": "sr", "s_optic": "x25", "s_muzzle": "supp", "s_pod": "bipod", "gren": "mix", "head": "both", "w_smg": "mp", "w_muzzle": "none"}
-static var war := false      ## in the field: long rifle, submachine gun, pistol and the laser that calls the guns
+static var kit := {"rifle": "rifle", "optic": "dot", "muzzle": "supp", "grip": "none", "laser": "none", "mag": "std", "pistol": "p9", "p_optic": "iron", "p_muzzle": "supp", "team": "2", "s_rifle": "sr", "s_optic": "x25", "s_muzzle": "supp", "s_pod": "bipod", "gren": "mix", "head": "both", "w_a": "sr", "w_b": "mp", "wa_optic": "dot", "wa_muzzle": "supp", "wa_grip": "none", "wa_laser": "none", "wa_mag": "std", "wb_optic": "dot", "wb_muzzle": "none", "wb_grip": "vert", "wb_laser": "none", "wb_mag": "std"}
+static var war := false      ## in the field: two long arms of one's choice (slots rifle and smg), pistol and the laser that calls the guns
 static var sniper := false   ## on a precision mission the long rifle replaces the main weapon
 static func now(slot := "") -> Dictionary:
-	if war and slot == "smg": var q := kit.duplicate(); q.merge({"smg": kit.w_smg, "optic": "dot", "muzzle": kit.w_muzzle, "grip": "vert", "laser": "none", "mag": "std"}, true); return q
-	if not sniper and not (war and slot in ["rifle", ""]): return kit
+	if war and slot != "pistol":
+		var k := kit.duplicate(); k.smg = kit.w_b; var p := "wb_" if slot == "smg" else "wa_"; var key: String = kit.w_b if slot == "smg" else kit.w_a
+		k["smg" if slot == "smg" else "rifle"] = key
+		if is_long(key): k.merge({"optic": kit.s_optic, "muzzle": kit.s_muzzle, "grip": kit.s_pod, "laser": "none", "mag": "std"}, true)
+		else: for q in ["optic", "muzzle", "grip", "laser", "mag"]: k[q] = kit[p + q]
+		return k
+	if not sniper: return kit
 	var k := kit.duplicate(); k.merge({"rifle": kit.s_rifle, "optic": kit.s_optic, "muzzle": kit.s_muzzle, "grip": kit.s_pod, "laser": "none", "mag": "std"}, true); return k
+## a precision rifle: wind, turret, variable scope. Only ever in the slot "rifle"
+static func is_long(key: String) -> bool: return data()[key].has("v0")
+
+# ---------- what is in a slot: {gun, optic, muzzle, grip, laser, mag}, so that guns can change in the field ----------
+static func held_of(slot: String) -> Dictionary:
+	var K := now(slot); var side := slot == "pistol"
+	return {"gun": K[slot], "optic": K.p_optic if side else K.optic, "muzzle": K.p_muzzle if side else K.muzzle, "grip": "none" if side else K.grip, "laser": "none" if side else K.laser, "mag": "std" if side else K.mag}
+static func with_held(slot: String, h: Dictionary) -> Dictionary:
+	var k := kit.duplicate(); k[slot] = h.gun
+	if slot == "pistol": k.p_optic = h.optic; k.p_muzzle = h.muzzle
+	else: for q in ["optic", "muzzle", "grip", "laser", "mag"]: k[q] = h[q]
+	return k
+## an enemy's weapon (model name) as the player holds it. There is no AK for the hands: the eastern rifle stands in
+const FROM := {"pistol": "p9", "pistol45": "p45", "pistol57": "p57", "pistol99": "p99", "pistol357": "revolver", "ak": "ostgewehr"}
+static func key_of(kind: String) -> String: return FROM.get(kind, kind)
+## the model that lies on the ground for a weapon of his, by the names the enemies know
+static func lay_kind(key: String) -> String: var m: String = data()[key].model; return "pistol357" if m == "revolver" else m
+## name on the pick-up button, and on the small swap button
+const FULL := {"rifle": "Sturmgewehr", "kompakt": "Kompaktgewehr", "bullpup": "Bullpup", "kampf": "Kampfgewehr 7,62", "mg": "MG", "mp": "MP", "pdw": "P90", "ostgewehr": "Ost 7,62", "autoflinte": "Autoflinte", "mp45": "MP .45", "werfer": "Werfer", "shotgun": "Flinte", "am50": "Gewehr .50", "sr": "Repetiergewehr", "wa": "WA 2000", "p9": "Dienstpistole", "p45": "Pistole .45", "p57": "Five-seveN", "p99": "P99", "revolver": "Revolver"}
+const SHORT := {"rifle": "GEWEHR", "kompakt": "KOMPAKT", "bullpup": "BULLPUP", "kampf": "7,62", "mg": "MG", "mp": "MP", "pdw": "P90", "ostgewehr": "OST 7,62", "autoflinte": "AUTOFL.", "mp45": "MP .45", "werfer": "WERFER", "shotgun": "FLINTE", "am50": ".50", "sr": "REPETIER", "wa": "WA 2000", "p9": "PISTOLE", "p45": "PIST. .45", "p57": "FIVE-7", "p99": "P99", "revolver": "REVOLVER"}
 ## [key, label, [[id, name, what it does]]]
 const MAIN := [["rifle", "Waffe", [["rifle", "Sturmgewehr", "Ausgewogen, auch auf Distanz präzise"], ["kompakt", "Kompakt", "Kurzes Sturmgewehr, schnell im Anschlag, stößt stärker"], ["bullpup", "Bullpup", "Magazin hinter dem Griff: kurz und ruhig, lädt langsamer"], ["kampf", "7,62", "Kampfgewehr mit 20 Schuss, geht eher durch Westen, schwer und laut"], ["mg", "MG", "100 Schuss im Gurtkasten: hält einen Flur frei, schwer, langes Nachladen"], ["mp", "MP", "Wenig Rückstoß und wendig, dafür weniger Wucht"], ["pdw", "P90", "50 Schuss, sehr kurz und wendig, wenig Wucht je Treffer"], ["ostgewehr", "Ost 7,62", "Wuchtig und unverwüstlich, stößt stark, lauter Spannhebel rechts"], ["autoflinte", "Autoflinte", "8 Schuss Schrot im Magazin, schnell hintereinander, tritt kräftig"], ["mp45", "MP .45", "Langsame, schwere Kugeln: gedämpft sehr leise"], ["werfer", "Werfer", "Schießt Gas- oder Blendgranaten durch den Raum, je nach Granatenwahl. Verletzt niemanden"], ["shotgun", "Flinte", "Verheerend auf kurze Distanz, lädt langsam"]]],
 	["optic", "Visier", [["iron", "Kimme", "Offenes Visier, freie Sicht zur Seite"], ["dot", "Rotpunkt", "Schnell am Ziel"], ["holo", "Holo", "Großes Sichtfenster mit Ring"], ["x2", "2-fach", "Leichte Vergrößerung"], ["x4", "4-fach", "Für lange Flure, zielt langsamer an"]]],
@@ -26,8 +51,13 @@ const LONG := [["s_rifle", "Gewehr", [["am50", ".50", "Fliegt sehr weit und flac
 	["s_optic", "Fernrohr", [["x15", "5–15-fach", "Leichter und schneller im Anschlag, für den Überblick"], ["x25", "5–25-fach", "Gesichter auf große Distanz, langsamer und etwas unruhiger"]]],
 	["s_muzzle", "Mündung", [["none", "Ohne", "Der Knall verrät dich auf dem ganzen Gelände"], ["supp", "Schalldämpfer", "Kaum zu hören: Wachen fallen unbemerkt, solange niemand sie findet"]]],
 	["s_pod", "Auflage", [["none", "Ohne", "Schneller im Anschlag"], ["bipod", "Zweibein", "Ruhig im Hocken und Liegen"]]]]
-const WAR := [["w_smg", "MP", [["mp", "Maschinenpistole", "Ruhig und ausgewogen, 30 Schuss"], ["pdw", "P90", "50 Schuss, sehr kurz, etwas weniger Wucht"], ["mp45", "MP .45", "Schwere, langsame Geschosse, 25 Schuss"]]],
-	["w_muzzle", "Mündung", [["none", "Ohne", "Laut, volle Wucht"], ["supp", "Schalldämpfer", "Leise, solange der Angriff noch nicht bemerkt ist"], ["comp", "Kompensator", "Ein Drittel weniger Rückstoß, lauter"]]]]
+## the war's own choices: first and second weapon, each with its own attachments
+static func war_rows(second: bool) -> Array:
+	var guns: Array = [] if second else LONG[0][2].duplicate()
+	for o in MAIN[0][2]: guns.append([o[0], o[1], "Verschießt Sprenggranaten, die beim Aufschlag zünden. Halte Abstand" if o[0] == "werfer" else o[2]])
+	var l := [["w_b" if second else "w_a", "Waffe", guns]]
+	for row in MAIN.slice(1): l.append([("wb_" if second else "wa_") + row[0], row[1], row[2]])
+	return l
 const TEAM := [["team", "Kollegen", [["0", "Allein", "Du gehst allein rein"], ["1", "Einer", "Ein Kollege deckt dich"], ["2", "Zwei", "Zwei Kollegen, einer sichert nach hinten"], ["3", "Drei", "Volles Team, in engen Räumen wird es eng"]]]]
 
 const GEAR := [["gren", "Granaten", [["mix", "Gemischt", "2 Blendgranaten und 2 Tränengas"], ["bang", "Blend", "4 Blendgranaten"], ["gas", "Tränengas", "4 Gasgranaten"]]],
@@ -41,20 +71,23 @@ static func data() -> Dictionary:
 	return DATA
 
 static func adopt(k: Dictionary) -> void:
-	for list in [MAIN, SIDE, TEAM, LONG, GEAR, WAR]: for row in list: if k.has(row[0]) and row[2].any(func(o): return o[0] == k[row[0]]): kit[row[0]] = k[row[0]]
+	var old := {}
+	for q in [["w_smg", "w_b"], ["w_muzzle", "wb_muzzle"]]: if k.has(q[0]) and not k.has(q[1]): old[q[1]] = k[q[0]] # a save from before both weapons could be chosen
+	if not old.is_empty(): k = k.merged(old)
+	for list in [MAIN, SIDE, TEAM, LONG, GEAR, war_rows(false), war_rows(true)]: for row in list: if k.has(row[0]) and row[2].any(func(o): return o[0] == k[row[0]]): kit[row[0]] = k[row[0]]
 
 static func label(key: String) -> String:
-	for list in [MAIN, SIDE, LONG, WAR]: for row in list: if row[0] == key: for o in row[2]: if o[0] == kit[key]: return o[1]
+	for list in [MAIN, SIDE, LONG, war_rows(false), war_rows(true)]: for row in list: if row[0] == key: for o in row[2]: if o[0] == kit[key]: return o[1]
 	return ""
 
 ## some weapons do not take everything
 static func _muzzle(K: Dictionary, side: bool, w: Dictionary) -> String: return "none" if w.model in ["revolver", "werfer"] else K.p_muzzle if side else K.muzzle
 static func _optic(K: Dictionary, w: Dictionary) -> String: return "dot" if w.model == "werfer" and K.optic in ["x2", "x4"] else K.optic
 
-static func stats(slot: String) -> Dictionary:
+static func stats(slot: String, of := {}) -> Dictionary:
 	if slot == "des": var y: Dictionary = data().designator.duplicate(); y.merge({"optic_id": "iron", "suppressed": false, "laser_on": false, "zoom": 1.0, "fov": 24.0, "sight": Vector3(0, y.optic[0], y.eye), "tip": Vector3(0, y.muzzle[0], y.muzzle[1])}); return y
 	if slot == "taser": var z: Dictionary = data().taser.duplicate(); z.merge({"optic_id": "iron", "suppressed": false, "laser_on": true, "zoom": 1.0, "fov": 62.0, "sight": Vector3(0, -0.0505, z.eye), "tip": Vector3(0, z.muzzle[0], z.muzzle[1])}); return z
-	var K := now(slot); var w: Dictionary = data()[K[slot]].duplicate(); var side := slot == "pistol"
+	var K := of if not of.is_empty() else now(slot); var w: Dictionary = data()[K[slot]].duplicate(); var side := slot == "pistol"
 	var mz := _muzzle(K, side, w); w.optic_id = K.p_optic if side else _optic(K, w); K = K.duplicate(); K.optic = _optic(K, w)
 	w.suppressed = mz == "supp"; w.laser_on = not side and K.laser == "laser"; w.zoom = 1.0; w.fov = 60.0 if side else 54.0
 	if mz == "supp": w.damage *= Game.T.suppressor.damage; w.noise *= Game.T.suppressor.noise
@@ -79,10 +112,10 @@ static func issue(quiet := false) -> Node3D:
 	var k := kit; var q := sniper; var q2 := war; sniper = false; war = false; kit = kit.duplicate(); kit.merge({"rifle": "rifle", "optic": "dot", "grip": "vert", "laser": "none", "mag": "std", "muzzle": "supp" if quiet else kit.muzzle}, true); var n := build("rifle", true); kit = k; sniper = q; war = q2; return n
 
 const MODEL := {"x15": "x6", "x25": "x10"} ## the variable scopes wear the tubes of the old ones
-static func build(slot: String, plain := false) -> Node3D:
+static func build(slot: String, plain := false, of := {}) -> Node3D:
 	if slot == "taser": var z: Node3D = (load("res://assets/models/taser.glb") as PackedScene).instantiate(); GameAssets.dress(z); return z
 	if slot == "des": var y: Node3D = (load("res://assets/models/designator.glb" if ResourceLoader.exists("res://assets/models/designator.glb") else "res://assets/models/taser.glb") as PackedScene).instantiate(); GameAssets.dress(y); return y
-	var K := now(slot).duplicate(); var w: Dictionary = data()[K[slot]]; var side := slot == "pistol"; K.optic = _optic(K, w)
+	var K := (of if not of.is_empty() else now(slot)).duplicate(); var w: Dictionary = data()[K[slot]]; var side := slot == "pistol"; K.optic = _optic(K, w)
 	var root: Node3D = GameAssets.gun(w.model) if plain else (load("res://assets/models/%s.glb" % w.model) as PackedScene).instantiate()
 	var on := {"mag": K.mag == "std" or side or root.find_child("magbig", true, false) == null, "magbig": K.mag == "big" and not side, "iron": K.optic == "iron"}
 	for n in on: var q := root.find_child(n, true, false) as Node3D; if q: q.visible = on[n]

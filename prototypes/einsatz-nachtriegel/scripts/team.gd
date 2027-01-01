@@ -42,7 +42,7 @@ func alive() -> Array: return mates.filter(func(m): return m.alive())
 func _physics_process(dt: float) -> void:
 	var g := Game.me
 	if g == null or g.over or mates.is_empty(): return
-	say_t -= dt; _shout_t -= dt; var p := g.player; hot = maxf(hot - dt, 0.5 if p.ads else 0.0)
+	say_t -= dt; _shout_t -= dt; supp_t -= dt; var p := g.player; hot = maxf(hot - dt, 0.5 if p.ads else 0.0)
 	if target and (target.done() or target.st == Enemy.S.GIVEUP): target = null
 	if _crumbs[-1].distance_to(p.position) > 0.4: _crumbs.append(p.position); if _crumbs.size() > 40: _crumbs.remove_at(0)
 	var r := g.room_at(p.position)
@@ -56,7 +56,20 @@ func _physics_process(dt: float) -> void:
 
 # ---------- orders ----------
 const MENU := [["kill", "Ziel ausschalten"], ["follow", "Folgen"], ["hold", "Warten"], ["flank", "Flankieren"], ["rear", "Rücken decken"], ["bang", "Tür: Blendgranate"], ["side", "Tür: seitlich öffnen"], ["clear", "Raum sichern"], ["less", "Auf Taser umstellen"], ["quiet", "Leise bleiben"]]
-func label(i: int) -> String: return "Auf Schusswaffe umstellen" if MENU[i][0] == "less" and less else ("Nicht mehr leise" if MENU[i][0] == "quiet" and quiet else MENU[i][1])
+## the same menu, other words: in the field nobody needs a taser
+const FIELD := [["kill", "Ziel ausschalten"], ["follow", "Folgen"], ["hold", "Warten"], ["supp", "Sperrfeuer legen"], ["medic", "Sanitäter rufen"], ["flank", "Flankieren"], ["rear", "Rücken decken"], ["clear", "Raum sichern"], ["bang", "Tür: Blendgranate"], ["quiet", "Leise bleiben"]]
+func menu() -> Array: return FIELD if Game.me.war else MENU
+var supp_t := 0.0            ## how long they still fire on the place he pointed at
+var supp_at := Vector3.ZERO
+func _keep_down() -> void:
+	var g := Game.me; var p := g.player; var e := _aimed(); var o := p.cam.global_position; var h := g.ray(o, o + p.aim_dir() * 160.0, 1 | 2 | Game.GND)
+	if e: supp_at = e.position
+	elif h.is_empty() or o.distance_to(h.position) < 6.0: g.sub("Schau auf die Stellung, die unter Feuer liegen soll."); return
+	else: supp_at = h.position - Vector3(0, 0.9, 0)
+	supp_t = 14.0; Sfx.ui("v/cop_supp", -3.0); g.sub("Sperrfeuer auf die Stellung!"); for m in g.friends(): if m.alive(): m._look_s = randf() * 0.5; m._duck = 0.0
+func label(i: int) -> String:
+	var q: Array = menu()[i]; if Game.me.war and q[0] != "quiet": return q[1]
+	return "Auf Schusswaffe umstellen" if q[0] == "less" and less else ("Nicht mehr leise" if q[0] == "quiet" and quiet else q[1])
 var quiet := false           ## silencers on, slow steps, no calls as long as nobody knows about us
 func hush() -> bool: return quiet and not Game.me.alarm_on
 var less := false            ## taser first, the gun only when that is not enough
@@ -104,6 +117,8 @@ func _lines(l: Array) -> void:
 
 ## one entry of the menu
 func command(k: String) -> void:
+	if k == "supp": _keep_down(); return
+	if k == "medic": Game.me.war.men.call_medic(); return
 	var l := alive(); if l.is_empty(): return
 	var g := Game.me; var a: Mate = l[0]
 	match k:
@@ -326,6 +341,7 @@ func spotted(m: Mate, e: Enemy) -> void:
 	if _known.has(e) or e.st in [Enemy.S.GIVEUP, Enemy.S.CUFFED, Enemy.S.DEAD]: return
 	_known[e] = true
 	if Game.me.war:
+		if m is Ally and m.position.distance_to(Game.me.player.position) > 30.0: return
 		if e.info.get("role", "") in ["mg", "scharf"]: var s: bool = e.info.role == "scharf"; m.say("sniper0" if s else "mgun", 1, "Scharfschütze!" if s else "MG voraus!", 2.0)
 		elif e.st == Enemy.S.FIGHT and randf() < 0.3: m.say("contact", 1, "Kontakt!", 2.0)
 		return
@@ -384,6 +400,7 @@ func join(m: Mate, at: Vector3) -> void:
 	fallen += 1; var n := Mate.new(); Game.me.add_child(n); mates[mates.find(m)] = n; n.init_mate(m.idx, at, Game.me.player.yaw); n.set_light(GameAssets.light_at(at + Vector3.UP) * 1.15); _spots.erase(m)
 	Game.me.sub("Verstärkung rückt auf: " + n.call_name + ".")
 func lost(m: Mate) -> void:
+	if Game.me.war: Game.me.sub(m.call_name + (" ist verwundet. Sanitäter!" if m.bleed > 0.0 else " ist gefallen.")); return
 	for o in alive(): o.say("man", 1, "Kollege verletzt!", 3.0); return
 	Game.me.sub(m.call_name + " ist verletzt.")
 

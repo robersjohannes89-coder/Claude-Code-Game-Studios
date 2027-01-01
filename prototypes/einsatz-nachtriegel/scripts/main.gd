@@ -16,6 +16,7 @@ var t := 0.0
 var _cam: Camera3D
 var _show: Node3D             ## weapon turning in the armoury
 var _slot := "rifle"
+var _second := false          ## war tab: the second weapon is on show
 var F: Font
 var FM: Font
 const INK := Color(0.93, 0.95, 0.96)
@@ -164,21 +165,24 @@ func armory(back: Callable) -> void:
 	_lab(h, "Ausrüstung  ", 58)
 	for q in [["rifle", "Hauptwaffe"], ["pistol", "Pistole"], ["long", "Präzision"], ["gear", "Gerät"], ["team", "Team"], ["war", "Krieg"]]: _tab(h, q[1], func(): _slot = q[0]; armory(back), _slot == q[0], 150)
 	_btn(h, "Fertig", func(): _save(); Loadout.war = false; back.call(), true, 150)
-	var war := _slot == "war"; Loadout.war = war; var gun := "smg" if war else "rifle" if _slot == "long" else _slot # the weapon on show
-	Loadout.sniper = _slot == "long"; var side := _slot == "pistol"; var crew := _slot in ["team", "gear"]; var gear := _slot == "gear"; var low := _slot == "rifle"; var b := _box(x, 120 if low else 128, 760, 9 if low else 10)
-	for row in (Loadout.GEAR if gear else Loadout.TEAM if crew else Loadout.LONG if _slot == "long" else Loadout.WAR if war else (Loadout.SIDE if side else Loadout.MAIN)):
-		var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 8); b.add_child(r); var l := _lab(r, row[1], 26, AMB, FM); l.custom_minimum_size = Vector2(108, 58 if low else 68); l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var war := _slot == "war"; Loadout.war = war; var gun := ("smg" if _second else "rifle") if war else "rifle" if _slot == "long" else _slot # the weapon on show
+	Loadout.sniper = _slot == "long"; var side := _slot == "pistol"; var crew := _slot in ["team", "gear"]; var gear := _slot == "gear"; var low := _slot == "rifle"; var b := _box(x, 116 if war else 120 if low else 128, 760, 6 if war else 9 if low else 10); var rh := 52 if war else 58 if low else 68
+	var rows: Array = Loadout.GEAR if gear else Loadout.TEAM if crew else Loadout.LONG if _slot == "long" else Loadout.war_rows(_second) if war else (Loadout.SIDE if side else Loadout.MAIN)
+	if war:
+		if Loadout.is_long(Loadout.now(gun)[gun]): rows = [rows[0]] + Loadout.LONG.slice(1) # a precision rifle has its own glass, muzzle and rest
+		var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 8); b.add_child(r); _lab(r, "", 26).custom_minimum_size = Vector2(108, rh)
+		for i in 2: _tab(r, ["Erste Waffe", "Zweite Waffe"][i], func(): _second = i == 1; _picked = ""; armory(back), _second == (i == 1), 316).custom_minimum_size.y = rh
+	for row in rows:
+		var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 8); b.add_child(r); var l := _lab(r, row[1], 26, AMB, FM); l.custom_minimum_size = Vector2(108, rh); l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		var many: bool = row[2].size() > 5
 		for oi in row[2].size():
 			var o: Array = row[2][oi]
-			if many and oi > 0 and oi % 4 == 0: r = HBoxContainer.new(); r.add_theme_constant_override("separation", 8); b.add_child(r); _lab(r, "", 26).custom_minimum_size = Vector2(108, 58)
-			var tb := _tab(r, o[1], func(): Loadout.kit[row[0]] = o[0]; _save(); _picked = o[1] + (": " + o[2] if o[2] != "" else ""); armory(back), Loadout.kit[row[0]] == o[0], (640.0 - 8.0 * ((4 if many else row[2].size()) - 1)) / (4.0 if many else maxf(3.0, row[2].size()))); if low: tb.custom_minimum_size.y = 58
+			if many and oi > 0 and oi % 4 == 0: r = HBoxContainer.new(); r.add_theme_constant_override("separation", 8); b.add_child(r); _lab(r, "", 26).custom_minimum_size = Vector2(108, minf(58, rh))
+			var tb := _tab(r, o[1], func(): Loadout.kit[row[0]] = o[0]; _save(); _picked = o[1] + (": " + o[2] if o[2] != "" else ""); armory(back), Loadout.kit[row[0]] == o[0], (640.0 - 8.0 * ((4 if many else row[2].size()) - 1)) / (4.0 if many else maxf(3.0, row[2].size())))
+			if low or war: tb.custom_minimum_size.y = rh
 	if crew:
 		_lab(b, _picked, 23, Color(INK, 0.7), FM, 740); _picked = ""
 		for q in (["Tränengas füllt einen Raum. Wer keine Maske trägt, hustet, sieht nichts und gibt oft auf.", "Ohne eigene Maske trifft es auch dich. Beim Werfen setzt du sie von selbst auf.", "Lampen lassen sich ausschießen. Im Dunkeln sehen die Gegner nichts und feuern blind um sich.", "Mit der Nachtsicht siehst du sie trotzdem. Lampe und Laser verraten dich.", "Liegende Waffen sichern: Sonst greift jemand danach."] if gear else ["Das Team folgt dir in Reihe, stellt sich an Türen auf und sichert die Ecken.", "Es ruft Verdächtige an, fesselt, wer aufgibt, und schießt nur, wenn einer kämpft.", "Links oben im Einsatz öffnet TEAM die Befehle: warten, flankieren, Rücken decken, auf Taser umstellen.", "Mit Blick auf eine Tür: mit Blendgranate stürmen oder seitlich öffnen lassen, dann gehst du zuerst.", "Jeder hat Weste, Gewehr und Taser. Leise ist es nur, wenn du mit Schalldämpfer gehst."]): _lab(b, q, 25, Color(INK, 0.85), FM, 740)
-	if war:
-		_lab(b, _picked, 23, Color(INK, 0.7), FM, 740); _picked = ""
-		for q in ["Im Krieg trägst du vier Dinge: Präzisionsgewehr, Maschinenpistole, Pistole und Laserzielgerät.", "Das Gewehr stellst du im Reiter „Präzision“ ein, die Pistole im Reiter „Pistole“."]: _lab(b, q, 25, Color(INK, 0.85), FM, 740)
 	# the weapon itself
 	var vw := get_viewport().get_visible_rect().size.x; var w := minf(700.0, vw - x - 800.0); var vc := SubViewportContainer.new(); vc.stretch = true; vc.position = Vector2(x + 790, 120); vc.size = Vector2(w, 300); vc.mouse_filter = Control.MOUSE_FILTER_IGNORE; page.add_child(vc)
 	var sv := SubViewport.new(); sv.own_world_3d = true; sv.transparent_bg = true; sv.msaa_3d = Viewport.MSAA_4X; vc.add_child(sv)
@@ -193,7 +197,10 @@ func armory(back: Callable) -> void:
 		var bar := ProgressBar.new(); bar.max_value = 1.0; bar.step = 0.01; bar.value = clampf(q[1], 0.04, 1.0); bar.show_percentage = false; bar.custom_minimum_size = Vector2(w - 130, 12); bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		for k in [["background", Color(1, 1, 1, 0.12)], ["fill", AMB]]: var sb := StyleBoxFlat.new(); sb.bg_color = k[1]; sb.set_corner_radius_all(3); bar.add_theme_stylebox_override(k[0], sb)
 		r.add_child(bar)
-	_lab(c, "1 Schuss, dazu %d Granaten" % (st.mags - 1) if _slot == "rifle" and Loadout.kit.rifle == "werfer" else "%d Schuss, dazu %d Schnelllader" % [st.mag, st.mags - 1] if _slot == "pistol" and Loadout.kit.pistol == "revolver" else "%d Schuss, dazu %d Magazine" % [st.mag, st.mags - 1] if _slot == "long" or not (_slot == "rifle" and Loadout.kit.rifle == "shotgun") else "%d Schuss, dazu %d Füllungen" % [st.mag, st.mags - 1], 23, Color(INK, 0.7), FM); _lab(c, _picked, 23, Color(INK, 0.7), FM, w); _picked = ""
+	var key: String = Loadout.now(gun)[gun]; var n: int = st.mags - 1
+	_lab(c, "1 Schuss, dazu %d Granaten" % n if key == "werfer" else "%d Schuss, dazu %d %s" % [st.mag, n, "Schnelllader" if key == "revolver" else "Füllungen" if key == "shotgun" else "Magazine"], 23, Color(INK, 0.7), FM)
+	if war and _picked == "": _picked = "Im Krieg trägst du zwei Waffen deiner Wahl, die Pistole (Reiter „Pistole“) und das Laserzielgerät. Munition und Waffen Gefallener kannst du aufnehmen."
+	_lab(c, _picked, 23, Color(INK, 0.7), FM, w); _picked = ""
 var _picked := ""
 func _figure(_sv: SubViewport, cam: Camera3D) -> Node3D:
 	Game.load_tuning(); var m := Person.new(); _show.add_child(m); m.setup("officer"); m.arm(Loadout.issue(), false, Vector3.ZERO); if _slot == "gear": m.wear("gasmask", Loadout.kit.head != "nv"); m.wear("goggles", Loadout.kit.head != "mask")
@@ -267,14 +274,14 @@ func _brief_war() -> void:
 		var r := HBoxContainer.new(); r.add_theme_constant_override("separation", 12); b.add_child(r)
 		for i in 3: _btn(r, ["Leicht", "Normal", "Schwer"][i], func(): level = i; _save(); again.call(), level == i, 150)
 	_btn(b, "Ausrüstung", func(): _slot = "war"; armory(briefing), false, 240).size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	_lab(b, "Präzisionsgewehr, Maschinenpistole, Pistole, Laserzielgerät", 23, Color(INK, 0.62), FM, 540)
+	_lab(b, "%s, %s, %s, Laserzielgerät" % [Loadout.FULL[Loadout.kit.w_a], Loadout.FULL[Loadout.kit.w_b], Loadout.FULL[Loadout.kit.pistol]], 23, Color(INK, 0.62), FM, 540)
 	var h := HBoxContainer.new(); h.add_theme_constant_override("separation", 14); b.add_child(h); _btn(h, "Los", play, true, 180); _btn(h, "Zurück", select_w, false, 150)
 	if rnd: _btn(h, "Neu mischen", again, false, 182)
 	_sketch(Vector2(x + 572, 40), Vector2(310, 640), int(mission.war.from), int(mission.war.to))
 	var c := _box(x + 916, 40, 516, 8); _lab(c, "Auftrag", 30, AMB)
 	for s in Missions.goal_text(mission): _lab(c, s, 25, INK, FM, 516)
 	var q := Control.new(); q.custom_minimum_size.y = 10; c.add_child(q); _lab(c, "So gehst du vor", 30, AMB)
-	for s in ["Der Graben legt Dauerfeuer. Komm durch die Trichter, mit Rauch oder mit Artillerie heran.", "Scharfschützen blitzen beim Zielen auf. Siehst du das, sofort in Deckung.", "Laserzielgerät: den Laser drei Sekunden ruhig auf dem Ziel halten.", "Bleib 30 m vom Einschlag weg.", "Nachschub im genommenen Abschnitt: Munition und neue Platten, keine Heilung.", "Schieß dicht an sie heran, dann bleiben sie unten."]: _lab(c, s, 24, Color(INK, 0.9), FM, 516)
+	for s in ["Der Graben legt Dauerfeuer. Komm durch die Trichter, mit Rauch oder mit Artillerie heran.", "Scharfschützen blitzen beim Zielen auf. Siehst du das, sofort in Deckung.", "Laserzielgerät: den Laser drei Sekunden ruhig auf dem Ziel halten.", "Bleib 30 m vom Einschlag weg.", "Nachschub im genommenen Abschnitt: Munition und neue Platten. Dort stoßen auch frische Kräfte zu euch.", "Die Sanitäter kümmern sich um dich und jeden Verwundeten. Bist du schwer verwundet, bleib liegen: zweimal können sie dich retten.", "Befehl SPERRFEUER: schau auf die Stellung, dann hält der ganze Zug sie unten.", "Über gefallene Gegner gehen gibt Munition. Ihre Waffe nimmst du mit der Aktionstaste.", "Schieß dicht an sie heran, dann bleiben sie unten."]: _lab(c, s, 24, Color(INK, 0.9), FM, 516)
 
 ## the five sectors from above, south at the bottom; lit is what this mission covers
 const SECTORS := [["Wald", 205.0, 320.0], ["Graben", 140.0, 205.0], ["Stadtrand", 100.0, 140.0], ["Hauptstraße", 55.0, 100.0], ["Marktplatz", 0.0, 55.0]]

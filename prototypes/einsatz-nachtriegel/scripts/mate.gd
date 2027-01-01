@@ -36,13 +36,15 @@ var _seen := {}
 
 func init_mate(i: int, p: Vector3, yaw: float) -> void:
 	idx = i; call_name = ["Berg", "Wolf", "Kern"][i]; var c: Dictionary = Game.T.mates; hp = c.hp; armor = int(c.armor); darts = int(c.darts)
-	quiet = Loadout.kit.muzzle == "supp"; setup("kamerad" if Loadout.war else "officer"); arm(Loadout.issue(quiet), false, _tip())
+	quiet = Loadout.kit.muzzle == "supp" and not Loadout.war; setup("kamerad" if Loadout.war else "officer"); gun_kind = "mg" if Loadout.war and i == 2 else "rifle"; mag = full()
+	if gun_kind == "mg": var mw2 := GameAssets.gun("mg"); GameAssets.dress(mw2); arm(mw2, false, Vector3(0, 0.03, TIPS.mg))
+	else: arm(Loadout.issue(quiet), false, _tip())
 	scale = Vector3.ONE * [1.02, 0.97, 1.0][i]; position = Game.on_ground(p); _yaw = yaw; face = yaw; rotation.y = yaw; _think = i * 0.05
 
 func _tip() -> Vector3: return Vector3(0, 0.027, -0.72 if quiet else -0.56)
 ## screws the silencer on; it stays on afterwards
 func silence() -> void:
-	if quiet or not alive(): return
+	if quiet or not alive() or gun_kind == "mg": return
 	quiet = true; var w := Loadout.issue(true); Sfx.at("gun_safe", position + Vector3.UP, -10.0); _fire = maxf(_fire, 1.2)
 	if _gun.is_empty(): weapon.queue_free(); arm(w, false, _tip()); GameAssets.set_probe(w, _lp)
 	else: _gun[0].queue_free(); w.visible = false; skel.add_child(w); GameAssets.set_probe(w, _lp); _gun = [w, _tip()]
@@ -76,14 +78,25 @@ func shot_at(_dir: Vector3, mul := 1.0, by_player := false) -> void:
 	if armor > 0 and randf() < c.torso_share: armor -= 1; Sfx.at("armor", position + Vector3.UP, 0.0)
 	else: hp -= c.hit_damage * mul; Sfx.at("flesh", position + Vector3.UP, 0.0); if alive() and not by_player: say("hit", 1, "Ich bin getroffen!", 2.0)
 	_duck = 1.2
-	if hp <= 0.0:
-		hold_taser(false); pose = "dead"; speed = 0.0; vel = Vector3.ZERO; job = null; thr = null; drop_weapon(Game.me); Sfx.at("fall", position, -2.0); Game.me.team.lost(self)
+	if hp <= 0.0: _fall()
 
 ## a pressure wave, k 0..1
 func blast_hit(k: float) -> void:
 	if not alive(): return
 	armor = maxi(0, armor - 1); hp -= k * 130.0; flinch = 1.0; _duck = 2.0; if hp > 0.0: say("hit", 1, "Ich bin getroffen!", 2.0); return
-	pose = "dead"; speed = 0.0; vel = Vector3.ZERO; job = null; thr = null; drop_weapon(Game.me); Game.me.team.lost(self)
+	_fall()
+
+## In the field most who are hit lie there wounded, and a medic has time to get to them. Elsewhere it is over
+var bleed := 0.0             ## seconds he still has, lying there
+var tended := false          ## somebody is looking after him
+var gun_kind := "rifle"
+var think_gap := 0.12
+func _fall() -> void:
+	hold_taser(false); hp = 0.0; speed = 0.0; vel = Vector3.ZERO; job = null; thr = null; var w := Game.me.war; Sfx.at("fall", position, -2.0)
+	if w and randf() < float(Game.T.war.wounded): bleed = float(Game.T.war.bleed); pose = "hurt"; w.men.lost(self)
+	else: _die()
+	if not self is Ally: Game.me.team.lost(self)
+func _die() -> void: bleed = 0.0; tended = false; pose = "dead"; drop_weapon(Game.me); if Game.me.war: Game.me.war.men.gone(self)
 
 func hit_by(o: Vector3, d: Vector3) -> float: ## distance along a shot, or INF
 	if not alive(): return INF
@@ -99,10 +112,11 @@ func _physics_process(dt: float) -> void:
 	if Game.me.war: var y := GameAssets.ground(position); position.y = y if y > position.y else move_toward(position.y, y, dt * 4.5)
 	if not alive() or Game.me.over:
 		speed = 0.0
+		if bleed > 0.0 and not tended and not Game.me.over: bleed -= dt; if bleed <= 0.0: _die()
 		if visible: apply(dt)
 	else:
 		_think -= dt; _fire -= dt; _duck -= dt
-		if _think <= 0.0: _think = 0.12; _scan()
+		if _think <= 0.0: _think = think_gap; _scan()
 		_act(dt)
 		rotation.y = lerp_angle(rotation.y, _yaw, 1.0 - exp(-dt * 8.0))
 		if visible: apply(dt)
@@ -123,7 +137,7 @@ func _scan() -> void:
 		if s > bs and Game.me.clear(head(), e.eye()) and (Game.me.props.clouds.is_empty() or Game.me.props.fog(head(), e.eye()) < 2.4): best = e; bs = s
 	var tg := Game.me.team.target; if tg and not tg.done() and (Game.me.clear(head(), tg.eye()) or Game.me.clear(head(), tg.bone("chest"))): best = tg
 	if best != thr: thr = best; thr_t = 0.0; _burst = 0; _fire = maxf(_fire, randf_range(0.35, 0.7))
-	if thr: thr_t += 0.12; Game.me.team.spotted(self, thr)
+	if thr: thr_t += think_gap; Game.me.team.spotted(self, thr); if Game.me.war: Game.me.war.men.seen(thr)
 
 ## the chest if it can be seen from there, else the face
 func aim_point(e: Enemy, from: Vector3) -> Vector3:
@@ -135,7 +149,7 @@ func _safe(o: Vector3, to: Vector3, more := 0.0) -> bool: ## more: spare room, f
 		if not x.dead: var h := Vector2(x.node.position.x, x.node.position.z); var s := Vector2(o.x, o.z); var u := (Vector2(to.x, to.z) - s).normalized(); if h.distance_to(Geometry2D.get_closest_point_to_segment(h, s, s + u * 16.0)) < 0.75 + more and Game.me.clear(o, x.node.position + Vector3.UP): return false
 	if Game.me.war and o.distance_to(to) > 25.0: more += 0.15
 	var l: Array = [Game.me.player.position]
-	for m in Game.me.team.mates: if m != self and m.alive(): l.append(m.position)
+	for m in Game.me.friends(): if m != self and m.alive(): l.append(m.position)
 	for e in Game.me.enemies: if e != thr and e.st in [Enemy.S.GIVEUP, Enemy.S.CUFFED]: l.append(e.position)
 	var a := Vector2(o.x, o.z); var b := Vector2(to.x, to.z)
 	for p in l:
@@ -191,17 +205,44 @@ func _field(dt: float) -> void:
 	var g := Game.me; var team := g.team; var told := thr != null and thr == team.target; goal = team.place(self); var d := Vector2(goal.x - position.x, goal.z - position.z).length()
 	var far := g.player.position.distance_to(position) > 26.0
 	if d > (0.35 if team.posted else 1.2) and (speed > 0.1 or d > 1.0) and (not told or d > 6.0) and (_duck <= 0.0 or far): _go(dt, goal, clampf(team.pace_for(self, d) * (1.25 if g.alarm_on else 1.0), 2.0, 5.6)); return
-	_stay(dt); var open_fire := thr != null and not thr.done() and thr.st != Enemy.S.GIVEUP and (told or thr.st == Enemy.S.FIGHT or g.alarm_on or thr.position.distance_to(position) < 9.0)
+	if tended: _stay(dt); pose = "low"; crouched = true; return
+	_engage(dt)
+
+## stands or crouches where he is: fires at whom he sees, else on places that have to be kept down, else he watches
+var mag := 30
+var _aim_s := Vector3.INF    ## the place under fire
+var _look_s := 0.0
+func full() -> int: return 100 if gun_kind == "mg" else 30
+func _engage(dt: float) -> void:
+	var g := Game.me; var team := g.team; var told := thr != null and thr == team.target; _stay(dt); _look_s -= dt
+	if mag <= 0: # his own pause is the moment for the others
+		mag = -1; _fire = 5.0 if gun_kind == "mg" else 2.8; if randf() < 0.3: g.war.men.talk(self, "mate%d_load0" % idx, "")
+	if mag < 0: pose = "low"; crouched = true; if _fire <= 0.0: mag = full()
+	if mag < 0: return
+	var open_fire := thr != null and not thr.done() and thr.st != Enemy.S.GIVEUP and (told or thr.st == Enemy.S.FIGHT or g.alarm_on or thr.position.distance_to(position) < 9.0)
 	if not open_fire:
+		if _look_s <= 0.0 and _burst <= 0: _look_s = 0.7 + idx * 0.1; _aim_s = g.war.men.fire_at(self)
+		if _aim_s != Vector3.INF: _keep_down(); return
 		_yaw = _to(thr.position) if thr else lerp_angle(face, face + sin(g.time * 0.6 + idx * 2.0) * 0.35, 1.0); aim_pitch = 0.0
-		pose = "low" if g.player.crouched or team.posted and g.war.known_t < 12.0 else "ready"; crouched = pose == "low"; return
-	_yaw = _to(thr.position); var c := aim_point(thr, position + Vector3(0, 1.6, 0)); var dist := thr.position.distance_to(position); aim_pitch = clampf((c.y - position.y - 1.45) / maxf(0.6, dist), -0.7, 0.6)
+		pose = "low" if g.player.crouched or team.posted and g.war.known_t < 12.0 or self is Ally and g.alarm_on else "ready"; crouched = pose == "low"; return
+	_aim_s = Vector3.INF; _yaw = _to(thr.position); var c := aim_point(thr, position + Vector3(0, 1.6, 0)); var dist := thr.position.distance_to(position); aim_pitch = clampf((c.y - position.y - 1.45) / maxf(0.6, dist), -0.7, 0.6)
 	pose = "low" if _duck > 0.0 and _burst <= 0 else "aim"; crouched = pose == "low"
 	if pose == "low" or _fire > 0.0 or thr_t < 0.6 or absf(angle_difference(rotation.y, _yaw)) > 0.12 or not g.clear(head(), c): return
 	if not _safe(head(), c): _fire = 0.2; return
-	if _burst <= 0: _burst = 3 if dist < 40.0 else 2; if randf() < 0.12: say("suppr0", 1, "Ich gebe Feuerschutz!")
+	if _burst <= 0: _burst = 7 if gun_kind == "mg" else 3 if dist < 40.0 else 2; if randf() < 0.08: say("suppr0", 1, "" if self is Ally else "Ich gebe Feuerschutz!")
 	_burst -= 1; _fire = 0.12 if _burst > 0 else randf_range(0.8, 1.7); _shoot(c)
 	if _burst <= 0 and randf() < 0.5: _duck = randf_range(0.7, 1.6)
+## longer bursts on a place, so that nobody there lifts his head
+func _keep_down() -> void:
+	var g := Game.me; _yaw = _to(_aim_s); var at := _aim_s + Vector3(0, 0.9, 0); aim_pitch = clampf((at.y - position.y - 1.45) / maxf(0.6, at.distance_to(position)), -0.7, 0.6)
+	pose = "low" if _duck > 0.0 and _burst <= 0 else "aim"; crouched = pose == "low"; if pose == "low" or _fire > 0.0 or absf(angle_difference(rotation.y, _yaw)) > 0.12: return
+	if _burst <= 0:
+		if not _safe(head(), at, 0.3): _fire = 0.6; _look_s = 0.0; return
+		_burst = randi_range(9, 15) if gun_kind == "mg" else randi_range(3, 5); if randf() < 0.1: g.war.men.talk(self, "mate%d_supp%d" % [idx, randi() % 2], "" if self is Ally else "Sperrfeuer! Ich halte sie unten!")
+	_burst -= 1; _fire = (0.09 if gun_kind == "mg" else 0.13) if _burst > 0 else randf_range(0.5, 1.1) if gun_kind == "mg" else randf_range(0.9, 1.9)
+	_shoot(at + Vector3(randfn(0, 0.5), randfn(0, 0.18), randfn(0, 0.5))); if _burst <= 0 and randf() < 0.35: _duck = randf_range(0.6, 1.3)
+## nobody of them has a free line to him here
+func _safe_here() -> bool: var g := Game.me; var th: Vector3 = g.war.men.nearest_mark(position, 80.0); return th == Vector3.INF or not g.clear(th + Vector3(0, 1.5, 0), position + Vector3(0, 0.6, 0))
 
 func _work(dt: float) -> void:
 	var team := Game.me.team; if team.less and _gun.is_empty() and darts > 0 and thr == null: hold_taser(true)
@@ -277,7 +318,7 @@ func _gives_way(n: Vector3, dt: float) -> bool:
 ## makes room for the officer and the others, never stands in the way
 func _apart(dt: float) -> void:
 	var push := Vector3.ZERO; var p := Game.me.player
-	var l: Array = [[p.position, 0.75]]; for m in Game.me.team.mates: if m != self and m.alive(): l.append([m.position, 0.6])
+	var l: Array = [[p.position, 0.75]]; for m in Game.me.friends(): if m != self and m.alive(): l.append([m.position, 0.6])
 	for e in Game.me.enemies: if e != job and not e.done(): l.append([e.position, 0.55])
 	for q in l:
 		var v := Vector3(position.x - q[0].x, 0, position.z - q[0].z); var d := v.length()
@@ -300,14 +341,19 @@ func _apart(dt: float) -> void:
 # ---------- hands ----------
 func _shoot(at: Vector3) -> void:
 	var g := Game.me; var o := head(); var c: Dictionary = Game.T.mates
-	var sp: float = c.spread * (1.0 if g.war == null else 0.5); var d := (at - o).normalized(); d = (d + Vector3(randfn(0, sp), randfn(0, sp), randfn(0, sp)) * 0.7).normalized()
+	var sp: float = c.spread * (1.0 if g.war == null else float(Game.T.war.ally_spread)); var d := (at - o).normalized(); d = (d + Vector3(randfn(0, sp), randfn(0, sp), randfn(0, sp)) * 0.7).normalized()
 	for x in g.hostages: # finger off the trigger when the very line of this shot passes a hostage
 		if x.dead: continue
 		var cp := Geometry3D.get_closest_points_between_segments(o, o + d * 40.0, x.node.bone("hips"), x.node.head_pos())
 		if cp[0].distance_to(cp[1]) < 0.4: _burst = 0; _fire = 0.4; return
-	flinch = 0.3; var m := muzzle_pos(); Sfx.shot("rifle_s" if quiet else "rifle", m, 4.0, randf_range(0.95, 1.04), g.muffled(position)); spit("rifle"); if not quiet: g.muzzle_flash(m)
+	flinch = 0.3; var m := muzzle_pos(); mag -= 1; var near := m.distance_to(g.player.position) < 45.0
+	if gun_kind == "mg": if mag % 2 == 0: Sfx.shot("mgn", m, 3.0, randf_range(1.02, 1.08), g.muffled(position)) # two rounds in one recording
+	elif near or _burst % 2 == 0: Sfx.shot("rifle_s" if quiet else gun_kind if gun_kind == "mp45" else "rifle", m, 4.0 if near else 1.0, randf_range(0.95, 1.04), g.muffled(position))
+	if near: spit("rifle")
+	if not quiet: g.muzzle_flash(m)
+	if g.war and gun_kind == "mg" and mag % 5 == 0: g.war.tracer(o, d)
 	g.noise(position, 26.0 * (float(Game.T.suppressor.noise) if quiet else 1.0), true)
-	g.bullet(o, d, self, c.damage)
+	g.bullet(o, d, self, c.damage * (float(Game.T.war.ally_dmg) if self is Ally else 1.0))
 
 func _tase() -> void:
 	darts -= 1; _fire = 1.6; say("taser", 1, "Taser, Taser!", 2.0); var o := head(); Game.me.taser_shot(o, (thr.bone("chest") - o).normalized(), self)

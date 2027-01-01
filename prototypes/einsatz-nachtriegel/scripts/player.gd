@@ -36,6 +36,11 @@ var fire_held := false
 var cur := "rifle"
 var guns := {}
 var W := {}                  ## numbers of the chosen weapons, see Loadout.stats
+var held := {}               ## slot -> what is in it, see Loadout.held_of; changes when a gun is taken in the field
+var mag_hint := 0.0          ## seconds the "+1 Magazin" note still shows
+var mag_slot := ""
+var _told_ammo := 0
+var _take := {}              ## a gun on its way into the hands, put there half way through the switch
 var reload_t := 0.0
 var fire_t := 0.0
 var switch_t := 0.0
@@ -76,25 +81,34 @@ func setup(p: Array) -> void:
 	if GameAssets.gold: torch_on = false
 	if Game.me.snipe or Loadout.sniper: torch_on = false; bangs = 0; gases = 0
 	if Loadout.war: torch_on = false; bangs = 0; gases = 0; frags = int(Game.T.war.frags); smokes = int(Game.T.war.smokes); armor = int(Game.T.war.armor); slots = ["rifle", "smg", "pistol", "des"]
-	for g in slots: W[g] = Loadout.stats(g); guns[g] = {"n": int(W[g].mag), "mags": int(W[g].mags) - 1}
+	for g in slots: if not g in ["taser", "des"]: held[g] = Loadout.held_of(g)
+	for g in slots: W[g] = Loadout.stats(g, _of(g)); guns[g] = {"n": int(W[g].mag), "mags": int(W[g].mags) - 1}
 	for g in ["taser"]: if not guns.has(g): guns[g] = {"n": 0, "mags": 0} # the display asks for it
-	collision_layer = 32; collision_mask = 1 | 2 | 4 | 16
+	collision_layer = 32; collision_mask = 1 | 2 | 4 | 16 | Game.LEGS
 	_cs = CollisionShape3D.new(); _shape = CapsuleShape3D.new(); _shape.radius = 0.26; _shape.height = 1.75; _cs.shape = _shape; _cs.position.y = 0.875; add_child(_cs)
 	position = Vector3(p[0], 0.02 + GameAssets.ground(Vector3(p[0], 0, p[1])), p[1]); yaw = deg_to_rad(p[2]); _pp = position; _pc = position
 	cam = Camera3D.new(); cam.near = 0.03; cam.far = 900.0 if Loadout.sniper else 420.0 if Loadout.war else (85.0 if GameAssets.level.has("open") else 60.0 if GameAssets.level.get("yard", true) else 170.0); cam.fov = 72.0; cam.cull_mask = 0xFFFFF; cam.top_level = true; add_child(cam); cam.current = true
 	torch = GameAssets.make_torch(); cam.add_child(torch); torch.position = Vector3(0.08, -0.08, -0.25)
 	rig = Node3D.new(); cam.add_child(rig)
-	for g in slots:
-		var n := Node3D.new(); rig.add_child(n); _models[g] = n
-		n.add_child(Loadout.build(g))
-	for g in slots: _rigs[g] = GunRig.new(_models[g], String(W[g].model), W[g], g); _skin[g] = _models[g].find_children("*", "MeshInstance3D", true, false)
+	for g in slots: _make(g)
+	if Loadout.war: Sfx.warm(["smg"].map(func(k): return W[k].sound + ("_s" if W[k].suppressed else "")))
 	for q in ["R", "L"]: var h := FpHand.new(); rig.add_child(h); h.setup(q); _hands[q] = h; _skin[q] = h.find_children("*", "MeshInstance3D", true, false)
 	brass = Brass.new(); Game.me.add_child(brass)
-	for n in rig.find_children("*", "MeshInstance3D", true, false):
-		var mi := n as MeshInstance3D; mi.layers = 2; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.extra_cull_margin = 2.0
+	for q in ["R", "L"]: _in_hand(_hands[q])
 	_mflash = MeshInstance3D.new(); var qm := QuadMesh.new(); qm.size = Vector2(0.24, 0.24); _mflash.mesh = qm; _mflash.material_override = Game.flash_mat(); _mflash.layers = 2; _mflash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; rig.add_child(_mflash); _mflash.visible = false
 	_ml = OmniLight3D.new(); _ml.light_color = Color(1, 0.75, 0.42); _ml.omni_range = 9.0; _ml.light_energy = 0.0; cam.add_child(_ml); _ml.position = Vector3(0, 0, -0.7)
 	_select("rifle"); set_zoom(1)
+
+## the model of one slot with its moving parts, new or in place of another
+func _make(g: String) -> void:
+	if _models.has(g): rig.remove_child(_models[g]); _models[g].queue_free()
+	var n := Node3D.new(); rig.add_child(n); _models[g] = n; n.add_child(Loadout.build(g, false, _of(g)))
+	_rigs[g] = GunRig.new(n, String(W[g].model), W[g], g); _skin[g] = n.find_children("*", "MeshInstance3D", true, false); _in_hand(n)
+## drawn with the hands, over the world
+func _in_hand(root: Node) -> void:
+	for n in root.find_children("*", "MeshInstance3D", true, false):
+		var mi := n as MeshInstance3D; mi.layers = 2; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.extra_cull_margin = 2.0
+func _of(g: String) -> Dictionary: return Loadout.with_held(g, held[g]) if held.has(g) else {}
 
 static func _v(a: Array) -> Vector3: return Vector3(a[0], a[1], a[2])
 static func _hand(pos: Vector3, fingers: Vector3, back: Vector3) -> Transform3D:
@@ -105,7 +119,7 @@ func head() -> Vector3: return position + Vector3(0, _eye - 0.06, 0)
 func aim_dir() -> Vector3: return Basis.from_euler(Vector3(pitch + drift.y, yaw + drift.x, 0)) * Vector3.FORWARD
 func moving() -> bool: return Vector2(velocity.x, velocity.z).length() > 1.0
 func gun() -> Dictionary: return guns[cur]
-func kit_is(k: String) -> bool: return Loadout.now().get(cur, "") == k
+func kit_is(k: String) -> bool: return held.has(cur) and held[cur].gun == k
 func alive() -> bool: return hp > 0.0
 func laser() -> bool: return W[cur].laser_on
 
@@ -191,8 +205,20 @@ func shot_at(dir: Vector3, mul := 1.0) -> void:
 	var W: Dictionary = Game.T.war; var f: bool = Game.me.war != null
 	if armor > 0 and Game.rng.randf() < float(W.torso_share if f else C.torso_share): armor -= 1; Sfx.ui("armor", 0.0)
 	else: hp -= (W.wound if f else C.hit_damage) * mul; Sfx.ui("hit", 2.0)
-	if hp <= 0.0: Game.me.finish(false, "Du wurdest getroffen.")
+	if hp <= 0.0: _hit_hard("Du wurdest getroffen.")
 
+## In the field a medic can still save him, if one is left: he lies there and waits. Otherwise this is the end
+var bleed := 0.0
+func _hit_hard(why: String) -> void:
+	var w := Game.me.war; fire_held = false; ads = false; run_key = false; hold_b = false
+	if w == null or not w.men.may_save(): Game.me.finish(false, why); return
+	hp = 0.0; bleed = float(Game.T.war.player_bleed); w.men.saves -= 1; w.men.rescue_t = 10.0; w.men.to_him(); Game.me.sub("Du bist schwer verwundet. Bleib liegen, der Sanitäter kommt."); var l: Array = Game.me.team.alive(); if not l.is_empty(): w.men.talk(l[0], "mate%d_medic0" % l[0].idx, "Sanitäter!")
+func stand_up(k: float) -> void:
+	hp = k; bleed = 0.0; armor = maxi(armor, 2); supp = 0.0; hurt = 0.0; crouched = true; prone = false; Game.me.grace = maxf(Game.me.grace, 1.5)
+func _lie(dt: float) -> void:
+	var w := Game.me.war; var d: float = w.men.medic_dist(); if d > 2.0: bleed -= dt
+	if bleed <= 0.0: Game.me.finish(false, "Der Sanitäter kam zu spät."); return
+	if w.men.medics().is_empty(): Game.me.finish(false, "Kein Sanitäter konnte dich erreichen.")
 ## a bullet has passed close by
 ## the lamp on the laser: red while he searches, green once they have the place
 func lamp(k: float) -> void:
@@ -211,11 +237,11 @@ func blast_hit(k: float, dir: Vector3) -> void:
 	if hp <= 0.0 or Game.me.over: return
 	hurt = 1.0; var l := Basis(Vector3.UP, -yaw) * -dir; hurt_dir = atan2(l.x, -l.z); var dmg := k * 150.0
 	while armor > 0 and dmg > 25.0: armor -= 1; dmg -= 30.0
-	hp -= maxf(0.0, dmg); Sfx.ui("hit", 2.0); if hp <= 0.0: Game.me.finish(false, "Eine Explosion hat dich erwischt.")
+	hp -= maxf(0.0, dmg); Sfx.ui("hit", 2.0); if hp <= 0.0: _hit_hard("Eine Explosion hat dich erwischt.")
 
 func _physics_process(dt: float) -> void:
 	if Game.me == null: return
-	supp = maxf(0.0, supp - dt * 0.38)
+	supp = maxf(0.0, supp - dt * 0.38); if hp <= 0.0 and bleed > 0.0 and not Game.me.over: _lie(dt)
 	var alive := hp > 0.0 and not Game.me.over
 	_eye = lerpf(_eye, (0.42 if prone else (C.eye_crouch if crouched else C.eye)) if hp > 0.0 else 0.25, 1.0 - exp(-dt * (9.0 if hp > 0.0 else 3.0)))
 	_shape.height = _eye + 0.12; _cs.position.y = _shape.height * 0.5
@@ -250,6 +276,8 @@ func _physics_process(dt: float) -> void:
 			Sfx.ui("step_%s%d" % [fl, randi() % 4], linear_to_db(clampf(loud, 0.08, 1.0)) - 10.0, randf_range(0.94, 1.05))
 			Game.me.noise(position, loud * loud * (4.2 if fl != "carpet" else 2.2))
 	if measuring > 0.0: measuring -= dt; if measuring <= 0.0 and alive: _measured()
+	mag_hint = maxf(0.0, mag_hint - dt)
+	if alive and Game.me.war: _search()
 	if alive: _air(dt); _guns(dt)
 	else: fire_held = false
 
@@ -284,7 +312,9 @@ func _guns(dt: float) -> void:
 	fire_t -= dt; if Game.me.art: Game.me.art.lase(cur == "des" and switch_t <= 0.0 and fire_held and peek == null, dt)
 	if switch_t > 0.0:
 		var b := switch_t; switch_t -= dt
-		if b > 0.25 and switch_t <= 0.25: _select(_next)
+		if b > 0.25 and switch_t <= 0.25:
+			if not _take.is_empty(): _put_in()
+			_select(_next)
 		return
 	if reload_t > 0.0:
 		reload_t -= dt
@@ -304,12 +334,13 @@ func _guns(dt: float) -> void:
 		if Game.me.snipe: Game.me.snipe.fired(t.suppressed)
 	Input.vibrate_handheld(18)
 	var sp: float = lerpf(t.spread_hip * (1.5 if moving() else 1.0), t.spread_ads, ads_k) + choke * 0.06
-	_recv += Vector3(1.6, randf_range(-0.5, 0.5), 1.9) * (float(t.recoil) / 0.017 if cur == "rifle" else 1.5) * lerpf(1.0, 0.55, ads_k)
+	_recv += Vector3(1.6, randf_range(-0.5, 0.5), 1.9) * (float(t.recoil) / 0.017 if cur in ["rifle", "smg"] else 1.5) * lerpf(1.0, 0.55, ads_k)
 	var held := (0.08 if prone else (0.3 if crouched else 0.6)) if long_gun() else (0.75 if crouched else 1.0) # lying behind the long rifle one sees the strike
 	_kick += Vector2(randf_range(-0.35, 0.35), 1.0) * t.recoil * held
 	_mflash.visible = true; _mflash.rotation.z = randf() * TAU; _mflash.scale = Vector3.ONE * randf_range(0.7, 1.2) * (0.3 if t.suppressed else 1.0); _ml.light_energy = 0.8 if t.suppressed else 5.0
 	Game.me.shots += 1; if Game.me.war: Game.me.war.fired(t.suppressed)
 	var hush: bool = Game.me.field() and t.suppressed; Game.me.team.hot = 2.5; Game.me.noise(position, minf(t.noise, 8.0) if hush else float(t.noise), not hush)
+	if t.model == "werfer" and Game.me.war: Game.me.throw_bang(cam.global_position + aim_dir() * 0.4, (aim_dir() + Vector3(randfn(0, sp), randfn(0, sp) + 0.05, randfn(0, sp))).normalized() * 34.0, "round_40", true); return # in the field: high explosive
 	if t.model == "werfer": # 40 mm: what is in the shell follows the choice of grenades
 		var gas: bool = Loadout.kit.gren != "bang"; Game.me.throw_bang(cam.global_position + aim_dir() * 0.4, (aim_dir() + Vector3(randfn(0, sp), randfn(0, sp) + 0.05, randfn(0, sp))).normalized() * 34.0, "gascan" if gas else "bang", true)
 		if gas and Loadout.has_mask() and not masked: act("mask")
@@ -326,7 +357,8 @@ var range_m := -1.0          ## last measurement, held until the next one
 var range_new := false       ## true once a measurement has been taken
 var solution := ""           ## what the ballistic computer makes of it
 var measuring := 0.0
-func long_gun() -> bool: return Game.me.field() and cur == "rifle" and W.rifle.has("v0")
+func long_held() -> bool: return cur == "rifle" and W.rifle.has("v0")
+func long_gun() -> bool: return Game.me.field() and long_held()
 func set_zoom(i: int) -> void:
 	if not W.rifle.has("steps"): return
 	var l: Array = W.rifle.steps; zoom_i = clampi(i, 0, l.size() - 1); W.rifle.zoom = float(l[zoom_i]); W.rifle.fov = 83.0 / float(l[zoom_i])
@@ -351,8 +383,8 @@ func _measured() -> void:
 ## how far the aim wanders at rest (rad), before breath and pulse
 func sway_amp() -> float:
 	var S: Dictionary = Game.T.sniper; var a: float = S.sway_prone if prone else (S.sway_crouch if crouched else S.sway_stand)
-	if cur == "rifle":
-		var pod: bool = Loadout.kit.s_pod == "bipod"
+	if long_held():
+		var pod: bool = held.rifle.grip == "bipod"
 		if prone and not pod: a *= 1.35
 		if crouched and not prone and pod: a *= 0.55
 		a *= float(W.rifle.get("sway", 1.0))
@@ -362,9 +394,9 @@ func sway_amp() -> float:
 var _spent := 0.0
 func _wander(dt: float) -> void:
 	if not Game.me.field(): return
-	var S: Dictionary = Game.T.sniper; var a := sway_amp() * ads_k * (1.0 if cur == "rifle" else 0.3); var t := Game.me.time
+	var S: Dictionary = Game.T.sniper; var a := sway_amp() * ads_k * (1.0 if long_held() else 0.3); var t := Game.me.time
 	if moving(): a *= 2.2
-	a *= 1.0 + puff * 1.6; if cur == "rifle": a += supp * 0.0025 * ads_k
+	a *= 1.0 + puff * 1.6; if long_held(): a += supp * 0.0025 * ads_k
 	else: a += supp * 0.012 * ads_k
 	var can := hold_b and ads_k > 0.8 and breath > 0.0 and _spent <= 0.0; _spent -= dt
 	if can:
@@ -394,7 +426,9 @@ func _process(dt: float) -> void:
 	_run_k = move_toward(_run_k, 1.0 if sprinting else 0.0, dt * 5.0)
 	cam.global_position = _pp.lerp(_pc, Engine.get_physics_interpolation_fraction()) + Vector3(0, _eye, 0) + Basis(Vector3.UP, yaw) * alt * (1.0 - e * 0.7)
 	cam.rotation = Vector3(pitch + drift.y + _rec.x * 0.02, yaw + drift.x, sin(_bob * 0.5) * 0.003 * bobk + sin(Game.me.time * 2.2) * 0.035 * choke + (0.0 if hp > 0.0 else 0.6))
-	cam.near = 1.2 if scoped and Game.me.field() and cur == "rifle" else 0.03 # through the glass nothing is close: depth stays exact at 450 m
+	# through the glass nothing is close: depth stays exact at 450 m. But what stands right in front of the barrel has to be seen
+	var far_in: bool = scoped and Game.me.field() and long_gun(); if far_in: for q in [Vector3.ZERO, Vector3(0, -0.06, 0), Vector3(0.06, 0, 0), Vector3(-0.06, 0, 0)]: var a: Vector3 = cam.global_transform * q; if not Game.me.ray(a, a + aim_dir() * 1.5, 1 | 2 | 8 | Game.GND).is_empty(): far_in = false; break
+	cam.near = 1.2 if far_in else 0.03
 	cam.fov = lerpf(72.0, W[cur].fov if scoped or W[cur].zoom == 1.0 else 48.0, e)
 	# push the weapon back from walls
 	var hit := Game.me.ray(cam.global_position, cam.global_position + aim_dir() * 0.72, 1 | 2 | 4 | 8)
@@ -419,3 +453,62 @@ func _process(dt: float) -> void:
 	var l := GameAssets.light_at(cam.global_position - Vector3(0, 0.3, 0)) * 0.75 + Vector3.ONE * (0.016 + (0.02 if torch_on else 0.0) + _ml.light_energy * 0.12)
 	var sv := GameAssets.sun_at(cam.global_position)
 	for q in [cur, "R", "L"]: for m in _skin[q]: m.set_instance_shader_parameter("probe", l); m.set_instance_shader_parameter("sunv", sv)
+
+# ---------- the field: what the fallen leave behind ----------
+func _full(g: String) -> int: return int(W[g].mags) - 1
+## walking past a gun he takes its ammunition, once
+func _search() -> void:
+	for q in Game.me.props.guns: if _at_hand(q.pos, 1.4) and Game.me.time - q.t > 0.6: take_ammo(q)
+func _at_hand(p: Vector3, reach: float) -> bool: return Vector2(p.x - position.x, p.z - position.z).length() < reach and absf(p.y - position.y) < 1.5
+## one magazine: for the same weapon if he carries it, else for the one that is shortest of them
+func take_ammo(q: Dictionary) -> bool:
+	if q.has("own") or q.safe or int(q.get("ammo", 1)) <= 0: return false
+	var key := Loadout.key_of(q.kind); var best := ""; var bd := 0
+	for g in held:
+		var d: int = _full(g) - int(guns[g].mags)
+		if d <= 0: continue
+		if held[g].gun == key: best = g; break
+		if d > bd: best = g; bd = d
+	if best == "": return false
+	guns[best].mags += 1; q.ammo = 0; Sfx.ui("gun_safe", -9.0, 1.2); _told_ammo += 1
+	if _told_ammo <= 2: Game.me.sub("Magazin vom Gefallenen genommen: %s." % Loadout.FULL[held[best].gun])
+	else: mag_hint = 1.5; mag_slot = best
+	return true
+func _busy_hands() -> bool: return hp <= 0.0 or Game.me.over or reload_t > 0.0 or switch_t > 0.0 or mask_t > 0.0 or peek != null
+## the use button for a gun on the ground: the one he looks at, or the one at his feet
+func take_use() -> Dictionary:
+	if _busy_hands() or ads or fire_held: return {} # not in the way of a fight
+	var best := {}; var bs := 0.5; var h := cam.global_position; var f := aim_dir()
+	for q in Game.me.props.guns:
+		if q.safe or not _at_hand(q.pos, 1.7) or Game.me.time - q.t < 0.6: continue
+		var v: Vector3 = q.pos + Vector3(0, 0.12, 0) - h; var near := Vector2(v.x, v.z).length() < 0.9
+		var a := Vector2(f.x, f.z).normalized().dot(Vector2(v.x, v.z).normalized()) + (0.4 if near else 0.0)
+		if a > bs and (near or Game.me.clear(h, q.pos + Vector3(0, 0.25, 0))): best = q; bs = a
+	if best.is_empty(): return {}
+	return {"k": "take", "t": "AUFNEHMEN: " + Loadout.FULL[_found(best).gun], "o": best, "d": 0.7}
+## what this gun would be in his hands: his own comes back as he left it, a stranger's is bare
+func _found(q: Dictionary) -> Dictionary:
+	if q.has("own"): return q.own
+	var key := Loadout.key_of(q.kind)
+	return {"gun": key, "optic": "x15" if Loadout.is_long(key) else "iron", "muzzle": "none", "grip": "none", "laser": "none", "mag": "std"} # a marksman's rifle keeps its glass
+## swap what lies there for what he carries in its place
+func take_gun(q: Dictionary) -> bool:
+	if Game.me.war == null or _busy_hands() or not Game.me.props.guns.any(func(x): return is_same(x, q)): return false
+	var h := _found(q); var w: Dictionary = Loadout.data()[h.gun]
+	var g: String = "pistol" if w.slot == "pistol" else "rifle" if Loadout.is_long(h.gun) else cur if cur in ["rifle", "smg"] else "smg"
+	var full := int(w.big if h.mag == "big" else w.mag); var at: Vector3 = q.pos
+	var n: int = q.n if q.has("own") else clampi(roundi(full * Game.rng.randf_range(0.4, 1.0)), 1, full)
+	var mags: int = q.mags if q.has("own") else mini(1 if int(q.get("ammo", 1)) <= 0 else Game.rng.randi_range(1, 2), int(w.mags) - 1)
+	Game.me.props.take(q).queue_free()
+	Game.me.props.lay(Loadout.lay_kind(held[g].gun), at) # the old one lies where this one lay
+	var old: Dictionary = Game.me.props.guns[-1]; old.own = held[g].duplicate(); old.n = guns[g].n; old.mags = guns[g].mags; old.t = Game.me.time
+	_take = {"slot": g, "held": h.duplicate(), "n": n, "mags": mags}
+	if not cur in ["taser", "des"]: _back = cur
+	_next = g; _rigs[cur].stop(); switch_t = 0.5; ads = false; fire_held = false; Sfx.ui("switch", -6.0); Sfx.ui("gun_safe", -8.0, 0.85)
+	return true
+## half way through the switch, with the hands down
+func _put_in() -> void:
+	var g: String = _take.slot; held[g] = _take.held; W[g] = Loadout.stats(g, _of(g)); guns[g] = {"n": _take.n, "mags": _take.mags}; _take = {}
+	_make(g); _rigs[g].left = guns[g].n; _rigs[g].bolt = _rigs[g]._rest()
+	if g == "rifle": elev = 0.0; range_m = -1.0; range_new = false; solution = ""; zoom_i = 1; set_zoom(1)
+	Sfx.warm([W[g].sound + ("_s" if W[g].suppressed else "")])

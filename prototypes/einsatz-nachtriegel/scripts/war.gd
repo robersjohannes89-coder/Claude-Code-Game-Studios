@@ -21,6 +21,7 @@ var wood := 0                ## hits of the long rifle
 var hold_t := -1.0           ## a counterattack is on or about to come
 var known := Vector3.ZERO    ## where they believe him to be
 var known_t := 99.0
+var men: Platoon = null      ## the platoon that attacks with him
 var _queue: Array = []
 var _tracked: Array = []
 var _say: Array = []
@@ -70,7 +71,7 @@ func _model(n: String, p: Vector3, yaw: float) -> Node3D:
 	else: q = Node3D.new(); var mi := MeshInstance3D.new(); var b := BoxMesh.new(); b.size = Vector3(1, 0.9, 0.5); mi.mesh = b; mi.position.y = 0.45; q.add_child(mi)
 	g.add_child(q); q.position = p; q.rotation.y = yaw; GameAssets.set_probe(q, GameAssets.light_at(p + Vector3(0, 0.6, 0))); return q
 func _solid(n: Node3D, size: Vector3) -> void:
-	var b := StaticBody3D.new(); b.collision_layer = 1; b.collision_mask = 0; var c := CollisionShape3D.new(); var s := BoxShape3D.new(); s.size = size; c.shape = s; c.position.y = size.y * 0.5; b.add_child(c); n.add_child(b)
+	var b := StaticBody3D.new(); b.collision_layer = Game.LEGS; b.collision_mask = 0; var c := CollisionShape3D.new(); var s := BoxShape3D.new(); s.size = size; c.shape = s; c.position.y = size.y * 0.5; b.add_child(c); n.add_child(b); Game.exact(n)
 
 ## who defends a part: guns, marksmen, grenadiers, an officer, riflemen, patrols
 func _fill(k: int) -> void:
@@ -96,6 +97,8 @@ func settle() -> int:
 	if ok.call(p.position): return 0
 	for k in 160:
 		var a := k * 2.4; var r := 1.5 + sqrt(k) * 2.2; var q := g.free_pos(p.position + Vector3(cos(a), 0, sin(a)) * r); if q.z < p.position.z - 12.0 or not ok.call(q) or g.find_path(p.position, q).is_empty(): continue
+		for m in men.men: m.position = g.free_pos(q + m.position - p.position)
+		for s in men.squads: s.at = q
 		p.position = q; p._pp = q; p._pc = q; g._home = q; for m in g.team.alive(): m.position = g.team._beside(q, Vector3([-1.6, 1.6, 0.0][m.idx], 0, [1.2, 1.4, 2.4][m.idx]))
 		return 1
 	return -1
@@ -123,8 +126,9 @@ func exposure(p: Node3D) -> float:
 	return x
 ## the ground a machine gun should cover now, or INF
 func barrage(e: Soldier) -> Vector3:
-	if not g.alarm_on or known_t > 25.0 or e.sector != i: return Vector3.INF
-	var at := guess(6.0); var d := flat(at, e.position); if d < 8.0 or d > float(Game.T.war.see_mg) or absf(angle_difference(e.seat.yaw, e._yaw_to(at))) > e.seat.arc: return Vector3.INF
+	if not g.alarm_on or e.sector != i: return Vector3.INF
+	var l := men.alive(); var m = l[randi() % l.size()] if not l.is_empty() else null; var other: bool = m != null and (known_t > 25.0 or randf() < 0.6); if not other and known_t > 25.0: return Vector3.INF
+	var at := guess(6.0) if not other else Game.on_ground(m.position + Vector3(randfn(0, 5.0), 0, randfn(0, 5.0))); var d := flat(at, e.position); if d < 8.0 or d > float(Game.T.war.see_mg) or absf(angle_difference(e.seat.yaw, e._yaw_to(at))) > e.seat.arc: return Vector3.INF
 	return at
 func may_throw() -> bool:
 	if _throw_t > 0.0: return false
@@ -134,7 +138,7 @@ func track(b: RigidBody3D, t: float) -> void: _tracked.append({"b": b, "t": t})
 # ---------- frame ----------
 func _living(k: int) -> Array: return sectors[k].foes.filter(func(e): return e.active())
 func tick(dt: float) -> void:
-	_n += 1; known_t += dt; _fire_t += dt; _throw_t -= dt; var p := g.player
+	men.tick(dt); _n += 1; known_t += dt; _fire_t += dt; _throw_t -= dt; var p := g.player
 	if not _queue.is_empty() and _n % 5 == 0: _spawn(_queue.pop_front())
 	if _n % 9 == 0: _rest()
 	if _n % 30 == 0: _guns(); _air()
@@ -184,6 +188,7 @@ func _advance(dt: float) -> void:
 	var close := left.filter(func(e): return flat(e.position, s.hold) < s.r + 7.0 and e.role != "scharf")
 	_near = close
 	var round_ := left.filter(func(e): return flat(e.position, s.hold) < 42.0 and e.role != "scharf").size() # the crews far out on the wings do not hold this place
+	if not at and flat(p, s.hold) < 45.0 and men.alive().filter(func(m): return flat(m.position, s.hold) < s.r + 2.0).size() >= 3: at = true # the platoon holds it for him
 	if at and ((part < 0.5 or part < 0.8 and round_ <= 2) and close.is_empty() or left.is_empty()):
 		if s.id in ["graben", "strasse"] and int(Game.T.war.counter) > 0 and not s.has("came"): hold_t = 46.0; g.sub("Stellung genommen. Rechne mit einem Gegenangriff."); Sfx.ui("v/rep_taken", -3.0); g.voice_t = 2.4; _supply(s)
 		else: _taken()
@@ -206,7 +211,7 @@ func _supply(s: Dictionary) -> void:
 	if s.has("box"): return
 	s.box = true; var at := g.free_pos(s.hold + Vector3(randf_range(-2, 2), 0, randf_range(-1, 2))); boxes.append({"pos": at, "node": _model("prop_ammo", at, randf() * TAU), "used": false}); g.art.more()
 	var gone := g.team.mates.filter(func(m): return not m.alive()) # one man from the rear closes the gap
-	if not gone.is_empty(): g.team.join(gone[0], g.free_pos(g.player.position + Vector3(0, 0, 5)))
+	men.refill(); gone = gone.filter(func(m): return m.bleed <= 0.0); if not gone.is_empty(): g.team.join(gone[0], g.free_pos(g.player.position + Vector3(0, 0, 5)))
 
 func _taken() -> void:
 	var s: Dictionary = sectors[i]; _supply(s)
@@ -235,7 +240,7 @@ func on_use(u: Dictionary) -> void:
 		"supply":
 			u.o.used = true; Sfx.ui("gun_safe", 0.0); p.armor = int(Game.T.war.armor); p.frags = int(Game.T.war.frags); p.smokes = int(Game.T.war.smokes); p.charges = maxi(p.charges, 2); g.sub("Munition, Granaten und Platten aufgefüllt.")
 			for k in p.slots: if k != "des": p.guns[k] = {"n": int(p.W[k].mag), "mags": int(p.W[k].mags) - 1}
-			for m in g.team.alive(): m.armor = int(Game.T.mates.armor)
+			for m in g.officers(): if m != p: m.armor = int(Game.T.mates.armor)
 		"flag": flag.done = true; flag.up = 0.001; Sfx.at("flag", flag.pos + Vector3(0, 3, 0), 6.0); if flag.cloth: flag.cloth.visible = true
 		"blow":
 			p.charges -= 1; u.o.st = "set"; g.sub("Ladung sitzt! Zurück!"); Sfx.ui("v/cop_charge", -4.0); _tracked.append({"at": u.o.pos, "t": 6.0})
@@ -266,7 +271,7 @@ func blast(p: Vector3, what: String, mine: bool, src := "", from := {}) -> int:
 			var open := g.clear(o, e.position + Vector3(0, 0.9, 0)) or g.clear(o, e.eye()); var k: float = 4.0 if d < B[0] else 2.2 * (1.0 - (d - B[0]) / (B[1] - B[0])); if not open: k *= 0.15 if d > B[0] * 0.6 else 0.7
 			if k > 0.12: e.by_own = not mine; e.armor = 0 if k > 1.0 else e.armor; e.damage(k, "torso", (e.position - p).normalized()); e.by_own = false; if e.st == Enemy.S.DEAD: n += 1
 		elif e.st in [Enemy.S.IDLE, Enemy.S.SUSPECT]: e.hear(g.player.position if mine else p, 400.0, true)
-	for m in [g.player] + g.team.alive():
+	for m in g.officers():
 		var d: float = m.position.distance_to(p); if d > B[1]: continue
 		var k: float = clampf(1.25 * (1.0 - d / B[1]), 0.0, 1.0); if not g.clear(o, m.head()) and not g.clear(o, m.position + Vector3(0, 0.4, 0)): k *= 0.12
 		if k < 0.06: continue

@@ -46,6 +46,19 @@ func _physics_process(dt: float) -> void:
 	_gren_cd -= dt; _bob += dt
 
 # ---------- eyes ----------
+var _turn := 0
+## there are many of them now: the officer, the one he fights with, the nearest, and the rest in turn
+func _sense() -> float:
+	sees = false; var best := 0.0; var was := foe; var g := Game.me; var l: Array = g.officers(); var P: Player = g.player; var near = null; var nd := 1e9
+	for m in l: var d: float = m.position.distance_squared_to(position); if d < nd: nd = d; near = m
+	_turn += 1; var some := [near, was if was.alive() else P, l[_turn % l.size()], l[(_turn + l.size() / 2) % l.size()]]; if P.alive(): some.append(P)
+	var seen := {}
+	for p in some:
+		if seen.has(p) or not p.alive(): continue
+		seen[p] = true; var r := _look_for(p); if p == was and st == S.FIGHT: r *= 1.6
+		if r > best: best = r; foe = p
+	sees = best > 0.0; return best
+
 func _look_for(p: Node3D) -> float:
 	var g := Game.me; if g.grace > 0.0: return 0.0
 	var W: Dictionary = Game.T.war; var e := eye(); var tg: Vector3 = p.head(); var d := tg - e; var dist := d.length(); var see: float = W.see_scharf if role == "scharf" else W.see_mg if role == "mg" else W.see
@@ -54,7 +67,7 @@ func _look_for(p: Node3D) -> float:
 	if ang > (85.0 if st == S.FIGHT else 60.0) and dist > 2.0: return 0.0
 	var x: float = g.war.exposure(p) * clampf(1.5 - dist / (see * 0.72), 0.12, 1.5) * (1.0 if ang < 35.0 else 0.5); if dist < 6.0: x = maxf(x * 2.5, 0.5)
 	if st == S.FIGHT and p == foe and lost_t < 1.5: x *= 2.0
-	if x < 0.13: return 0.0
+	if x < (0.13 if p is Player else 0.1): return 0.0
 	if not g.props.clouds.is_empty() and dist > 1.6 and g.props.fog(e, tg) > 2.0: return 0.0
 	if not g.clear(e, tg) and not g.clear(e, p.position + Vector3(0, 0.95 if tg.y - p.position.y > 1.2 else 0.3, 0)): return 0.0
 	return x * float(Game.T.detect_rate) * [0.75, 1.0, 1.3][Game.foes]

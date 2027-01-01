@@ -333,5 +333,68 @@
    "w_lost": "Wo ist er hin?",
    "w_med": "Mann getroffen!"
   }
+ },
+ "sani": {
+  "voices": [
+   9
+  ],
+  "fx": "plain",
+  "speed": 1.0,
+  "lines": {
+   "come0": "Ich komme! Halt durch!",
+   "come1": "Sanitäter ist unterwegs!",
+   "work0": "Ganz ruhig, ich hab dich.",
+   "work1": "Druck auf die Wunde, gleich geschafft.",
+   "done0": "Der Verband sitzt. Weiter!",
+   "done1": "Du bist wieder auf den Beinen. Los!",
+   "you0": "Bleib liegen, ich bin gleich bei dir!",
+   "you1": "Ich versorge dich. Bleib in Deckung.",
+   "late0": "Ich konnte nichts mehr tun."
+  }
+ },
+ "mate_med": {
+  "name": "mate",
+  "voices": [
+   8,
+   3,
+   6
+  ],
+  "fx": "shout",
+  "speed": 1.08,
+  "lines": {
+   "medic0": "Sanitäter!",
+   "medic1": "Ich bin getroffen! Sanitäter!",
+   "supp0": "Sperrfeuer! Ich halte sie unten!",
+   "supp1": "Feuerschutz steht! Rückt vor!",
+   "adv0": "Wir rücken vor! Deckt uns!",
+   "adv1": "Weiter, nächste Deckung!",
+   "load0": "Ich muss nachladen! Deckt mich!"
+  }
+ },
+ "mate_med_calm": {
+  "name": "mate",
+  "voices": [
+   8,
+   3,
+   6
+  ],
+  "fx": "plain",
+  "speed": 1.08,
+  "lines": {
+   "set0": "Wir sind in Stellung.",
+   "thanks0": "Danke, es geht wieder."
+  }
+ },
+ "cop_med": {
+  "name": "cop",
+  "voices": [
+   5
+  ],
+  "fx": "shout",
+  "speed": 1.05,
+  "lines": {
+   "medic": "Sanitäter! Hierher!",
+   "supp": "Sperrfeuer auf die Stellung!"
+  }
  }
 }

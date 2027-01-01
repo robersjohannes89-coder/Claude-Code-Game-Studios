@@ -60,7 +60,7 @@ func _init(r: Node3D, model: String, w: Dictionary, slot: String) -> void:
 	if big and big.visible: mag = big
 	if kind == "pump": mag = null # its big one is only a longer tube
 	_cyc = minf(0.085, 60.0 / float(w.rpm) * 0.92)
-	var small := slot != "rifle"
+	var small := not slot in ["rifle", "smg"]
 	var h := v(w.hand); var stock := Transform3D(Basis(Vector3.RIGHT, -0.262), Vector3(0, -0.052, 0.046) if small else Vector3(0, h.y - 0.016, h.z - 0.062)); var f := v(w.fore)
 	home.R = FpHand.at("grip", stock); home.L = FpHand.at("fore_pistol", stock) if small else FpHand.at("fore", Transform3D(Basis.IDENTITY, Vector3(0, f.y + 0.079, f.z - 0.06)))
 	home.lp = "fore_pistol" if small else "fore"

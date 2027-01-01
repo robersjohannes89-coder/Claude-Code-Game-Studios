@@ -23,3 +23,15 @@
 - path: assets/voices/
   source: synthetic speech, Supertonic 3 model run offline through sherpa-onnx by tools/voices.py, lines in data/voices.json; new war lines made the same way; no real person's voice was cloned
   license: "model OpenRAIL-M, code MIT. Re-check the use restrictions before a store release."
+- path: "assets/people/sani_kit.jpg, kamerad_b_kit.jpg, kamerad_b_suit.jpg, skin_kamerad_b.jpg"
+  source: painted by tools/medic.py on kamerad's mesh and unwrapping (MakeHuman base, clothing and skin); the medic's cross is green on white, not the protected red cross
+  license: "as assets/people/"
+- path: assets/models/prop_medbag.glb
+  source: made for this game by tools/medbag.py; cloth from the game's own textures
+  license: own work
+- path: "assets/sounds/bandage0..2.wav, inject.wav, zipper_bag.wav"
+  source: synthesised from filtered noise by tools/medsounds.py; no recordings
+  license: own work
+- path: "assets/voices/sani_*.wav, cop_medic.wav, cop_supp.wav, mate*_{medic0,medic1,supp0,supp1,adv0,adv1,set0,load0,thanks0}.wav"
+  source: synthetic speech as the other voices (Supertonic 3 through sherpa-onnx, tools/voices.py, data/voices.json); no real person's voice was cloned
+  license: "model OpenRAIL-M, code MIT. Re-check the use restrictions before a store release."

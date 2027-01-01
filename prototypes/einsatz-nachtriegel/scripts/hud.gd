@@ -91,16 +91,15 @@ func _layout() -> void:
 		btn["elev_down"] = {"c": Vector2(e.x - 220, top + 100), "r": 38.0, "i": "minus"}; btn["elev_up"] = {"c": Vector2(e.x - 58, top + 100), "r": 38.0, "i": "plus"}
 		btn["measure"] = {"c": Vector2(s.position.x + 286, s.position.y + 270), "r": 48.0, "i": "range", "l": "MESSEN", "on": p.measuring > 0.0}
 	if g.war: _war_layout(s, e)
-	if not g.team.alive().is_empty() and not (g.war and p.long_gun() and p.ads_k > 0.8): btn["team"] = {"c": Vector2(s.position.x + 78, e.y - 404), "r": 40.0, "i": "team", "on": menu_t > 0.0, "l": "TEAM"}
+	if g.officers().size() > 1 and not (g.war and p.long_gun() and p.ads_k > 0.8): btn["team"] = {"c": Vector2(s.position.x + 78, e.y - 404), "r": 40.0, "i": "team", "on": menu_t > 0.0, "l": "TEAM"}
 	if not Loadout.has_nv(): btn.erase("nv")
 	if not Loadout.has_mask(): btn.erase("mask")
 	var x := s.get_center().x; var y := e.y - 132.0
 	if menu_t > 0.0 and btn.has("team"):
 		var j := 0
-		for i in Team.MENU.size():
-			if g.war and Team.MENU[i][0] == "less": continue # no tasers in the field
-			var q: Array = Team.MENU[i]; var nd: bool = q[0] in ["bang", "side", "clear"] and g.team_door == null and not (q[0] == "clear" and g.team.phase == "ready"); var bx := Rect2(s.position.x + 150 + (j % 2) * 252, e.y - 500 + (j / 2) * 66, 244, 58); j += 1
-			btn["m_" + q[0]] = {"c": bx.get_center(), "r": 0.0, "i": "", "box": bx, "t": g.team.label(i), "off": nd, "on": q[0] == g.team.order and g.team.phase == "" or q[0] == "less" and g.team.less or q[0] == "quiet" and g.team.quiet or q[0] == "flank" and g.team.phase in ["flank", "ready"]}
+		for i in g.team.menu().size():
+			var q: Array = g.team.menu()[i]; var nd: bool = q[0] in ["bang", "side", "clear"] and g.team_door == null and not (q[0] == "clear" and g.team.phase == "ready"); var bx := Rect2(s.position.x + 150 + (j % 2) * 252, e.y - 500 + (j / 2) * 66, 244, 58); j += 1
+			btn["m_" + q[0]] = {"c": bx.get_center(), "r": 0.0, "i": "", "box": bx, "t": g.team.label(i), "off": nd, "on": q[0] == g.team.order and g.team.phase == "" or q[0] == "less" and g.team.less or q[0] == "quiet" and g.team.quiet or q[0] == "supp" and g.team.supp_t > 0.0 or q[0] == "flank" and g.team.phase in ["flank", "ready"]}
 	if not g.use.is_empty(): btn["use"] = {"c": Vector2(x, y), "r": 50.0, "i": "shout" if g.use.k == "rep" else "press" if g.use.k in ["obj", "none"] else "hand", "l": g.use.t, "p": g.use_t}
 	elif d and p.peek == null:
 		btn["d_open"] = {"c": Vector2(x - 118, y), "r": 46.0, "i": "door", "l": "SCHLIESSEN" if d.is_open() else "ÖFFNEN"}
@@ -137,7 +136,7 @@ func _input(ev: InputEvent) -> void:
 			g.use_held = ev.pressed
 			if ev.pressed and g.use.is_empty(): g.door_action("open")
 		elif k == KEY_V: g.set_peek(ev.pressed)
-		elif ev.pressed and menu_t > 0.0 and k >= KEY_0 and k <= KEY_9: pick_order(Team.MENU[wrapi(k - KEY_1, 0, 10)][0])
+		elif ev.pressed and menu_t > 0.0 and k >= KEY_0 and k <= KEY_9: pick_order(g.team.menu()[wrapi(k - KEY_1, 0, 10)][0])
 		elif ev.pressed and g.war and _war_key(k): pass
 		elif ev.pressed:
 			match k:
@@ -167,7 +166,7 @@ func _input(ev: InputEvent) -> void:
 var _held := 0.0
 var _next_tick := 0.0
 var menu_t := 0.0            ## the team menu closes by itself
-func toggle_menu() -> void: menu_t = 0.0 if menu_t > 0.0 or g.team.alive().is_empty() else 9.0
+func toggle_menu() -> void: menu_t = 0.0 if menu_t > 0.0 or (g.officers().size() < 2) else 9.0
 func pick_order(k: String) -> void: menu_t = 0.0; g.team.command(k)
 
 func _down(i: int, p: Vector2) -> void:
@@ -292,7 +291,9 @@ func _anemometer(s: Rect2) -> void:
 
 func _paint() -> void:
 	var s := _safe(); var p := g.player; var c := draw.get_viewport_rect().size * 0.5
-	if p.hp <= 0: return
+	if p.hp <= 0:
+		if g.war and p.bleed > 0.0 and not g.over: _paint_down(c)
+		return
 	# aim
 	var des := g.war != null and p.cur == "des"
 	if des and p.peek == null: _reticle(c)
@@ -327,7 +328,8 @@ func _paint() -> void:
 	if not g.team.mates.is_empty():
 		if open > 0: y += 30.0
 		if not g.team.alive().is_empty(): txt(Vector2(s.position.x, y), "Team " + g.team.status(), 21, DIM, HORIZONTAL_ALIGNMENT_LEFT, FM); y += 26.0
-		for m in g.team.mates: if not m.alive() or m.hp < 100.0: txt(Vector2(s.position.x, y), m.call_name + (" ausgefallen" if not m.alive() else " verletzt"), 21, WARN, HORIZONTAL_ALIGNMENT_LEFT, FM); y += 26.0
+		if g.war: var n: int = g.war.men.alive().size(); var hu: int = g.war.men.men.filter(func(m): return m.bleed > 0.0).size(); txt(Vector2(s.position.x, y), "Zug %d Mann" % n + (", %d verwundet" % hu if hu else ""), 21, DIM if hu == 0 else AMB, HORIZONTAL_ALIGNMENT_LEFT, FM); y += 26.0
+		for m in g.team.mates: if not m.alive() or m.hp < 100.0: txt(Vector2(s.position.x, y), m.call_name + (" verwundet" if m.bleed > 0.0 else " ausgefallen" if not m.alive() else " verletzt"), 21, WARN, HORIZONTAL_ALIGNMENT_LEFT, FM); y += 26.0
 	# clocks
 	if g.snipe: _snipe_clock(c, s)
 	elif g.city:
@@ -359,6 +361,7 @@ func _paint() -> void:
 		if i < p.armor: draw.draw_colored_polygon(pts, Color(0.62, 0.74, 0.82, 0.95))
 		else: pts.append(o); draw.draw_polyline(pts, Color(INK, 0.35), 2.0, true)
 	if p.hp < 100: txt(Vector2(gx, s.position.y + 108), "VERWUNDET", 22, WARN, HORIZONTAL_ALIGNMENT_RIGHT)
+	if p.mag_hint > 0.0: txt(Vector2(gx, s.position.y + 134), "+1 Magazin" + ("" if p.mag_slot == p.cur else " " + Loadout.FULL[p.held[p.mag_slot].gun]), 24, Color(AMB, minf(1.0, p.mag_hint * 2.0)), HORIZONTAL_ALIGNMENT_RIGHT)
 	if des: pass
 	elif p.reload_t > 0: txt(c + Vector2(0, 70), "Magazinwechsel", 22, DIM, HORIZONTAL_ALIGNMENT_CENTER)
 	elif p.gun().n == 0: txt(c + Vector2(0, 70), "Leer" if p.gun().mags == 0 else "Nachladen", 24, WARN, HORIZONTAL_ALIGNMENT_CENTER)
@@ -368,7 +371,7 @@ func _paint() -> void:
 	if btn.has("art_kind"): _kind_switch(btn.art_kind)
 	if touch: _paint_touch()
 	else:
-		if menu_t > 0.0: for i in Team.MENU.size(): if g.war == null or Team.MENU[i][0] != "less": txt(Vector2(s.position.x, s.end.y - 310 + i * 30), "%d  %s" % [(i + 1) % 10, g.team.label(i)], 24, INK)
+		if menu_t > 0.0: for i in g.team.menu().size(): txt(Vector2(s.position.x, s.end.y - 310 + i * 30), "%d  %s" % [(i + 1) % 10, g.team.label(i)], 24, INK)
 		var h := ""
 		if not g.use.is_empty(): h = "E halten: " + String(g.use.t).capitalize()
 		elif g.door_use: h = "E öffnen/schließen   V spähen   B rammen   K sprengen"
@@ -516,7 +519,7 @@ func _war_layout(s: Rect2, e: Vector2) -> void:
 	btn["bang"] = {"c": Vector2(e.x - 212, e.y - 308), "r": 40.0, "i": "frag", "n": str(p.frags), "off": p.frags == 0}
 	btn["swap"] = {"c": Vector2(e.x - 58, e.y - 424), "r": 36.0, "i": "swap"}
 	var at: int = p.slots.find(p.cur)
-	if p.cur != "des" and at >= 0: btn.swap["l"] = {"rifle": "GEWEHR", "smg": "MP", "pistol": "PISTOLE"}.get(p.slots[(at + 1) % 3], "")
+	if p.cur != "des" and at >= 0: btn.swap["l"] = Loadout.SHORT[p.held[p.slots[(at + 1) % 3]].gun]
 	btn["des"] = {"c": Vector2(e.x - 168, e.y - 414), "r": 42.0, "i": "des", "on": p.cur == "des", "n": str(left), "off": left == 0}
 	btn["gas"] = {"c": Vector2(e.x - 280, e.y - 412), "r": 36.0, "i": "gas", "n": str(p.smokes), "off": p.smokes == 0}
 	if p.cur == "des":
@@ -580,8 +583,27 @@ func _reticle(c: Vector2) -> void:
 func _toward(at: Vector3) -> float:
 	var p := g.player; return -PI / 2 - angle_difference(p.yaw, atan2(-(at.x - p.position.x), -(at.z - p.position.z)))
 
+## lying wounded: how long he has, and how far the medic still is
+func _paint_down(c: Vector2) -> void:
+	var p := g.player; var d: float = g.war.men.medic_dist(); var k: float = p.bleed / float(Game.T.war.player_bleed); var col := WARN if k < 0.35 else AMB
+	txt(c + Vector2(0, -120), "SCHWER VERWUNDET", 44, WARN, HORIZONTAL_ALIGNMENT_CENTER)
+	txt(c + Vector2(0, -76), "Der Sanitäter versorgt dich" if d < 2.0 else "Sanitäter noch %d m entfernt" % d if d < 900.0 else "Warte auf einen Sanitäter", 30, INK, HORIZONTAL_ALIGNMENT_CENTER, FM)
+	draw.draw_rect(Rect2(c.x - 180, c.y - 50, 360, 10), Color(0, 0, 0, 0.55)); draw.draw_rect(Rect2(c.x - 180, c.y - 50, 360 * k, 10), col)
+## our own men wear a small mark, or one shoots them; whoever lies wounded shows a warning ring, a medic a green cross
+func _friends() -> void:
+	var p := g.player; var cam := p.cam; if p.ads_k > 0.8 and p.W[p.cur].zoom > 1.0: return
+	for m in g.friends():
+		var hurt_: bool = not m.alive() and m.bleed > 0.0; var d: float = m.position.distance_to(p.position); if not m.alive() and not hurt_ or d > (60.0 if hurt_ else 45.0): continue
+		var at: Vector3 = m.position + Vector3(0, 0.9 if hurt_ else 1.55 if m.pose in ["low", "tend"] else 2.1, 0); if cam.is_position_behind(at): continue
+		var q := cam.unproject_position(at); if not draw.get_rect().has_point(q): continue
+		var a := clampf(1.2 - d / 60.0, 0.25, 0.9); var k := 5.0
+		if hurt_: draw.draw_circle(q, 13.0, Color(0.02, 0.03, 0.04, a * 0.6)); draw.draw_arc(q, 13.0, 0.0, TAU, 24, Color(WARN, a), 2.5, true); draw.draw_line(q - Vector2(0, 7), q + Vector2(0, 2), Color(INK, a), 3.5); draw.draw_circle(q + Vector2(0, 6), 2.0, Color(INK, a))
+		elif m is Ally and m.medic: k = 6.0; draw.draw_circle(q, k + 5.0, Color(0.02, 0.03, 0.04, a * 0.6)); draw.draw_line(q - Vector2(k, 0), q + Vector2(k, 0), Color(0.55, 0.95, 0.62, a), 4.0); draw.draw_line(q - Vector2(0, k), q + Vector2(0, k), Color(0.55, 0.95, 0.62, a), 4.0)
+		elif g.clear(cam.global_position, m.head()): draw.draw_colored_polygon(PackedVector2Array([q + Vector2(-k, -k), q + Vector2(k, -k), q + Vector2(0, k * 0.6)]), Color(0.45, 0.72, 1.0, a))
+
 func _paint_war(c: Vector2, s: Rect2) -> void:
-	var p := g.player; var aim: Array = g.war.aim_point()
+	var p := g.player; var aim: Array = g.war.aim_point(); _friends()
+	if p.hp < 100.0 and g.war.men.medic_dist() < 900.0: var w: float = 0.0; for m in g.war.men.medics(): if is_same(m.patient, p): w = maxf(w, m.work); txt(c + Vector2(0, 190), "Sanitäter versorgt dich: halt still" if w > 0.0 else "Sanitäter kommt zu dir", 26, Color(0.6, 0.95, 0.66), HORIZONTAL_ALIGNMENT_CENTER, FM)
 	_marker([] if p.cur == "des" else aim, c, s); _compass(c, s, aim)
 	# a sniper takes aim at you: an arc towards him, from amber to red, then the shot
 	for q in g.war.glints:

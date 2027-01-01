@@ -40,14 +40,15 @@ func add_gun(n: Node3D, kind: String, at: Vector3) -> void: guns.append({"node":
 func lay(kind: String, at: Vector3) -> void:
 	var n: Node3D = GameAssets.gun(kind); GameAssets.dress(n); add_child(n); var big := n.find_child("magbig", true, false) as Node3D; if big: big.visible = false
 	n.position = at + Vector3(0, 0.03, 0); n.rotation = Vector3(0, randf() * TAU, PI * 0.5); GameAssets.set_probe(n, GameAssets.light_at(at + Vector3(0, 0.4, 0))); add_gun(n, kind, at); guns[-1].t = -9.0
-func loose() -> Array: return guns.filter(func(q): return not q.safe)
+## in the field nobody collects guns: they stay where they are, for the player to take
+func loose() -> Array: return [] if g.war else guns.filter(func(q): return not q.safe)
 func secure(q: Dictionary) -> void:
 	q.safe = true; q.node.visible = false; Sfx.at("gun_safe", q.pos + Vector3(0, 0.6, 0), 0.0)
 ## the nearest one he could reach
 func gun_for(e: Enemy, reach: float) -> Dictionary:
 	var best := {}; var bd := reach
 	for q in guns:
-		if q.safe or g.time - q.t < 0.8: continue
+		if q.safe or q.has("own") or g.time - q.t < 0.8: continue # what the player laid down carries his fittings
 		var d: float = q.pos.distance_to(e.position); if d >= bd: continue
 		var w := g.find_path(e.position, q.pos); if w.is_empty() or w[-1].distance_to(q.pos) > 0.8: continue
 		best = q; bd = d

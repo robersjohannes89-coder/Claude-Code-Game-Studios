@@ -70,7 +70,7 @@ func tick(dt: float) -> void:
 		q.t -= dt
 		if q.t < 1.9 and not q.has("said"):
 			q.said = true; Sfx.at(["art_whistle", "art_whistle1", "art_whistle2"][randi() % 3], q.pos + Vector3(0, 18, 0), 6.0, randf_range(0.98, 1.03)) # 1.9 s long, ends with the impact
-			if q.kind == "he" and randf() < 0.3: for m in g.team.alive(): if War.flat(m.position, q.pos) < 45.0: m.say("w_incoming", 1, "Artillerie! Runter!"); m._duck = 3.0
+			if q.kind == "he" and randf() < 0.3: for m in g.officers().slice(1): if War.flat(m.position, q.pos) < 45.0: m.say("w_incoming", 1, "Artillerie! Runter!"); m._duck = 3.0
 			if q.kind == "he": for e in g.enemies: if e is Soldier and not e.asleep and War.flat(e.position, q.pos) < 24.0: e.incoming()
 		if q.t > 0.0: continue
 		shells.erase(q)

@@ -73,7 +73,7 @@ Der erste bewaffnete Gegner steht im zweiten Raum. Die Weste fängt wenige Treff
 - [x] Gewehr und Pistole mit Magazinen, Zielen, Rückstoß
 - [x] Drei Gegnertypen
 - [x] Sicht, Lärm, Alarm mit Uhren
-- [x] Blendgranaten, Weste, keine Heilung
+- [x] Blendgranaten, Weste, keine Heilung (außer im Modus Krieg, siehe unten)
 - [x] Auftrag als Datei, Einsatzbericht mit Note
 - [x] Fünf feste Einsätze, zwei Schauplätze, Zufallseinsätze in drei Stufen
 - [x] Ziele: Geiseln, Beweise, Bombe, Zielperson, Objekt klären
@@ -119,9 +119,13 @@ Der erste bewaffnete Gegner steht im zweiten Raum. Die Weste fängt wenige Treff
 - [x] Begleitschutz
 - [x] Modus Krieg: Wald, Schützengraben, Stadtrand, Hauptstraße, Marktplatz; fünf Aufträge und Zufallsgefecht, Artillerie per Lasergerät
 - [x] Sechs Gegnerverhalten: Deckung, Spähen, Unterdrückung, letzte Position, Angriffsmarken, Umgehen von der Seite
+- [x] Krieg mit Zug aus acht Schützen, Sperrfeuer, Ersatz aus dem Rücken; freie Waffenwahl
+- [x] Sanitäter holen Verwundete, versorgen sie und bringen den Spieler zurück (nur im Modus Krieg)
+- [x] Geschosse treffen die sichtbare Form von Bäumen, Kisten und Sandsäcken
+- [x] Sanitäter mit Sanitätstasche, zweiter Soldatenlook, neue Stimmen und Geräusche
 
 ## Avoid
-- automatisches Schießen, Retro-Look, Heilung, Kontrollpunkte, Browser
+- automatisches Schießen, Retro-Look, Heilung (außer Sanitäter im Modus Krieg), Kontrollpunkte, Browser
 
 ## Out of scope
 - Play-Store-Veröffentlichung, Mehrspieler
